@@ -211,7 +211,7 @@
 .scene-add { margin-top: 18px; flex-wrap: wrap; }
 .scene-add select { width: auto; max-width: 180px; font-size: 12px; }
 .scene-add button { font-size: 12px; }
-.functions-scenes { display: flex; flex-direction: column; min-height: 0; }
+.functions-scenes { display: flex; flex-direction: column; min-height: 0; overflow-anchor: none; }
 .scenes-sidebar-heading { flex-shrink: 0; background: white; padding-bottom: 12px; }
 .scenes-sidebar-heading h3 { margin: 0; font-size: 15px; }
 .scenes-sidebar-content { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; padding: 2px 2px 10px; }
@@ -233,6 +233,23 @@
 .functions-scenes .scene-title h2 { font-size: 18px; }
 .functions-scenes .scene-title .scene-symbol { width: 32px; height: 32px; }
 .functions-scenes .scene-title .scene-symbol > svg { width: 21px; }
+.scene-accordion-step { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; overflow: hidden; }
+.scene-accordion-step > h3 { margin: 0; }
+.scene-step-toggle { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 52px; padding: 9px; text-align: left; font-size: 13px; }
+.scene-step-toggle[aria-expanded="true"] { background: var(--soft); }
+.scene-step-toggle > b { display: grid; place-items: center; flex-shrink: 0; width: 23px; height: 25px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); font-size: 11px; }
+.scene-step-toggle > span { flex: 1; min-width: 0; }
+.scene-step-toggle small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-weight: 400; overflow-wrap: anywhere; }
+.scene-step-toggle > svg { flex-shrink: 0; }
+.scene-step-toggle:disabled { opacity: .55; cursor: default; }
+.scene-step-body { padding: 8px; }
+.scene-step-body:not([hidden]), .scene-room-body:not([hidden]) { animation: scene-panel-in .18s ease-out; }
+.functions-scenes .scene-step-body > .scene-editor { margin: 0; padding: 0; border: 0; }
+.scene-guide { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.scene-guide-active { display: flex; gap: 7px; padding: 8px; border-left: 2px solid var(--accent); background: #f3f8f9; color: var(--ink); }
+.scene-guide-active > svg { flex-shrink: 0; color: var(--accent); margin-top: 1px; }
+@keyframes scene-panel-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .scene-step-body:not([hidden]), .scene-room-body:not([hidden]) { animation: none; } }
 @media (min-width: 1051px) {
   .functions-scenes { position: sticky; top: 16px; max-height: var(--sidebar-height, calc(100dvh - 280px)); }
 }
@@ -282,6 +299,18 @@
 .scene-room-group .action-fields { grid-template-columns: minmax(0, 1fr) 80px; gap: 5px; }
 .scene-room-group .outline { min-height: 30px; padding: 5px 7px; font-size: 11px; }
 .scene-room-group > p { font-size: 10px; line-height: 1.5; }
+.scene-room-group:has(.scene-room-toggle) { padding: 0; }
+.scene-room-group:has(.scene-room-toggle) > .scene-room-heading { gap: 3px; padding: 3px 5px; border-bottom: 0; }
+.scene-room-group.is-open > .scene-room-heading { border-bottom: 1px solid var(--line); }
+.scene-room-heading > h4 { flex: 1; min-width: 0; }
+.scene-room-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 42px; padding: 4px; font-size: 12px; text-align: left; }
+.scene-room-toggle > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.scene-room-toggle > svg { flex-shrink: 0; }
+.scene-room-toggle small { display: block; font-weight: 400; }
+.scene-room-toggle[aria-expanded="true"] { color: var(--accent); }
+.scene-room-body { padding: 8px; }
+.scene-room-body > p { font-size: 10px; line-height: 1.5; }
+.scene-room-body .scene-action:first-child .action-fields > .field > span { position: static; width: auto; height: auto; clip-path: none; font-size: 9px; }
 .scene-title h2 small, .scene-chips > button small { overflow-wrap: anywhere; }
 .integration-config { border-bottom: 1px solid var(--line); padding: 14px 0; }
 .integration-config .form-grid { margin-top: 10px; }
