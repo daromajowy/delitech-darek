@@ -134,10 +134,21 @@ function CircuitEditor({ project, room, kind, edit }: { project: Project; room: 
   </div>;
 }
 
-function RoomFunctionFields({ project, room, edit, upload, busy }: { project: Project; room: Room; edit: Edit; upload: FlowProps['upload']; busy: boolean }) {
+function RoomFunctionFields({ project, room, edit, upload, busy, focusRequest = 0 }: { project: Project; room: Room; edit: Edit; upload: FlowProps['upload']; busy: boolean; focusRequest?: number }) {
   const id = useId();
+  const overview = useRef<HTMLElement>(null);
   const [category, setCategory] = useState<Category | null>(null);
-  return <section className={`function-overview ${category ? 'has-editor' : ''}`} aria-label="Funkcje pomieszczenia">
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    setCategory('Oświetlenie');
+    const frame = requestAnimationFrame(() => {
+      const button = overview.current?.querySelector<HTMLButtonElement>('.function-summary');
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest]);
+  return <section ref={overview} className={`function-overview ${category ? 'has-editor' : ''}`} aria-label="Funkcje pomieszczenia">
     <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
       {categories.map((kind, index) => {
         const active = category === kind;
@@ -165,63 +176,118 @@ function RoomFunctionFields({ project, room, edit, upload, busy }: { project: Pr
   </section>;
 }
 
-function FunctionsStep({ project, room, edit, sceneId, setSceneId, setPointId, go, upload, busy }: FlowProps & { room?: Room }) {
+// Scroll only the scene sidebar on desktop, keeping the floor plan in place.
+function revealSceneField(element: HTMLElement, fromTop = false) {
+  element.focus({ preventScroll: true });
+  const content = element.closest<HTMLElement>('.scenes-sidebar-content');
+  if (content && getComputedStyle(content).overflowY !== 'visible') {
+    content.scrollTo({ top: fromTop ? 0 : content.scrollTop + element.getBoundingClientRect().top - content.getBoundingClientRect().top - 6, behavior: 'auto' });
+  } else element.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+}
+
+function FunctionsStep({ project, room, edit, sceneId, setSceneId, setRoomId, setPointId, go, upload, busy }: FlowProps & { room?: Room }) {
   const scenesSidebar = useSidebarViewport(1051);
+  const accordionId = useId();
+  const actionsHeading = useRef<HTMLButtonElement>(null);
+  const [panel, setPanel] = useState<'choices' | 'actions' | null>(sceneId ? 'actions' : 'choices');
+  const [selectionRequest, setSelectionRequest] = useState(0);
+  const [functionRequest, setFunctionRequest] = useState({ roomId: '', count: 0 });
+  useEffect(() => {
+    if (functionRequest.roomId && functionRequest.roomId !== room?.id) setFunctionRequest(r => ({ ...r, roomId: '' }));
+  }, [room?.id, functionRequest.roomId]);
   const selected = project.scenes.find(s => s.id === sceneId) ?? project.scenes.find(s => sceneRoomIds(project, s).includes(room?.id ?? ''));
+  const openPanel = panel === 'actions' && !selected ? 'choices' : panel;
+  const selectScene = (id: string) => { setSceneId(id); setPanel('actions'); setSelectionRequest(n => n + 1); };
+  useLayoutEffect(() => {
+    if (!selectionRequest) return;
+    const frame = requestAnimationFrame(() => { if (actionsHeading.current) revealSceneField(actionsHeading.current, true); });
+    return () => cancelAnimationFrame(frame);
+  }, [selectionRequest]);
   const addIdea = (name: string, icon: string) => {
     if (!room) return;
     const existing = project.scenes.find(s => sceneIdeaName(s.name) === sceneIdeaName(name) && sceneRoomIds(project, s).includes(room.id));
-    if (existing) { setSceneId(existing.id); return; }
-    const scene = suggestedScene(room, name, icon); edit(p => p.scenes.push(scene)); setSceneId(scene.id);
+    if (existing) { selectScene(existing.id); return; }
+    const scene = suggestedScene(room, name, icon); edit(p => p.scenes.push(scene)); selectScene(scene.id);
   };
   return <><section className="flow-main">
     <div className="section-heading functions-heading"><h2>{room ? `Co ma robić ${room.name.toLocaleLowerCase('pl')}?` : 'Funkcje i sceny'}</h2><p className="muted">Wybierz funkcje i gotowe sceny.</p></div>
     {room ? <>
-      <RoomFunctionFields key={room.id} project={project} room={room} edit={edit} upload={upload} busy={busy}/>
+      <RoomFunctionFields key={room.id} project={project} room={room} edit={edit} upload={upload} busy={busy} focusRequest={functionRequest.roomId === room.id ? functionRequest.count : 0}/>
       {project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
       <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
     </> : <p className="empty-inline">Zacznij od dodania pomieszczenia po lewej.</p>}
     <details className="flow-details"><summary>Integracje i urządzenia zewnętrzne<Icon name="ChevronDown" size={16}/></summary>{project.integrations.map(i => <div className="integration-config" key={i.id}><Check label={i.name} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>
   </section><aside ref={scenesSidebar} className="right-panel flow-context functions-scenes" aria-label="Sceny i ich działania">
-    <div className="scenes-sidebar-heading"><h3>Sceny na dobry początek</h3></div>
+    <div className="scenes-sidebar-heading"><h3>Sceny</h3></div>
     <div className="scenes-sidebar-content" role="region" aria-label="Wybór i ustawienia scen" tabIndex={0}>
+      <section className="scene-accordion-step">
+        <h3><button type="button" className="scene-step-toggle" id={`${accordionId}-choices-button`} aria-expanded={openPanel === 'choices'} aria-controls={`${accordionId}-choices`} onClick={() => setPanel(openPanel === 'choices' ? null : 'choices')}><b>1</b><span>Wybierz scenę<small>{selected?.name ?? 'Sceny na dobry początek'}</small></span><Icon name={openPanel === 'choices' ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
+        <div id={`${accordionId}-choices`} className="scene-step-body" role="region" aria-labelledby={`${accordionId}-choices-button`} hidden={openPanel !== 'choices'}>
+      <p className="scene-guide">Kliknij scenę — otworzymy jej funkcje i działania.</p>
       {room && <>
         <div className="scene-ideas">{sceneIdeas.map(idea => {
           const existing = project.scenes.find(s => sceneIdeaName(s.name) === idea.name && sceneRoomIds(project, s).includes(room.id));
-          return <button type="button" key={idea.name} className={`scene-idea ${selected?.id === existing?.id && existing ? 'selected' : ''}`} aria-pressed={!!existing && selected?.id === existing.id} title={idea.description} disabled={!existing && project.scenes.length >= 100} onClick={() => existing ? setSceneId(existing.id) : addIdea(idea.name, idea.icon)}><span className="scene-symbol"><Icon name={idea.icon} size={20}/></span><strong>{idea.name}</strong><Icon name={existing ? 'CircleCheck' : 'Plus'} size={14}/></button>;
-        })}<button type="button" className="scene-idea" aria-label="Własna scena" title="Utwórz własną scenę" disabled={project.scenes.length >= 100} onClick={() => { const s = newScene(['Nowa scena', 'Sparkles', 'Dom']); addSceneRoom(project, s, room.id); edit(p => p.scenes.push(s)); setSceneId(s.id); }}><span className="scene-symbol"><Icon name="Plus" size={20}/></span><strong>Własna</strong></button></div>
+          return <button type="button" key={idea.name} className={`scene-idea ${selected?.id === existing?.id && existing ? 'selected' : ''}`} aria-pressed={!!existing && selected?.id === existing.id} title={idea.description} disabled={!existing && project.scenes.length >= 100} onClick={() => existing ? selectScene(existing.id) : addIdea(idea.name, idea.icon)}><span className="scene-symbol"><Icon name={idea.icon} size={20}/></span><strong>{idea.name}</strong><Icon name={existing ? 'CircleCheck' : 'Plus'} size={14}/></button>;
+        })}<button type="button" className="scene-idea" aria-label="Własna scena" title="Utwórz własną scenę" disabled={project.scenes.length >= 100} onClick={() => { const s = newScene(['Nowa scena', 'Sparkles', 'Dom']); addSceneRoom(project, s, room.id); edit(p => p.scenes.push(s)); selectScene(s.id); }}><span className="scene-symbol"><Icon name="Plus" size={20}/></span><strong>Własna</strong></button></div>
         <div className="row scene-add"><select aria-label="Więcej scen" value="" disabled={project.scenes.length >= 100} onChange={e => { const t = sceneTemplates[Number(e.target.value)]; if (e.target.value && t) addIdea(t[0], t[1]); }}><option value="">Więcej scen…</option>{sceneTemplates.map((t, i) => <option key={t[0]} value={i}>{t[0]}</option>)}</select></div>
       </>}
-      <details className="flow-details scene-project-list" open={!selected && project.scenes.length > 0}><summary>Wszystkie sceny projektu ({project.scenes.length})<Icon name="ChevronDown" size={16}/></summary><div className="scene-chips">{project.scenes.map(s => <button key={s.id} className={s.id === selected?.id ? 'selected' : ''} onClick={() => setSceneId(s.id)}><Icon name={s.icon} size={17}/>{s.name}<small>{sceneRoomsLabel(project, s)}</small></button>)}</div></details>
-      {selected ? <SceneEditor key={selected.id} project={project} scene={selected} edit={edit}/> : <div className="empty-inline"><Icon name="Clapperboard" size={32}/><h3>Jedna scena. Wiele działań.</h3><p>Wybierz propozycję lub utwórz własną scenę.</p></div>}
+      <details className="flow-details scene-project-list" open={!selected && project.scenes.length > 0}><summary>Wszystkie sceny projektu ({project.scenes.length})<Icon name="ChevronDown" size={16}/></summary><div className="scene-chips">{project.scenes.map(s => <button key={s.id} className={s.id === selected?.id ? 'selected' : ''} onClick={() => selectScene(s.id)}><Icon name={s.icon} size={17}/>{s.name}<small>{sceneRoomsLabel(project, s)}</small></button>)}</div></details>
+        </div>
+      </section>
+      <section className="scene-accordion-step">
+        <h3><button type="button" ref={actionsHeading} className="scene-step-toggle" id={`${accordionId}-actions-button`} aria-expanded={openPanel === 'actions'} aria-controls={`${accordionId}-actions`} disabled={!selected} onClick={() => setPanel(openPanel === 'actions' ? null : 'actions')}><b>2</b><span>Funkcje i działania<small>{selected ? 'Ustal, co zrobi dom' : 'Najpierw wybierz scenę'}</small></span><Icon name={openPanel === 'actions' ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
+        <div id={`${accordionId}-actions`} className="scene-step-body" role="region" aria-labelledby={`${accordionId}-actions-button`} hidden={openPanel !== 'actions'}>
+          {selected && <SceneEditor key={selected.id} project={project} scene={selected} edit={edit} preferredRoomId={room?.id} configureRoom={id => { setRoomId(id); setFunctionRequest(r => ({ roomId: id, count: r.count + 1 })); }}/>}
+        </div>
+      </section>
     </div>
   </aside></>;
 }
 
-function SceneEditor({ project, scene, edit }: { project: Project; scene: Scene; edit: Edit }) {
+function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: { project: Project; scene: Scene; edit: Edit; preferredRoomId?: string; configureRoom: (id: string) => void }) {
+  const id = useId();
+  const editor = useRef<HTMLElement>(null);
   const update = (fn: (s: Scene) => void) => edit(p => { const s = p.scenes.find(s => s.id === scene.id); if (s) fn(s); });
   const roomIds = sceneRoomIds(project, scene);
   const rooms = project.rooms.filter(r => roomIds.includes(r.id));
   const remaining = project.rooms.filter(r => !roomIds.includes(r.id));
   const otherActions = scene.actions.filter(a => !actionRoomId(project, a));
+  const [expandedRoomId, setExpandedRoomId] = useState<string | null>(preferredRoomId && roomIds.includes(preferredRoomId) ? preferredRoomId : roomIds[0] ?? null);
+  const [roomFocusRequest, setRoomFocusRequest] = useState(0);
+  const openRoomId = expandedRoomId && !roomIds.includes(expandedRoomId) ? roomIds[0] ?? null : expandedRoomId;
+  const openRoom = (roomId: string) => { setExpandedRoomId(roomId); setRoomFocusRequest(n => n + 1); };
+  useLayoutEffect(() => {
+    if (!roomFocusRequest) return;
+    const frame = requestAnimationFrame(() => {
+      const heading = editor.current?.querySelector<HTMLButtonElement>('.scene-room-toggle[aria-expanded="true"]');
+      if (heading) revealSceneField(heading);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [roomFocusRequest]);
   const actionEditor = (action: Scene['actions'][number], roomId?: string) => {
     const number = scene.actions.indexOf(action) + 1;
     return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => { Object.assign(s.actions.find(a => a.id === action.id)!, v); })}/></div>;
   };
-  return <section className="scene-editor"><div className="row spread scene-title"><div className="row"><span className="scene-symbol"><Icon name={scene.icon} size={28}/></span><h2>{scene.name}<small>{sceneRoomsLabel(project, scene)}</small></h2></div><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
-    <div className="scene-room-picker"><div className="scene-room-picker-controls"><Field label={`Pomieszczenia sceny (${rooms.length})`}><select aria-label="Dodaj pomieszczenie do sceny" value="" disabled={!remaining.length} onChange={e => { const id = e.target.value; if (id) update(s => addSceneRoom(project, s, id)); }}><option value="">{remaining.length ? '+ Dodaj pokój…' : 'Wszystkie dodane'}</option>{[...new Set(remaining.map(r => r.floor))].map(floor => <optgroup label={floor} key={floor}>{remaining.filter(r => r.floor === floor).map(r => <option value={r.id} key={r.id}>{r.name}</option>)}</optgroup>)}</select></Field><button type="button" className="outline scene-whole-home" disabled={!remaining.length} title="Dodaj wszystkie pomieszczenia do tej sceny" onClick={() => update(s => addAllSceneRooms(project, s))}><Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom</button></div><p className="small muted">„Cały dom” dodaje wszystkie pomieszczenia. Działania dla każdego pokoju ustalasz poniżej.</p></div>
-    <h3>Co ma się wydarzyć?</h3>
+  return <section ref={editor} className="scene-editor"><div className="row spread scene-title"><div className="row"><span className="scene-symbol"><Icon name={scene.icon} size={28}/></span><h2>{scene.name}<small>{rooms.length ? `Pomieszczenia: ${rooms.length} · działania: ${scene.actions.length}` : 'Dodaj pomieszczenia do sceny'}</small></h2></div><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
+    <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>Rozwiń pokój. Wybierz funkcję i ustaw, co ma się wydarzyć.</span></p>
+    <div className="scene-room-picker"><div className="scene-room-picker-controls"><Field label={`Pomieszczenia sceny (${rooms.length})`}><select aria-label="Dodaj pomieszczenie do sceny" value="" disabled={!remaining.length} onChange={e => { const roomId = e.target.value; if (roomId) { update(s => addSceneRoom(project, s, roomId)); openRoom(roomId); } }}><option value="">{remaining.length ? '+ Dodaj pokój…' : 'Wszystkie dodane'}</option>{[...new Set(remaining.map(r => r.floor))].map(floor => <optgroup label={floor} key={floor}>{remaining.filter(r => r.floor === floor).map(r => <option value={r.id} key={r.id}>{r.name}</option>)}</optgroup>)}</select></Field><button type="button" className="outline scene-whole-home" disabled={!remaining.length} title="Dodaj wszystkie pomieszczenia do tej sceny" onClick={() => { update(s => addAllSceneRooms(project, s)); if (remaining[0]) openRoom(remaining[0].id); }}><Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom</button></div><p className="small muted">„Cały dom” dodaje wszystkie pomieszczenia. Działania dla każdego pokoju ustalasz poniżej.</p></div>
     {!rooms.length && !otherActions.length && <p className="inline-info">Dodaj pomieszczenie, a następnie wybierz jego obwody i działania.</p>}
     {rooms.map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
-      return <section className="scene-room-group" key={room.id} aria-label={`Działania w pomieszczeniu ${room.name} · ${room.floor}`}>
-        <div className="scene-room-heading"><Icon name={roomIcon(room.name)} size={17}/><div><h4>{room.name}</h4><small>{room.floor}</small></div><Tool icon="X" label={`Usuń ${room.name} ze sceny`} onClick={() => {
+      const expanded = openRoomId === room.id;
+      const panelId = `${id}-${room.id}`;
+      return <section className={`scene-room-group ${expanded ? 'is-open' : ''}`} key={room.id} aria-label={`Działania w pomieszczeniu ${room.name} · ${room.floor}`}>
+        <div className="scene-room-heading"><h4><button type="button" className="scene-room-toggle" id={`${panelId}-button`} aria-label={`Funkcje: ${room.name} · ${room.floor}`} aria-expanded={expanded} aria-controls={panelId} onClick={() => expanded ? setExpandedRoomId(null) : openRoom(room.id)}><Icon name={roomIcon(room.name)} size={17}/><span>{room.name}<small>{room.floor} · {actions.length ? `Działania: ${actions.length}` : 'Wybierz funkcje'}</small></span><Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={15}/></button></h4><Tool icon="X" label={`Usuń ${room.name} ze sceny`} onClick={() => {
           if (actions.length && !confirm(`Usunąć ${room.name} ze sceny „${scene.name}” razem z działaniami w tym pomieszczeniu (${actions.length})? Pozostałe pomieszczenia i ich działania zostaną zachowane.`)) return;
           update(s => removeSceneRoom(project, s, room.id));
         }}/></div>
+        <div id={panelId} className="scene-room-body" role="region" aria-labelledby={`${panelId}-button`} hidden={!expanded}>
+        {actions.length > 0 && <p className="scene-guide">Wybierz obwód, potem ustaw jego działanie.</p>}
         <div className="scene-actions">{actions.map(a => actionEditor(a, room.id))}</div>
-        {!actions.length && <p className="small muted">{room.circuits.length ? 'Wybierz, co ma się zmienić w tym pomieszczeniu.' : 'Najpierw dodaj funkcje tego pomieszczenia w kroku 2.'}</p>}
-        <button className="outline full" aria-label={`Dodaj działanie: ${room.name} · ${room.floor}`} disabled={!room.circuits.length || scene.actions.length >= 100} onClick={() => update(s => s.actions.push({ id: uid(), target: room.circuits[0].id, action: 'Do ustalenia' }))}><Icon name="Plus"/>Dodaj działanie</button>
+        {!actions.length && <p className="small muted">{room.circuits.length ? 'Dodaj działanie i wybierz, co ma się zmienić w tym pokoju.' : 'Ten pokój nie ma jeszcze funkcji. Dodaj np. światło, a potem wróć do sceny.'}</p>}
+        {room.circuits.length ? <button className="outline full" aria-label={`Dodaj działanie: ${room.name} · ${room.floor}`} disabled={scene.actions.length >= 100} onClick={() => update(s => s.actions.push({ id: uid(), target: room.circuits[0].id, action: 'Do ustalenia' }))}><Icon name="Plus"/>Dodaj działanie</button>
+          : <button type="button" className="outline full" aria-label={`Dodaj funkcje: ${room.name} · ${room.floor}`} onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Dodaj funkcje tego pokoju</button>}
+        </div>
       </section>;
     })}
     {otherActions.length > 0 && <section className="scene-room-group" aria-label="Pozostałe zapisane działania"><h4>Pozostałe zapisane działania</h4><p className="small muted">Uzupełnij brakujący obwód lub pozostaw zapisane wywołanie innej sceny.</p><div className="scene-actions">{otherActions.map(a => actionEditor(a))}</div></section>}
