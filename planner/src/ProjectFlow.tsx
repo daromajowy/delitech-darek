@@ -11,6 +11,7 @@ import { ScenePicker } from './ScenePicker';
 import { RoomPoints } from './RoomPoints';
 import { FloorEditor } from './FloorEditor';
 import { useSidebarViewport } from './useSidebarViewport';
+import { useHorizontalWheel } from './useHorizontalWheel';
 import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, roomFloor } from './floors';
 import { assignRoomColors, roomColor, roomColorStyle, roomPalette } from './room-colors';
 import { SensorKeys } from './SensorPreview';
@@ -139,6 +140,7 @@ function RoomFunctionFields({ project, room, edit, upload, busy, focusRequest = 
   const id = useId();
   const overview = useRef<HTMLElement>(null);
   const [category, setCategory] = useState<Category | null>(null);
+  useLayoutEffect(() => { setCategory(null); }, [room.id]);
   useLayoutEffect(() => {
     if (!focusRequest) return;
     setCategory('Oświetlenie');
@@ -195,7 +197,7 @@ function FunctionsStep({ project, room, edit, sceneId, setSceneId, setRoomId, se
   return <><section className="flow-main">
     <div className="section-heading functions-heading"><h2>{room ? `Co ma robić ${room.name.toLocaleLowerCase('pl')}?` : 'Funkcje i sceny'}</h2><p className="muted">Wybierz funkcje i gotowe sceny.</p></div>
     {room ? <>
-      <RoomFunctionFields key={room.id} project={project} room={room} edit={edit} upload={upload} busy={busy} focusRequest={functionRequest.roomId === room.id ? functionRequest.count : 0}/>
+      <RoomFunctionFields project={project} room={room} edit={edit} upload={upload} busy={busy} focusRequest={functionRequest.roomId === room.id ? functionRequest.count : 0}/>
       {project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
       <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
     </> : <p className="empty-inline">Zacznij od dodania pomieszczenia po lewej.</p>}
@@ -265,6 +267,9 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
 function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, openHandoff, exportFile, jump }: FlowProps & { room?: Room; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const [activeKey, setActiveKey] = useState(''), [last, setLast] = useState('');
+  const strip = useRef<HTMLDivElement>(null);
+  useHorizontalWheel(strip);
+  useLayoutEffect(() => { if (strip.current) strip.current.scrollLeft = 0; }, [room?.id]);
   const point = project.points.find(p => p.id === pointId && p.roomId === room?.id) ?? project.points.find(p => p.roomId === room?.id);
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); }, [configuration]);
@@ -272,11 +277,21 @@ function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, op
   const allTargets = targets(project);
   const problems = reviewItems(project);
   return <><section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
-    <div className="row spread simulation-toolbar"><span className="view-label"><Icon name="Map"/>Rzut · podgląd 2D</span><button className="quiet" onClick={() => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); }}><Icon name="RotateCcw"/>Resetuj podgląd</button></div>
-    {project.attachments.some(a => a.mime === 'application/pdf') && <PlanBoard project={project} point={point} select={setPointId} edit={() => {}} upload={upload} busy={busy} dragging={false} readOnly roomId={room?.id}/>}
-    <div className="simulation-states" aria-label="Stany urządzeń w symulacji" aria-live="polite">{(room?.circuits ?? []).map(c => <div className={`receiver-state ${simulation.changed.includes(c.id) ? 'changed' : ''}`} key={c.id}><Icon name={categoryIcon[c.kind]}/><div><strong>{c.name}</strong><small>{c.control}</small></div><output>{simulation.values[c.id] ?? 'Stan nieustalony'}</output></div>)}</div>
+    <section className="simulation-palette" aria-label="Sceny i obwody">
+      <div ref={strip} className="simulation-strip" role="region" aria-label="Sceny i stany obwodów w symulacji" tabIndex={0}>
+        {project.scenes.map(s => <button key={s.id} type="button" className={`simulation-tile simulation-scene ${last === `scena ${s.name}` ? 'selected' : ''}`} title={`Uruchom scenę: ${s.name}`} aria-label={`Uruchom scenę: ${s.name}`} onClick={() => { setActiveKey(''); run(s.id, 'Uruchom scenę', `scena ${s.name}`); }}>
+          <Icon name={s.icon} size={17}/><div><strong>{s.name}</strong><small>Scena</small></div><span className="simulation-scene-action">Uruchom<Icon name="ArrowRight" size={12}/></span>
+        </button>)}
+        {(room?.circuits ?? []).map(c => <div className={`simulation-tile receiver-state ${simulation.changed.includes(c.id) ? 'changed' : ''}`} key={c.id} title={`${c.name} · ${c.control} · ${simulation.values[c.id] ?? 'Stan nieustalony'}`}>
+          <Icon name={categoryIcon[c.kind]} size={17}/><div><strong>{c.name}</strong><small>{c.control}</small></div><output aria-label={`Stan: ${c.name}`}>{simulation.values[c.id] ?? 'Stan nieustalony'}</output>
+        </div>)}
+        {!project.scenes.length && !room?.circuits.length && <p className="control-tray-empty">Dodaj funkcje i sceny w kroku 2, aby je wypróbować.</p>}
+      </div>
+      <div className="simulation-strip-tools"><strong>Sceny i obwody</strong><button className="quiet" onClick={() => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); }}><Icon name="RotateCcw" size={15}/>Resetuj podgląd</button></div>
+    </section>
+    {project.attachments.some(a => a.mime === 'application/pdf') && <PlanBoard project={project} point={point} select={setPointId} edit={() => {}} upload={upload} busy={busy} dragging={false} readOnly roomId={room?.id} focusRoom/>}
     {!room?.circuits.length && <p className="inline-info">Dodaj funkcje pomieszczenia w kroku 2, aby zobaczyć ich działanie.</p>}
-    <p className="simulation-status" role="status"><Icon name={last ? 'CircleCheck' : 'MousePointer2'}/>{last ? `Wypróbowano: ${last}` : 'Wybierz scenę lub klawisz po prawej.'}</p>
+    <p className="simulation-status" role="status"><Icon name={last ? 'CircleCheck' : 'MousePointer2'}/>{last ? `Wypróbowano: ${last}` : 'Wybierz scenę nad rzutem lub wypróbuj sterowanie po prawej.'}</p>
     {simulation.changed.some(id => !room?.circuits.some(c => c.id === id)) && <div className="inline-info">Zmiany także poza tym pomieszczeniem:<ul>{simulation.changed.filter(id => !room?.circuits.some(c => c.id === id)).map(id => <li key={id}>{allTargets.find(t => t.id === id)?.label}: {simulation.values[id]}</li>)}</ul></div>}
     {simulation.warnings.length > 0 && <div className="simulation-warnings" role="status"><strong>Wymaga ustalenia</strong><ul>{simulation.warnings.map(w => <li key={w}>{w}</li>)}</ul></div>}
     <details className="flow-details"><summary>Ustal stan początkowy w podglądzie<Icon name="ChevronDown" size={16}/></summary><p className="small muted">Przełączanie wymaga znanego stanu. Te ustawienia dotyczą wyłącznie symulacji.</p>{room?.circuits.map(c => <Field label={c.name} key={c.id}><select value={simulation.values[c.id] ?? ''} onChange={e => { const value = e.target.value; setSimulation(s => { const values = { ...s.values }; if (value) values[c.id] = value; else delete values[c.id]; return { ...s, values, changed: [], warnings: [] }; }); }}><option value="">Stan nieustalony</option>{initialStateOptions(c).map(v => <option key={v}>{v}</option>)}</select></Field>)}</details>
@@ -288,7 +303,6 @@ function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, op
       setSimulation(previous => simulateDetector(project, point, event, context, previous)); setLast(`${point.code} · ${detectorEvents[event]}`);
     }}/>}
     {point && !point.detector && <><SensorKeys project={project} point={point} active={activeKey} simulate choose={id => { const b = point.bindings.find(b => b.id === id)!; setActiveKey(id); run(b.target, b.action, `${point.code} · klawisz ${point.bindings.indexOf(b) + 1}`); }}/><div className="sim-key-list">{point.bindings.map((b, i) => <div key={b.id}><button className={activeKey === b.id ? 'selected' : ''} onClick={() => { setActiveKey(b.id); run(b.target, b.action, `${point.code} · klawisz ${i + 1}`); }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || 'Do ustalenia'}<small>{b.action}</small></span><Icon name="ChevronRight" size={16}/></button>{b.hold && <button className="quiet" onClick={() => { setActiveKey(b.id); run(b.hold!.target, b.hold!.action, `${point.code} · przytrzymanie ${i + 1}`); }}>Przytrzymaj {i + 1}</button>}</div>)}</div></>}
-    <details className="flow-details"><summary>Wypróbuj scenę<Icon name="ChevronDown" size={16}/></summary><div className="scene-chips">{project.scenes.map(s => <button key={s.id} onClick={() => { setActiveKey(''); run(s.id, 'Uruchom scenę', `scena ${s.name}`); }}><Icon name={s.icon} size={17}/>{s.name}</button>)}</div></details>
     <div className="review-export"><button className="outline full" disabled={busy} onClick={() => exportFile('pdf')}><Icon name="FileText"/>Pobierz PDF</button><small>Rzut, urządzenia, reakcje czujników, klawisze i sceny.</small><button className="quiet" onClick={openHandoff}><Icon name="FolderOpen"/>Wszystkie eksporty i dokumenty</button></div>
   </aside></>;
 }
