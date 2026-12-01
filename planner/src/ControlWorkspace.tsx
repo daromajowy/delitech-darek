@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
 import { Field, Icon, NumberInput, Select, Tool } from "./components";
 import { addControlPoint, deviceTypes, sensors, selectSensor, targets, uid, type Attachment, type Binding, type DetectorKind, type Point, type Project } from "./model";
@@ -12,6 +12,7 @@ import { DetectorEditor } from './DetectorEditor';
 import { detectorKinds, pointIcon } from './detector-config';
 import { useSidebarViewport } from "./useSidebarViewport";
 import { PanelFinishPicker } from './PanelFinishPicker';
+import { useHorizontalWheel } from './useHorizontalWheel';
 
 function PointNav({ point, selected, choose }: { point: Point; selected: boolean; choose: () => void }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `point-${point.id}`, data: { pointId: point.id } });
@@ -44,22 +45,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   const editorSidebar = useSidebarViewport(1051);
   const pointList = useRef<HTMLDivElement>(null);
   const editorContent = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const viewport = pointList.current;
-    if (!viewport) return;
-    const scrollDevices = (event: WheelEvent) => {
-      // Keep browser zoom gestures intact; ordinary wheel input belongs to this strip,
-      // including its ends and rooms whose devices all fit without scrolling.
-      if (event.ctrlKey || event.metaKey) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientWidth : 1;
-      viewport.scrollLeft += delta * unit;
-    };
-    viewport.addEventListener('wheel', scrollDevices, { passive: false });
-    return () => viewport.removeEventListener('wheel', scrollDevices);
-  }, [room?.id]);
+  useHorizontalWheel(pointList, room?.id);
   useLayoutEffect(() => {
     const viewport = pointList.current;
     const selected = viewport?.querySelector('.point-nav.selected');
