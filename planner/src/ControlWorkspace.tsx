@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
 import { Field, Icon, NumberInput, Select, Tool } from "./components";
 import { addControlPoint, deviceTypes, sensors, selectSensor, targets, uid, type Attachment, type Binding, type DetectorKind, type Point, type Project } from "./model";
@@ -44,6 +44,22 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   const editorSidebar = useSidebarViewport(1051);
   const pointList = useRef<HTMLDivElement>(null);
   const editorContent = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = pointList.current;
+    if (!viewport) return;
+    const scrollDevices = (event: WheelEvent) => {
+      // Keep browser zoom gestures intact; ordinary wheel input belongs to this strip,
+      // including its ends and rooms whose devices all fit without scrolling.
+      if (event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientWidth : 1;
+      viewport.scrollLeft += delta * unit;
+    };
+    viewport.addEventListener('wheel', scrollDevices, { passive: false });
+    return () => viewport.removeEventListener('wheel', scrollDevices);
+  }, [room?.id]);
   useLayoutEffect(() => {
     const viewport = pointList.current;
     const selected = viewport?.querySelector('.point-nav.selected');
@@ -69,7 +85,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
             edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id);
           }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label>
         </section> : <button className="outline" onClick={goRooms}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
-        <PlanBoard project={project} point={point} select={choosePoint} edit={edit} upload={upload} busy={busy} dragging={!!dragId} roomId={room?.id} floorId={floorId}/>
+        <PlanBoard project={project} point={point} select={choosePoint} edit={edit} upload={upload} busy={busy} dragging={!!dragId} roomId={room?.id} floorId={floorId} focusRoom/>
       </section>
       <aside ref={editorSidebar} className="right-panel control-editor">
         {point ? <>
