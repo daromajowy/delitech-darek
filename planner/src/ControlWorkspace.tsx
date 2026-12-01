@@ -17,7 +17,7 @@ function PointNav({ point, selected, choose }: { point: Point; selected: boolean
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `point-${point.id}`, data: { pointId: point.id } });
   return <div className={`point-nav ${selected ? "selected" : ""}`}>
     <button ref={setNodeRef} {...listeners} {...attributes} className="point-handle" title={`Przeciągnij ${point.code} na rzut`} aria-label={`Przeciągnij ${point.code} na rzut`}><Icon name="GripVertical" size={18}/></button>
-    <button onClick={choose} aria-pressed={selected}><strong>{point.code}</strong><span>{point.name}<small>{point.sensor}</small></span><Icon name={point.detector ? pointIcon(point) : point.placement ? "MapPinCheck" : "MapPin"} size={16}/></button>
+    <button onClick={choose} aria-pressed={selected} title={`${point.code} · ${point.name} · ${point.sensor}`}><strong>{point.code}</strong><span><span className="point-name">{point.name}</span><small>{point.sensor}</small></span><Icon name={point.detector ? pointIcon(point) : point.placement ? "MapPinCheck" : "MapPin"} size={16}/></button>
   </div>;
 }
 
@@ -49,26 +49,25 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
     const selected = viewport?.querySelector('.point-nav.selected');
     if (viewport && selected) {
       const bounds = viewport.getBoundingClientRect(), item = selected.getBoundingClientRect();
-      if (item.top < bounds.top) viewport.scrollTop += item.top - bounds.top - 4;
-      else if (item.bottom > bounds.bottom) viewport.scrollTop += item.bottom - bounds.bottom + 4;
+      if (item.left < bounds.left) viewport.scrollLeft += item.left - bounds.left - 4;
+      else if (item.right > bounds.right) viewport.scrollLeft += item.right - bounds.right + 4;
     }
     if (editorContent.current) editorContent.current.scrollTop = 0;
   }, [point?.id]);
   return <DndContext sensors={dndSensors} onDragStart={e => { setDragId(e.active.data.current?.pointId ?? ""); choosePoint(e.active.data.current?.pointId ?? ""); }} onDragCancel={() => setDragId("")} onDragEnd={() => setDragId("")}>
     <div className="control-workspace">
       {roomNavigation}
-      <section className="control-plan-main"><div className="section-heading"><h2>Rzut i sterowanie{room ? ` · ${room.name}` : ''}</h2><p className="muted">Przeciągnij urządzenie z paska na rzut lub wybierz jego pozycję kliknięciem.</p></div>
+      <section className="control-plan-main"><div className="section-heading control-heading"><h2>Rzut i sterowanie</h2><p className="muted">Przeciągnij urządzenie na rzut.</p></div>
         {room ? <section className="control-point-palette" aria-label={`Przyciski i czujniki: ${room.name}`}>
-          <div className="control-palette-heading"><h3>Przyciski i czujniki <small>({roomPoints.length})</small></h3>
-          <label className="control-add-device"><span className="sr-only">Dodaj urządzenie w {room.name}</span><select aria-label={`Dodaj urządzenie w ${room.name}`} value="" disabled={project.points.length >= 500} onChange={e => {
+          <div ref={pointList} className="control-point-tray" role="region" aria-label="Urządzenia wybranego pomieszczenia" tabIndex={0}>
+            {roomPoints.map(pt => <PointNav key={pt.id} point={pt} selected={pt.id === point?.id} choose={() => choosePoint(pt.id)}/>)}
+            {!roomPoints.length && <p className="control-tray-empty">Dodaj przycisk lub czujnik, a potem przeciągnij go na rzut.</p>}
+          </div>
+          <label className="control-add-device"><span>Przyciski i czujniki <small>({roomPoints.length})</small></span><select aria-label={`Dodaj urządzenie w ${room.name}`} value="" disabled={project.points.length >= 500} onChange={e => {
             const value = e.target.value; if (!value) return;
             const copy = structuredClone(project); const added = addControlPoint(copy, room.id, undefined, value === 'button' ? undefined : value as DetectorKind);
             edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id);
-          }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label></div>
-          <div ref={pointList} className="control-point-tray" role="region" aria-label="Urządzenia wybranego pomieszczenia" tabIndex={0}>
-            {roomPoints.map(pt => <PointNav key={pt.id} point={pt} selected={pt.id === point?.id} choose={() => choosePoint(pt.id)}/>)}
-          </div>
-          {!roomPoints.length && <p className="small muted">Dodaj przycisk lub czujnik, a następnie przeciągnij go na rzut.</p>}
+          }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label>
         </section> : <button className="outline" onClick={goRooms}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
         <PlanBoard project={project} point={point} select={choosePoint} edit={edit} upload={upload} busy={busy} dragging={!!dragId} roomId={room?.id} floorId={floorId}/>
       </section>
