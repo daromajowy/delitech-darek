@@ -47,6 +47,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const [size, setSize] = useState({ width: 640, height: 560 });
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
+  const focusedView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
   const latest = useRef({ project, edit }); latest.current = { project, edit };
   const activeFloor = useRef(floor?.id); activeFloor.current = floor?.id;
   const viewedContext = useRef<{ roomId?: string; pointId?: string } | undefined>(undefined);
@@ -112,8 +113,8 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
       render.promise.then(() => { if (!disposed) setRendered(true); }).catch(e => { if (!disposed && e.name !== "RenderingCancelledException") setFailure("Błąd renderowania rzutu PDF."); });
     }, 130);
     return () => { disposed = true; clearTimeout(delay); render?.cancel(); };
-  // A resized wrapper remounts the canvas even when the width-limited PDF scale stays the same.
-  }, [page, scale, fit, pageWidth, pageHeight, size.width, size.height, focusRoom ? roomId : undefined]);
+  // A resized full-plan wrapper can remount the canvas without changing its PDF scale.
+  }, [page, scale, fit, pageWidth, pageHeight, size.width, size.height]);
 
   function persistView(ref: ReactZoomPanPinchRef) {
     const s = ref.state;
@@ -191,7 +192,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     const ref = transform.current; if (!ref) return;
     const next = Math.max(fit / 2, Math.min(fit * 10, fit * (Math.round(ref.state.scale / fit * 10) + direction) / 10));
     const ratio = next / ref.state.scale;
-    ref.setTransform(size.width / 2 - (size.width / 2 - ref.state.positionX) * ratio, size.height / 2 - (size.height / 2 - ref.state.positionY) * ratio, next, 0);
+    void ref.setTransform(size.width / 2 - (size.width / 2 - ref.state.positionX) * ratio, size.height / 2 - (size.height / 2 - ref.state.positionY) * ratio, next, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180, 'easeInOutCubic');
   }
   useDndMonitor({ onDragEnd(event) {
     const id = event.active.data.current?.pointId as string | undefined;
@@ -215,10 +216,25 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   } : undefined;
   const savedView = focusRoom ? areaView : (project.planView?.documentId === docId && project.planView.page === pageNumber ? project.planView : undefined);
   const initialScale = Math.max(fit / 2, Math.min(fit * 10, fit * (savedView?.zoom ?? 1)));
+  const initialX = size.width / 2 - pageWidth * initialScale * (savedView?.centerX ?? 0.5);
+  const initialY = size.height / 2 - pageHeight * initialScale * (savedView?.centerY ?? 0.5);
+  useEffect(() => {
+    if (!focusRoom || !page) { focusedView.current = undefined; return; }
+    const previous = focusedView.current;
+    focusedView.current = { page, roomId, ...size };
+    // Keep the PDF mounted and move its camera. A different PDF page starts at its own view.
+    if (!previous || previous.page !== page || (previous.roomId === roomId && previous.width === size.width && previous.height === size.height)) return;
+    const frame = requestAnimationFrame(() => {
+      void transform.current?.setTransform(initialX, initialY, initialScale,
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 460, 'easeInOutCubic');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
   function fitView() {
     const targetScale = areaView ? initialScale : fit;
     transform.current?.setTransform(size.width / 2 - pageWidth * targetScale * (areaView?.centerX ?? 0.5),
-      size.height / 2 - pageHeight * targetScale * (areaView?.centerY ?? 0.5), targetScale, 0);
+      size.height / 2 - pageHeight * targetScale * (areaView?.centerY ?? 0.5), targetScale,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 460, 'easeInOutCubic');
   }
   return <section className={`plan-board ${expanded ? "expanded" : ""}`} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
@@ -253,15 +269,15 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
       if (mode === 'polygon' && e.target === container.current && e.key === 'Enter') { e.preventDefault(); finishPolygon(); }
       if (mode === 'polygon' && e.target === container.current && e.key === 'Backspace') { e.preventDefault(); undoVertex(); }
     }}>
-      {page && <TransformWrapper key={`${docId}-${pageNumber}-${size.width}-${size.height}-${focusRoom ? roomId : ''}`} ref={transform} minScale={Math.max(0.05, fit / 2)} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
+      {page && <TransformWrapper key={`${docId}-${pageNumber}-${focusRoom ? 'room' : `${size.width}-${size.height}`}`} ref={transform} minScale={Math.max(0.05, fit / 2)} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
         initialScale={initialScale}
-        initialPositionX={size.width / 2 - pageWidth * initialScale * (savedView?.centerX ?? 0.5)}
-        initialPositionY={size.height / 2 - pageHeight * initialScale * (savedView?.centerY ?? 0.5)}
+        initialPositionX={initialX}
+        initialPositionY={initialY}
         panning={{ disabled: dragging || mode !== "pan", excluded: ["plan-marker", "room-outline"], velocityDisabled: true }}
         doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={persistView}
         onInit={persistView}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
-          <div ref={sheet} className="plan-sheet" style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
+          <div ref={sheet} className={`plan-sheet ${focusRoom ? `focused-plan-sheet ${rendered ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
             <canvas ref={canvas} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
               {markedRooms.map(r => <polygon key={r.id} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
