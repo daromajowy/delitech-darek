@@ -1,0 +1,113 @@
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon } from './components';
+import { sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
+import { addSceneRoom, sceneRoomIds } from './scene-rooms';
+import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
+
+type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
+
+function showCard(card: HTMLElement) {
+  const viewport = card.closest<HTMLElement>('.scenes-sidebar-content');
+  if (viewport && getComputedStyle(viewport).overflowY !== 'visible') {
+    const box = viewport.getBoundingClientRect(), item = card.getBoundingClientRect();
+    if (item.top < box.top || item.bottom > box.bottom) viewport.scrollTop += item.top - box.top - 8;
+  } else card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+}
+
+export function ScenePicker({ project, room, sceneId, select, edit, renderEditor }: {
+  project: Project; room?: Room; sceneId: string; select: (id: string) => void;
+  edit: (fn: (project: Project) => void) => void; renderEditor: (scene: Scene) => ReactNode;
+}) {
+  const id = useId();
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const [expanded, setExpanded] = useState<string | null>(sceneId || null);
+  const [transfer, setTransfer] = useState<Transfer | null>(null);
+  const [arriving, setArriving] = useState<string | null>(null);
+  const [landed, setLanded] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const cards = useRef(new Map<string, HTMLButtonElement>());
+  const pending = useRef(new Map<string, Scene>());
+  const sequence = useRef(0);
+  const ghost = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { pending.current.clear(); }, [project.scenes]);
+
+  const activate = (scene: Scene, fresh: boolean, source?: HTMLElement) => {
+    select(scene.id);
+    setLanded(null);
+    setArriving(fresh ? scene.id : null);
+    setExpanded(fresh ? null : scene.id);
+    setTransfer({ id: scene.id, name: scene.name, icon: scene.icon, fresh, origin: source?.getBoundingClientRect(), sequence: ++sequence.current });
+  };
+  const add = (name: string, icon: string, source?: HTMLElement, custom = false) => {
+    if (!room) return;
+    const key = `${room.id}:${custom ? 'custom' : sceneIdeaName(name)}`;
+    const existing = (!custom && project.scenes.find(s => sceneIdeaName(s.name) === sceneIdeaName(name) && sceneRoomIds(project, s).includes(room.id))) || pending.current.get(key);
+    if (existing) { activate(existing, false); return; }
+    if (project.scenes.length >= 100) return;
+    const scene = custom ? newScene(['Nowa scena', 'Sparkles', 'Dom']) : suggestedScene(room, name, icon);
+    if (custom) addSceneRoom(project, scene, room.id);
+    pending.current.set(key, scene);
+    edit(p => p.scenes.push(scene));
+    activate(scene, true, source);
+  };
+
+  useLayoutEffect(() => {
+    if (!transfer) return;
+    const card = cards.current.get(transfer.id);
+    if (!card) return;
+    let cancelled = false, animation: Animation | undefined, focusFrame = 0;
+    const finish = () => {
+      if (cancelled) return;
+      setArriving(null); setExpanded(transfer.id); setLanded(transfer.id);
+      setAnnouncement(`${transfer.fresh ? 'Dodano scenę' : 'Otwarto scenę'} ${transfer.name}. Jej funkcje są poniżej.`);
+      focusFrame = requestAnimationFrame(() => { if (!cancelled) { card.focus({ preventScroll: true }); showCard(card); } });
+    };
+    const frame = requestAnimationFrame(() => {
+      showCard(card);
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const moving = ghost.current;
+      if (!transfer.fresh || !transfer.origin || reduced || !moving?.animate) { finish(); return; }
+      const target = card.getBoundingClientRect(), origin = transfer.origin;
+      const x = target.left + 12 - origin.left, y = target.top + 6 - origin.top;
+      animation = moving.animate([
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        { transform: `translate(${x}px, ${y}px) scale(.72)`, opacity: 1, offset: .82 },
+        { transform: `translate(${x}px, ${y}px) scale(.65)`, opacity: 0 },
+      ], { duration: 460, easing: 'cubic-bezier(.22,.7,.25,1)', fill: 'forwards' });
+      animation.finished.then(finish, () => {});
+    });
+    return () => { cancelled = true; cancelAnimationFrame(frame); cancelAnimationFrame(focusFrame); animation?.cancel(); };
+  }, [transfer]);
+
+  return <>
+    <section className="scene-accordion-step scene-suggestions">
+      <h3><button type="button" className="scene-step-toggle" id={`${id}-choices-button`} aria-expanded={pickerOpen} aria-controls={`${id}-choices`} onClick={() => setPickerOpen(v => !v)}><Icon name="Plus" size={17}/><span>Dodaj scenę<small>{room ? `Dla pomieszczenia: ${room.name}` : 'Najpierw wybierz pomieszczenie'}</small></span><Icon name={pickerOpen ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
+      <div id={`${id}-choices`} className="scene-step-body" role="region" aria-labelledby={`${id}-choices-button`} hidden={!pickerOpen}>
+        <p className="scene-guide">Kliknij propozycję. Trafi do „Twoich scen” poniżej.</p>
+        {room && <>
+          <div className="scene-ideas">{sceneIdeas.map(idea => {
+            const existing = project.scenes.find(s => sceneIdeaName(s.name) === idea.name && sceneRoomIds(project, s).includes(room.id));
+            return <button type="button" key={idea.name} className={`scene-idea ${existing ? 'has-scene' : ''}`} aria-label={`${existing ? 'Otwórz' : 'Dodaj'} scenę ${idea.name}`} title={existing ? 'Scena już dodana — otwórz jej funkcje' : idea.description} disabled={!existing && project.scenes.length >= 100} onClick={e => existing ? activate(existing, false) : add(idea.name, idea.icon, e.currentTarget)}><span className="scene-symbol"><Icon name={idea.icon} size={20}/></span><strong>{idea.name}</strong><small className="scene-tile-state" aria-hidden="true"><Icon name={existing ? 'Check' : 'Plus'} size={10}/>{existing ? 'Dodana' : 'Dodaj'}</small></button>;
+          })}<button type="button" className="scene-idea" aria-label="Dodaj własną scenę" disabled={project.scenes.length >= 100} onClick={e => add('Nowa scena', 'Sparkles', e.currentTarget, true)}><span className="scene-symbol"><Icon name="Plus" size={20}/></span><strong>Własna</strong><small className="scene-tile-state" aria-hidden="true">Dodaj</small></button></div>
+          <div className="row scene-add"><select aria-label="Więcej scen" value="" disabled={project.scenes.length >= 100} onChange={e => { const template = sceneTemplates[Number(e.target.value)]; if (e.target.value && template) add(template[0], template[1], e.currentTarget); }}><option value="">Więcej scen…</option>{sceneTemplates.map((t, i) => <option key={t[0]} value={i}>{t[0]}</option>)}</select></div>
+        </>}
+      </div>
+    </section>
+    <section className="scene-collection" aria-label="Twoje sceny">
+      <div className="scene-collection-heading"><h3>Twoje sceny <small>({project.scenes.length})</small></h3><span>Wybierz bloczek, by ustawić funkcje</span></div>
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+      {!project.scenes.length && <div className="scene-collection-empty"><Icon name="Layers" size={24}/><p>Tutaj pojawią się dodane sceny.</p></div>}
+      {[...project.scenes].reverse().map(scene => {
+        const roomIds = sceneRoomIds(project, scene);
+        const scope = roomIds.length === 1 ? project.rooms.find(r => r.id === roomIds[0])?.name : roomIds.length ? `Pomieszczenia: ${roomIds.length}` : 'Wybierz pomieszczenia';
+        const open = expanded === scene.id;
+        return <section className={`scene-card ${open ? 'is-open' : ''} ${arriving === scene.id ? 'is-arriving' : ''} ${landed === scene.id ? 'is-arrived' : ''}`} key={scene.id} data-scene-id={scene.id}>
+          <h3><button type="button" ref={node => { if (node) cards.current.set(scene.id, node); else cards.current.delete(scene.id); }} className="scene-card-toggle" id={`${id}-${scene.id}-button`} aria-label={`Funkcje sceny ${scene.name}`} aria-expanded={open} aria-controls={`${id}-${scene.id}`} onClick={() => open ? setExpanded(null) : activate(scene, false)}><span className="scene-symbol"><Icon name={scene.icon} size={20}/></span><span><strong>{scene.name}</strong><small>{scope}</small></span>{landed === scene.id && transfer?.fresh && <span className="scene-added-label">Dodano</span>}<Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={16}/></button></h3>
+          <div id={`${id}-${scene.id}`} className="scene-card-content" role="region" aria-labelledby={`${id}-${scene.id}-button`} hidden={!open}>{open && renderEditor(scene)}</div>
+        </section>;
+      })}
+    </section>
+    {transfer?.fresh && arriving === transfer.id && transfer.origin && createPortal(<div key={transfer.sequence} ref={ghost} className="scene-transfer-ghost" aria-hidden="true" style={{ left: transfer.origin.left, top: transfer.origin.top, width: transfer.origin.width, height: transfer.origin.height }}><Icon name={transfer.icon} size={23}/><strong>{transfer.name}</strong></div>, document.body)}
+  </>;
+}
