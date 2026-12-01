@@ -30,7 +30,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const plans = project.attachments.filter(a => a.mime === "application/pdf");
   const room = project.rooms.find(r => r.id === roomId);
   const floor = project.floors?.find(f => f.id === floorId) ?? roomFloor(project, room);
-  const preferredPlan = point?.placement ?? room?.planArea ?? floor?.plan;
+  const preferredPlan = (focusRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
   const [docId, setDocId] = useState(preferredPlan?.documentId ?? (floor ? '' : project.planView?.documentId ?? plans[0]?.id ?? ''));
   const [pageNumber, setPageNumber] = useState(preferredPlan?.page ?? 1);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -49,6 +49,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const latest = useRef({ project, edit }); latest.current = { project, edit };
   const activeFloor = useRef(floor?.id); activeFloor.current = floor?.id;
+  const viewedContext = useRef<{ roomId?: string; pointId?: string } | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const liveView = useRef(project.planView);
   const input = useRef<HTMLInputElement>(null);
@@ -168,10 +169,12 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   useEffect(() => { drawingMode('pan'); }, [roomId, docId, pageNumber, readOnly]);
   useEffect(() => {
     clearTimeout(timer.current); liveView.current = undefined;
-    const position = point?.placement ?? room?.planArea ?? floor?.plan;
+    const changedPointWithinRoom = viewedContext.current?.roomId === roomId && viewedContext.current?.pointId !== point?.id;
+    viewedContext.current = { roomId, pointId: point?.id };
+    const position = (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
     if (position && project.attachments.some(a => a.id === position.documentId)) { setDocId(position.documentId); setPageNumber(position.page); }
     else if (floor) { setDocId(''); setPageNumber(1); }
-  }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page]);
+  }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page, focusRoom]);
   function choosePlan(documentId: string, page: number) {
     const plan = documentId ? { documentId, page } : undefined;
     if (roomMode && !readOnly && floor && !samePlan(floor.plan, plan)) {
