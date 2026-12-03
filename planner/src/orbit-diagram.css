@@ -1,12 +1,15 @@
 .orb-canvas {
-  --orb-paper: #f7f8fd;
-  --orb-ink: #292e48;
-  --orb-dim: #5b627d;
-  --orb-violet: #6254a8;
-  --orb-line: #afaacc;
+  --orb-paper: #F3F5F2;
+  --orb-ink: #182C3D;
+  --orb-dim: color-mix(in srgb, var(--orb-ink) 70%, var(--orb-line));
+  --orb-accent: #9FBF36;
+  --orb-accent-edge: color-mix(in srgb, var(--orb-accent) 48%, var(--orb-ink));
+  --orb-tint: color-mix(in srgb, var(--orb-accent) 13%, var(--orb-paper));
+  --orb-line: #A9B8C2;
   container-type: inline-size;
   width: 100%;
   min-width: 0;
+  font-family: inherit;
   color: var(--orb-ink);
   background: var(--orb-paper);
   border-radius: 12px;
@@ -24,8 +27,8 @@
 .orb-canvas *, .orb-canvas *::before, .orb-canvas *::after { box-sizing: border-box; }
 .orb-wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
 .orb-wire, .orb-wire-run { fill: none; stroke: var(--orb-line); stroke-width: 1.15; stroke-linecap: round; }
-.orb-wire-lit { stroke: #8d81b9; }
-.orb-wire-run { stroke: var(--orb-violet); stroke-width: 1.55; stroke-dasharray: 1; stroke-dashoffset: 1; animation: orb-follow .48s ease-in-out forwards; }
+.orb-wire-lit { stroke: var(--orb-accent-edge); stroke-width: 2.45; }
+.orb-wire-run { stroke: var(--orb-accent); stroke-width: 1.35; stroke-dasharray: 1; stroke-dashoffset: 1; animation: orb-follow .48s ease-in-out forwards; }
 .orb-wire-out { animation-delay: .18s; }
 @keyframes orb-follow { to { stroke-dashoffset: 0; } }
 .orb-inputs, .orb-rooms { display: grid; align-content: center; gap: clamp(15px, 3.8cqw, 46px); min-width: 0; }
@@ -47,20 +50,22 @@
   font: inherit;
   cursor: pointer;
 }
-.orb-input:hover, .orb-input:focus-visible, .orb-input.orb-active-input { border-color: #b7afd5; background: #f0eef9; }
-.orb-input:focus-visible { outline: 2px solid var(--orb-violet); outline-offset: 3px; }
+.orb-input:hover, .orb-input:focus-visible, .orb-input.orb-active-input { border-color: var(--orb-accent-edge); background: var(--orb-tint); }
+.orb-input:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: 3px; }
 .orb-key-face { display: inline-grid; place-items: center; flex: none; }
+.orb-sensor-face { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--orb-line); border-radius: 11px; color: var(--orb-ink); background: var(--orb-tint); }
 .orb-key-glyph { width: clamp(25px, 3.8cqw, 43px); height: auto; }
-.orb-key-case { fill: #fcfcff; stroke: #8e8baa; stroke-width: 7; }
-.orb-key-cell { fill: #eeedf6; stroke: #bcb8cf; stroke-width: 3.7; }
-.orb-key-lit { fill: #c2b9e8; stroke: var(--orb-violet); stroke-width: 4; }
+.orb-key-case { fill: var(--orb-paper); stroke: var(--orb-dim); stroke-width: 7; }
+.orb-key-cell { fill: var(--orb-paper); stroke: var(--orb-line); stroke-width: 3.7; }
+.orb-key-lit { fill: var(--orb-accent); stroke: var(--orb-accent-edge); stroke-width: 4; }
 .orb-input-copy { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
-.orb-code { color: var(--orb-violet); font-size: .73rem; font-weight: 700; letter-spacing: .045em; }
+.orb-code { color: var(--orb-ink); font-size: .75rem; font-weight: 650; }
 .orb-place { font-size: .85rem; line-height: 1.35; font-weight: 600; }
 .orb-gesture, .orb-empty { font-size: .77rem; line-height: 1.45; color: var(--orb-dim); }
-.orb-port { width: 7px; height: 7px; border: 1px solid #948ab9; border-radius: 50%; background: var(--orb-paper); flex: none; }
+.orb-port { width: 7px; height: 7px; border: 1px solid var(--orb-dim); border-radius: 50%; background: var(--orb-paper); flex: none; }
 .orb-input > .orb-port { position: absolute; right: -5px; top: calc(50% - 3.5px); }
 .orb-center { display: grid; justify-items: center; }
+.orb-scene-link { margin: 11px 6px 0; text-align: center; overflow-wrap: anywhere; color: var(--orb-dim); font-size: .76rem; }
 .orb-core {
   position: relative;
   display: flex;
@@ -71,12 +76,12 @@
   width: clamp(94px, 13cqw, 138px);
   aspect-ratio: 1;
   padding: 13px;
-  border: 1px solid #bbb4d6;
+  border: 1px solid var(--orb-line);
   border-radius: 50%;
-  background: #eceaf7;
-  box-shadow: inset 0 0 0 5px var(--orb-paper), inset 0 0 0 6px #d4cee9;
+  background: var(--orb-tint);
+  box-shadow: inset 0 0 0 5px var(--orb-paper), inset 0 0 0 6px var(--orb-line);
   text-align: center;
-  color: var(--orb-violet);
+  color: var(--orb-ink);
 }
 .orb-core::before {
   content: '';
@@ -84,8 +89,8 @@
   pointer-events: none;
   inset: -9px;
   border: 1px solid transparent;
-  border-top-color: #d7d4e8;
-  border-left-color: #dedbeb;
+  border-top-color: var(--orb-line);
+  border-left-color: var(--orb-line);
   border-radius: 50%;
   transform: rotate(-17deg);
 }
@@ -100,11 +105,11 @@
   line-height: 1.1;
   color: var(--orb-ink);
 }
-.orb-core > span { text-transform: uppercase; font-size: .58rem; letter-spacing: .16em; font-weight: 650; color: var(--orb-dim); }
+.orb-core > span { font-size: .72rem; font-weight: 500; color: var(--orb-dim); }
 .orb-room { margin-left: var(--orb-indent); min-width: 0; }
 .orb-room-title { position: relative; display: flex; align-items: center; gap: 8px; padding-left: 17px; overflow-wrap: anywhere; line-height: 1.3; }
 .orb-room-title > .orb-port { position: absolute; left: 0; }
-.orb-room-title > svg, .orb-effect > svg { color: var(--orb-violet); flex: none; }
+.orb-room-title > svg, .orb-effect > svg { color: var(--orb-ink); flex: none; }
 .orb-room-title strong { font-size: .98rem; }
 .orb-effect {
   display: grid;
@@ -116,13 +121,14 @@
   font-size: .82rem;
   line-height: 1.4;
 }
-.orb-effect > svg { align-self: start; margin-top: 2px; color: var(--orb-dim); }
-.orb-effect > b { text-align: right; color: var(--orb-violet); font-weight: 650; }
+.orb-effect > svg { align-self: start; margin-top: 2px; color: var(--orb-ink); }
+.orb-effect > b { text-align: right; color: var(--orb-ink); font-weight: 650; }
+.orb-effect[data-executed="false"] > b { color: var(--orb-dim); font-weight: 500; }
 .orb-direct { grid-template-columns: 1fr 1fr; min-height: 315px; }
 .orb-direct .orb-inputs { padding: 0; justify-items: center; }
 .orb-direct .orb-input { flex-direction: column; width: fit-content; max-width: 80%; padding: 8px; gap: 13px; text-align: center; }
 .orb-direct .orb-input-copy { justify-items: center; }
-.orb-direct .orb-key-face { width: 86px; height: 86px; border-radius: 50%; border: 1px solid #d5cfe6; background: var(--orb-paper); }
+.orb-direct .orb-key-face { width: 86px; height: 86px; border-radius: 50%; border: 1px solid var(--orb-line); background: var(--orb-paper); }
 .orb-direct .orb-key-glyph { width: 45px; }
 .orb-direct-device { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
 .orb-state { width: 108px; margin-bottom: 12px; }

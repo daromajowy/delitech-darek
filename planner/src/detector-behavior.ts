@@ -4,6 +4,8 @@ import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate
 
 export interface DetectorContext { period: 'day' | 'night'; lux: number; elapsedSeconds: number; manual: boolean }
 export interface DetectorSimulation extends Simulation {
+  /** Outcomes of automation commands that do not set a receiver's physical state. */
+  controlEffects?: Record<string, string>;
   automation?: {
     paused: Record<string, { owners: string[]; previous?: string }>;
     shadeLocks: Record<string, string[]>;
@@ -50,17 +52,22 @@ export function simulateDetector(project: Project, point: Point, event: Detector
       const hold = memory.paused[target];
       if (!hold?.owners.includes(point.id)) { result.warnings.push(`${circuit.name}: brak zapamiętanego trybu dla tego czujnika`); return; }
       hold.owners = hold.owners.filter(id => id !== point.id);
-      if (hold.owners.length) { result.warnings.push(`${circuit.name}: inne okno / drzwi nadal wstrzymują sterowanie`); return; }
+      if (hold.owners.length) {
+        (result.controlEffects ??= {})[target] = 'Inny kontaktron nadal wstrzymuje sterowanie';
+        result.warnings.push(`${circuit.name}: inne okno / drzwi nadal wstrzymują sterowanie`); return;
+      }
       if (hold.previous === undefined) { delete result.values[target]; result.warnings.push(`${circuit.name}: poprzedni tryb nie był ustalony`); }
       else result.values[target] = hold.previous;
       delete memory.paused[target]; result.changed.push(target); return;
     }
     if (command.action === lockShades) {
       memory.shadeLocks[target] = [...new Set([...(memory.shadeLocks[target] ?? []), point.id])];
+      (result.controlEffects ??= {})[target] = 'Automatyczne zamykanie zablokowane';
       result.warnings.push(`${circuit.name}: automatyczne zamykanie zablokowane`); return;
     }
     if (command.action === unlockShades) {
       memory.shadeLocks[target] = (memory.shadeLocks[target] ?? []).filter(id => id !== point.id);
+      (result.controlEffects ??= {})[target] = memory.shadeLocks[target].length ? 'Pozostała blokada innego czujnika' : 'Automatyczne zamykanie odblokowane';
       result.warnings.push(`${circuit.name}: ${memory.shadeLocks[target].length ? 'pozostała blokada innego czujnika' : 'automatyczne zamykanie odblokowane'}`); return;
     }
     if (command.action === 'Zamknij' && memory.shadeLocks[target]?.length) {
@@ -88,6 +95,7 @@ export function simulateDetector(project: Project, point: Point, event: Detector
 
 export function simulateManual(project: Project, command: Command, previous: DetectorSimulation): DetectorSimulation {
   const result = { ...structuredClone(previous), ...simulate(project, command, previous.values) };
+  delete result.controlEffects;
   // A deliberate manual change supersedes a remembered automatic climate mode.
   for (const target of result.changed) if (result.automation) delete result.automation.paused[target];
   return result;

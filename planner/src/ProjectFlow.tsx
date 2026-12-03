@@ -1,6 +1,6 @@
 import { DetectorTrial } from './DetectorEditor';
 import { detectorEvents, pointIcon } from './detector-config';
-import { simulateDetector, simulateManual, type DetectorSimulation } from './detector-behavior';
+import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DndContext } from '@dnd-kit/core';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
@@ -17,7 +17,7 @@ import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, roomFloor } from '.
 import { assignRoomColors, roomColor, roomColorStyle, roomPalette } from './room-colors';
 import { SensorKeys } from './SensorPreview';
 import { actionProblem, initialStateOptions, reviewItems, type ReviewItem } from './behavior';
-import { categories, controls, duplicateRoom, emptyRoom, newCircuit, removeTargets, targets, uid, type Attachment, type Category, type Circuit, type Floor, type Project, type Room, type Scene } from './model';
+import { categories, controls, duplicateRoom, emptyRoom, newCircuit, removeTargets, targets, uid, type Attachment, type Category, type Circuit, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
 import { actionRoomId, addAllSceneRooms, addSceneRoom, forgetSceneRoom, removeSceneRoom, sceneRoomIds } from './scene-rooms';
 
 type Edit = (fn: (p: Project) => void) => void;
@@ -277,14 +277,19 @@ function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHand
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); }, [configuration]);
   const run = (target: string, action: string, label: string) => { setSimulation(prev => simulateManual(project, { target, action }, prev)); setLast(label); };
+  const runDetector = (sensor: Point, event: DetectorEvent, context: DetectorContext) => {
+    setSimulation(previous => simulateDetector(project, sensor, event, context, previous));
+    setActiveKey('');
+    setLast(`${sensor.code} · ${detectorEvents[event]}`);
+  };
   const allTargets = targets(project);
   const problems = reviewItems(project);
   const reset = () => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); };
   return <><nav className="review-view-switch" aria-label="Widok podglądu projektu">
-    <button type="button" aria-pressed={view === 'orbit'} onClick={() => setView('orbit')}><Icon name="Network" size={16}/>Orbita</button>
+    <button type="button" aria-pressed={view === 'orbit'} onClick={() => setView('orbit')}><Icon name="Network" size={16}/>Schemat działania</button>
     <button type="button" aria-pressed={view === 'plan'} onClick={() => setView('plan')}><Icon name="Map" size={16}/>Rzut i sterowanie</button>
   </nav>
-  {view === 'orbit' ? <OrbitReview project={project} simulation={simulation} run={run} reset={reset} openHandoff={openHandoff}
+  {view === 'orbit' ? <OrbitReview project={project} simulation={simulation} run={run} runDetector={runDetector} reset={reset} openHandoff={openHandoff}
     setInitial={(id, value) => { setSimulation(s => ({ ...s, values: { ...s.values, [id]: value }, warnings: [], changed: [] })); setLast(''); }}/>
     : <div className="flow-layout flow-step-3">{roomNavigation}<section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
     <section className="simulation-palette" aria-label="Sceny i obwody">
@@ -309,9 +314,7 @@ function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHand
     <p className="small muted">Symulacja założeń, bez połączenia z instalacją. Nie odwzorowuje czasów napędów, logiki ETS ani blokad bezpieczeństwa.</p>
   </section><aside className="right-panel flow-context simulation-context"><h3>Wypróbuj sterowanie</h3>
     <Field label="Punkt sterowania"><select value={point?.id ?? ''} onChange={e => { setPointId(e.target.value); setActiveKey(''); }}>{!point && <option value="">Brak punktu w pomieszczeniu</option>}{project.points.filter(p => p.roomId === room?.id).map(pt => <option key={pt.id} value={pt.id}>{pt.code} · {pt.name}</option>)}</select></Field>
-    {point?.detector && <DetectorTrial key={point.id} point={point} run={(event, context) => {
-      setSimulation(previous => simulateDetector(project, point, event, context, previous)); setLast(`${point.code} · ${detectorEvents[event]}`);
-    }}/>}
+    {point?.detector && <DetectorTrial key={point.id} point={point} run={(event, context) => runDetector(point, event, context)}/>}
     {point && !point.detector && <><SensorKeys project={project} point={point} active={activeKey} simulate choose={id => { const b = point.bindings.find(b => b.id === id)!; setActiveKey(id); run(b.target, b.action, `${point.code} · klawisz ${point.bindings.indexOf(b) + 1}`); }}/><div className="sim-key-list">{point.bindings.map((b, i) => <div key={b.id}><button className={activeKey === b.id ? 'selected' : ''} onClick={() => { setActiveKey(b.id); run(b.target, b.action, `${point.code} · klawisz ${i + 1}`); }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || 'Do ustalenia'}<small>{b.action}</small></span><Icon name="ChevronRight" size={16}/></button>{b.hold && <button className="quiet" onClick={() => { setActiveKey(b.id); run(b.hold!.target, b.hold!.action, `${point.code} · przytrzymanie ${i + 1}`); }}>Przytrzymaj {i + 1}</button>}</div>)}</div></>}
     <div className="review-export"><button className="outline full" disabled={busy} onClick={() => exportFile('pdf')}><Icon name="FileText"/>Pobierz PDF</button><small>Rzut, urządzenia, reakcje czujników, klawisze i sceny.</small><button className="quiet" onClick={openHandoff}><Icon name="FolderOpen"/>Wszystkie eksporty i dokumenty</button></div>
   </aside></div>}</>;
