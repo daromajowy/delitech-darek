@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './components';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
@@ -6,11 +6,6 @@ import './orbit-diagram.css';
 type Props = { model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void };
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
-
-function previewItems<T>(items: T[], limit: number, active: (item: T) => boolean) {
-  if (items.length <= limit) return items;
-  return [...items.filter(active), ...items.filter(item => !active(item))].slice(0, limit);
-}
 
 function KeyGlyph({ source }: { source: OrbitSource }) {
   const { zones, slotIndex = -1, slotCount = 0, touch } = source;
@@ -73,6 +68,17 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const c = center(hub);
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
+  const stacked = getComputedStyle(chart).getPropertyValue('--stack-receivers').trim() === '1';
+  const receiverTop = chart.querySelector('.orb-rooms')!.getBoundingClientRect().top - rect.top;
+  const hubBottom = hub.parentElement!.getBoundingClientRect().bottom - rect.top;
+  function toRoom(end: Point) {
+    if (!stacked) return curve(right, end);
+    // On narrow screens the receivers occupy a separate row. Route through its
+    // top and left gutters so that lines never run through other room labels.
+    const lane = receiverTop - 9, rail = end.x - 15, r = 4;
+    return `M ${c.x} ${hubBottom} V ${lane-r} Q ${c.x} ${lane} ${c.x-r} ${lane}
+      H ${rail+r} Q ${rail} ${lane} ${rail} ${lane+r} V ${end.y-r} Q ${rail} ${end.y} ${rail+r} ${end.y} H ${end.x}`;
+  }
   return [
     ...sources.map(el => {
       const p = center(el);
@@ -80,7 +86,7 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: curve(right, p) };
+      return { side: 'out' as const, id: String(i), d: toRoom(p) };
     }),
   ];
 }
@@ -88,22 +94,13 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
 export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
-  const [expanded, setExpanded] = useState(false);
-  const [narrow, setNarrow] = useState(false);
-  const chartId = useId();
   const { inputs, rooms } = model;
-  const previewLimit = narrow ? 1 : 2;
-  const limit = expanded ? Infinity : previewLimit;
-  const hasMore = inputs.length > previewLimit || rooms.length > previewLimit || rooms.some(r => r.effects.length > previewLimit);
   const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
-  const visibleInputs = previewItems(inputs, limit, source => source.id === selectedSource);
-  const visibleRooms = previewItems(rooms, limit, room => room.effects.some(item => item.executed));
   const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
     const el = chart.current;
     if (!el) return;
     const measure = () => {
-      setNarrow(el.clientWidth <= 520);
       const next = measureEdges(el, direct);
       setEdges(previous => next.length === previous.length && next.every((edge, i) => edge.d === previous[i].d && edge.id === previous[i].id && edge.side === previous[i].side) ? previous : next);
     };
@@ -112,29 +109,27 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
     observer.observe(el);
     el.querySelectorAll('.orb-input,.orb-core,.orb-room,.orb-direct-device').forEach(n => observer.observe(n));
     return () => observer.disconnect();
-  }, [model, direct, limit, selectedSource]);
+  }, [model, direct]);
   const effect = direct ? rooms[0].effects[0] : null;
   const isSensor = model.kind === 'sensor';
   const primaryName = isSensor ? model.title : model.via || model.title;
 
   return <div className="orb-canvas" role="group" aria-label={'Schemat połączeń · ' + primaryName}>
-    <div id={chartId} className={expanded ? 'orb-scroll expanded' : 'orb-scroll'} tabIndex={expanded ? 0 : undefined}>
-    <div ref={chart} className={'orb-chart' + (direct ? ' orb-direct' : '')}>
+    <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs', rooms.length > 2 && 'orb-many-rooms'].filter(Boolean).join(' ')}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
             ? edge.id === selectedSource
-            : direct ? effect?.executed : visibleRooms[Number(edge.id)]?.effects.some(item => item.executed));
+            : direct ? effect?.executed : rooms[Number(edge.id)]?.effects.some(item => item.executed));
           return <g key={edge.side + edge.id}>
             <path d={edge.d} className={'orb-wire' + (lit ? ' orb-wire-lit' : '')} data-edge={edge.side} data-from={edge.side === 'in' ? edge.id : undefined}/>
             {lit && <path d={edge.d} pathLength="1" className={'orb-wire-run orb-wire-' + edge.side}/>}
           </g>;
         })}
       </g></svg>
-      <div className="orb-inputs">
-        {visibleInputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
-        {!inputs.length && <span className="orb-empty">Brak przypisanego urządzenia</span>}
-      </div>
+      {inputs.length > 0 && <div className="orb-inputs">
+        {inputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
+      </div>}
       {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
         <div className="orb-state orb-core" data-port="target">
           <Icon name={effect.icon || model.icon} size={27}/>
@@ -145,24 +140,21 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         <div className="orb-center"><div className="orb-core" data-port="hub">
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
-        </div>{isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
-        <div className="orb-rooms">{visibleRooms.map((room, i) => {
+        </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
+          {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
+        <div className="orb-rooms">{rooms.map((room, i) => {
           return <div key={i} className="orb-room">
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
-            {previewItems(room.effects, limit, item => item.executed === true).map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
+            <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
+            {room.effects.map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
               <Icon name={item.icon} size={14}/><span>{item.label}</span><b>{item.value}</b>
-            </div>)}
+            </div>)}</div>
           </div>;
         })}
           {!rooms.length && <span className="orb-empty">{isSensor ? 'Brak przypisanych urządzeń dla tego zdarzenia' : 'Brak przypisanych działań'}</span>}
         </div>
       </>}
     </div>
-    </div>
-    {hasMore && <button className="quiet orb-expand" type="button" aria-controls={chartId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      <Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={14}/>{expanded ? 'Zwiń schemat' : 'Pokaż cały schemat'}
-      <span>Pomieszczenia ({rooms.length}) · Działania ({rooms.reduce((count, room) => count + room.effects.length, 0)})</span>
-    </button>}
   </div>;
 }

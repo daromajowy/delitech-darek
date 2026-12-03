@@ -60,11 +60,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </li>;
   return <section className="summary-outcome" aria-label="Podsumowanie działania">
     <h3>Wynik symulacji</h3>
-    {rows.length ? <>
-      <ul className="summary-reactions">{rows.slice(0, 3).map(renderRow)}</ul>
-      {rows.length > 3 && <details><summary>Pozostałe działania ({rows.length - 3})</summary>
-        <ul className="summary-reactions">{rows.slice(3).map(renderRow)}</ul></details>}
-    </> : <p>Żadne urządzenie nie wykonało działania.</p>}
+    {rows.length ? <ul className="summary-reactions">{rows.map(renderRow)}</ul> : <p>Żadne urządzenie nie wykonało działania.</p>}
     {warnings.length > 0 && <div className="summary-notes">
       <Icon name="TriangleAlert" size={15}/><div><p>{warnings[0]}</p>{warnings.length > 1 && <details>
         <summary>Pozostałe informacje ({warnings.length - 1})</summary><ul>{warnings.slice(1).map(w => <li key={w}>{w}</li>)}</ul>
