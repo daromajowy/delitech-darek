@@ -29,6 +29,7 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
   const prefix = useId();
   const documentRef = useRef<HTMLDivElement>(null);
   const navRef = useSidebarViewport(781);
+  const contextRef = useSidebarViewport(1051);
   const [active, setActive] = useState('investment');
   const [expanded, setExpanded] = useState(false);
   const sectionId = (id: string) => prefix + '-' + id;
@@ -82,7 +83,7 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
           </button>
         </li>)}</ul>
       </nav>
-      <aside className="agreements-context" aria-label="Przegląd projektu">
+      <aside ref={contextRef} className="agreements-context" aria-label="Przegląd projektu">
         <h3>Przegląd projektu</h3>
         <dl className="agreements-counts">
           <div><dt>Pomieszczenia</dt><dd>{project.rooms.length}</dd></div>
