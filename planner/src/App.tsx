@@ -14,7 +14,7 @@ import { ProjectFlow } from './ProjectFlow';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 
-const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Sprawdź i przekaż"];
+const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Podsumowanie"];
 type ProjectRow = Pick<
   Project,
   "id" | "name" | "studio" | "revision" | "updatedAt" | "submissions"

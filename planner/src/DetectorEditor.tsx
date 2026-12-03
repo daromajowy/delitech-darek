@@ -48,17 +48,25 @@ export function DetectorEditor({ project, point, update, moveRoom }: {
   </div>;
 }
 
+export const defaultDetectorContext: DetectorContext = { period: 'day', lux: 100, elapsedSeconds: 0, manual: false };
+
+export function DetectorConditions({ context, onChange }: { context: DetectorContext; onChange: (value: DetectorContext) => void }) {
+  return <>
+    <div className="detector-conditions">
+      <Field label="Pora"><select value={context.period} onChange={e => onChange({ ...context, period: e.target.value as DetectorContext['period'] })}><option value="day">Dzień</option><option value="night">Noc</option></select></Field>
+      <Field label="Jasność (lx)"><NumberInput value={context.lux} max={100000} onChange={lux => onChange({ ...context, lux: lux ?? 0 })}/></Field>
+    </div>
+    <Field label="Czas utrzymania zdarzenia (s)"><NumberInput value={context.elapsedSeconds} max={86400} onChange={elapsedSeconds => onChange({ ...context, elapsedSeconds: elapsedSeconds ?? 0 })}/></Field>
+    <Check label="Aktywne ręczne sterowanie" checked={context.manual} onChange={manual => onChange({ ...context, manual })}/>
+  </>;
+}
+
 export function DetectorTrial({ point, run }: { point: Point; run: (event: DetectorEvent, context: DetectorContext) => void }) {
-  const [context, setContext] = useState<DetectorContext>({ period: 'day', lux: 100, elapsedSeconds: 0, manual: false });
+  const [context, setContext] = useState(defaultDetectorContext);
   return <div className="detector-trial">
     <div className="detector-kind"><Icon name={pointIcon(point)}/><strong>{point.sensor}</strong></div>
     <p className="small muted">Ustaw warunki i wywołaj zdarzenie. Czas jest umowny — nie musisz czekać.</p>
-    <div className="detector-conditions">
-      <Field label="Pora"><select value={context.period} onChange={e => setContext(c => ({ ...c, period: e.target.value as 'day' | 'night' }))}><option value="day">Dzień</option><option value="night">Noc</option></select></Field>
-      <Field label="Jasność (lx)"><NumberInput value={context.lux} max={100000} onChange={lux => setContext(c => ({ ...c, lux: lux ?? 0 }))}/></Field>
-    </div>
-    <Field label="Czas utrzymania zdarzenia (s)"><NumberInput value={context.elapsedSeconds} max={86400} onChange={elapsedSeconds => setContext(c => ({ ...c, elapsedSeconds: elapsedSeconds ?? 0 }))}/></Field>
-    <Check label="Aktywne ręczne sterowanie" checked={context.manual} onChange={manual => setContext(c => ({ ...c, manual }))}/>
+    <DetectorConditions context={context} onChange={setContext}/>
     <div className="detector-add">{detectorKinds[point.detector!.kind].events.map(event => <button className="outline" key={event} onClick={() => run(event, context)}><Icon name={pointIcon(point)} size={17}/>{detectorEvents[event]}</button>)}</div>
   </div>;
 }

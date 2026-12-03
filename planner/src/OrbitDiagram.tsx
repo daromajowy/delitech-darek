@@ -23,16 +23,18 @@ function KeyGlyph({ source }: { source: OrbitSource }) {
   </svg>;
 }
 
-function InputNode({ source, direct, active, onSource }: {
-  source: OrbitSource; direct: boolean; active: boolean; onSource: Props['onSource'];
+function InputNode({ source, direct, active, eventInHub, onSource }: {
+  source: OrbitSource; direct: boolean; active: boolean; eventInHub: boolean; onSource: Props['onSource'];
 }) {
   return <button type="button" className={'orb-input' + (active ? ' orb-active-input' : '')} data-source={source.id}
-    aria-label={['Uruchom', source.code, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
-    <span className="orb-key-face" data-port={direct ? 'source' : undefined}><KeyGlyph source={source}/></span>
+    aria-label={[source.icon ? 'Wypróbuj zdarzenie' : 'Uruchom', source.code, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
+    <span className={source.icon ? 'orb-sensor-face' : 'orb-key-face'} data-port={direct ? 'source' : undefined}>
+      {source.icon ? <Icon name={source.icon} size={23}/> : <KeyGlyph source={source}/>}
+    </span>
     <span className="orb-input-copy">
       <strong className="orb-code">{source.code}</strong>
       <span className="orb-place">{source.place}</span>
-      <span className="orb-gesture">{[source.key, source.gesture].filter(Boolean).join(' · ')}</span>
+      <span className="orb-gesture">{eventInHub ? source.key : [source.key, source.gesture].filter(Boolean).join(' · ')}</span>
     </span>
     {!direct && <i className="orb-port" data-port="source" aria-hidden="true"/>}
   </button>;
@@ -116,13 +118,17 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
     return () => observer.disconnect();
   }, [model, direct]);
   const effect = direct ? rooms[0].effects[0] : null;
-  const primaryName = model.via || model.title;
+  const isSensor = model.kind === 'sensor';
+  const primaryName = isSensor ? model.title : model.via || model.title;
+  const selectedSource = activeSource ?? (isSensor ? inputs[0]?.id : undefined);
 
   return <div className="orb-canvas" role="group" aria-label={'Schemat połączeń · ' + primaryName}>
     <div ref={chart} className={'orb-chart' + (direct ? ' orb-direct' : '')}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId}>
         {edges.map(edge => {
-          const lit = runId > 0 && (edge.side === 'out' || edge.id === activeSource);
+          const lit = runId > 0 && (edge.side === 'in'
+            ? edge.id === selectedSource
+            : direct ? effect?.executed : rooms[Number(edge.id)]?.effects.some(item => item.executed));
           return <g key={edge.side + edge.id}>
             <path d={edge.d} className={'orb-wire' + (lit ? ' orb-wire-lit' : '')} data-edge={edge.side} data-from={edge.side === 'in' ? edge.id : undefined}/>
             {lit && <path d={edge.d} pathLength="1" className={'orb-wire-run orb-wire-' + edge.side}/>}
@@ -130,10 +136,10 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         })}
       </g></svg>
       <div className="orb-inputs">
-        {inputs.map(source => <InputNode key={source.id} source={source} direct={direct} active={runId > 0 && activeSource === source.id} onSource={onSource}/>)}
-        {!inputs.length && <span className="orb-empty">Brak przypisanego klawisza</span>}
+        {inputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
+        {!inputs.length && <span className="orb-empty">Brak przypisanego urządzenia</span>}
       </div>
-      {effect ? <div className="orb-direct-device" data-result="">
+      {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
         <div className="orb-state orb-core" data-port="target">
           <Icon name={effect.icon || model.icon} size={27}/>
           <strong title={effect.value}>{effect.value}</strong>
@@ -142,19 +148,19 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
       </div> : <>
         <div className="orb-center"><div className="orb-core" data-port="hub">
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
-          <span>{model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
-        </div></div>
+          <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
+        </div>{isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
         <div className="orb-rooms">{rooms.map((room, i) => {
           const offset = rooms.length > 1 ? Math.cos(-1.08 + 2.16 * i / (rooms.length - 1)) : 1;
           return <div key={i} className="orb-room" style={{ '--orb-indent': (offset * 18).toFixed(2) + '%' } as CSSProperties}>
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
-            {room.effects.map((item, index) => <div data-result="" className="orb-effect" key={index}>
+            {room.effects.map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
               <Icon name={item.icon} size={14}/><span>{item.label}</span><b>{item.value}</b>
             </div>)}
           </div>;
         })}
-          {!rooms.length && <span className="orb-empty">Brak przypisanych działań</span>}
+          {!rooms.length && <span className="orb-empty">{isSensor ? 'Brak przypisanych urządzeń dla tego zdarzenia' : 'Brak przypisanych działań'}</span>}
         </div>
       </>}
     </div>
