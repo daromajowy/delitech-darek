@@ -75,7 +75,9 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: clamp(74px, 10cqw, 94px);
+  width: max-content;
+  min-width: min(90px, calc(100% - 8px));
+  max-width: min(120px, calc(100% - 8px));
   min-height: 58px;
   padding: 6px;
   border: 1px solid var(--orb-line);
@@ -126,13 +128,13 @@
 .orb-state > strong { font-size: 12px; }
 .orb-device-name { max-width: 90%; font-size: 13px; line-height: 1.25; }
 @container (max-width: 520px) {
-  .orb-chart { grid-template-columns: minmax(0, 26fr) minmax(0, 24fr) minmax(0, 50fr); padding: 8px 1px; }
+  .orb-chart { grid-template-columns: minmax(0, 26fr) minmax(76px, 24fr) minmax(0, 50fr); padding: 8px 1px; }
   .orb-inputs { padding-right: 8px; }
   .orb-input { flex-direction: column; align-items: flex-start; gap: 2px; padding: 3px 5px; }
   .orb-key-glyph { width: 21px; }
   .orb-sensor-face { width: 25px; height: 25px; border-radius: 6px; }
   .orb-sensor-face > svg { width: 16px; height: 16px; }
-  .orb-core { width: calc(100% - 13px); max-width: 80px; padding: 4px 2px; }
+  .orb-core { min-width: min(74px, calc(100% - 8px)); padding: 4px 2px; }
   .orb-core > strong { font-size: 12px; }
   .orb-room { margin-left: 7px; }
   .orb-room-title { padding-left: 8px; gap: 3px; }

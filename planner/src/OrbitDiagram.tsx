@@ -7,9 +7,9 @@ type Props = { model: OrbitModel; activeSource: string | null; runId: number; on
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
-function previewItems<T>(items: T[], expanded: boolean, active: (item: T) => boolean) {
-  if (expanded || items.length <= 2) return items;
-  return [...items.filter(active), ...items.filter(item => !active(item))].slice(0, 2);
+function previewItems<T>(items: T[], limit: number, active: (item: T) => boolean) {
+  if (items.length <= limit) return items;
+  return [...items.filter(active), ...items.filter(item => !active(item))].slice(0, limit);
 }
 
 function KeyGlyph({ source }: { source: OrbitSource }) {
@@ -89,17 +89,21 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const [narrow, setNarrow] = useState(false);
   const chartId = useId();
   const { inputs, rooms } = model;
-  const hasMore = inputs.length > 2 || rooms.length > 2 || rooms.some(r => r.effects.length > 2);
+  const previewLimit = narrow ? 1 : 2;
+  const limit = expanded ? Infinity : previewLimit;
+  const hasMore = inputs.length > previewLimit || rooms.length > previewLimit || rooms.some(r => r.effects.length > previewLimit);
   const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
-  const visibleInputs = previewItems(inputs, expanded, source => source.id === selectedSource);
-  const visibleRooms = previewItems(rooms, expanded, room => room.effects.some(item => item.executed));
+  const visibleInputs = previewItems(inputs, limit, source => source.id === selectedSource);
+  const visibleRooms = previewItems(rooms, limit, room => room.effects.some(item => item.executed));
   const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
     const el = chart.current;
     if (!el) return;
     const measure = () => {
+      setNarrow(el.clientWidth <= 520);
       const next = measureEdges(el, direct);
       setEdges(previous => next.length === previous.length && next.every((edge, i) => edge.d === previous[i].d && edge.id === previous[i].id && edge.side === previous[i].side) ? previous : next);
     };
@@ -108,7 +112,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
     observer.observe(el);
     el.querySelectorAll('.orb-input,.orb-core,.orb-room,.orb-direct-device').forEach(n => observer.observe(n));
     return () => observer.disconnect();
-  }, [model, direct, expanded, selectedSource]);
+  }, [model, direct, limit, selectedSource]);
   const effect = direct ? rooms[0].effects[0] : null;
   const isSensor = model.kind === 'sensor';
   const primaryName = isSensor ? model.title : model.via || model.title;
@@ -146,7 +150,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
           return <div key={i} className="orb-room">
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
-            {previewItems(room.effects, expanded, item => item.executed === true).map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
+            {previewItems(room.effects, limit, item => item.executed === true).map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
               <Icon name={item.icon} size={14}/><span>{item.label}</span><b>{item.value}</b>
             </div>)}
           </div>;

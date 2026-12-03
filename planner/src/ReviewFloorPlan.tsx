@@ -25,6 +25,10 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
   const targets = useMemo(() => reviewPlanTargets(project, sequence ? simulation : undefined, sourceId),
     [project, sequence, simulation, sourceId]);
   const page = (pickedPage?.revision === sequence && targets.pages.find(item => item.id === pickedPage.id)) || targets.pages[0];
+  const pageLabels = targets.pages.map(item => {
+    const floor = project.floors?.find(floor => floor.id === item.floorId);
+    return floor ? `${floor.name} · str. ${item.page}` : item.label;
+  });
   const focus = useMemo(() => page ? { ...page, revision: sequence } : undefined, [page, sequence]);
   const hasPdf = project.attachments.some(file => file.mime === 'application/pdf');
   const unplaced = project.rooms.filter(room => targets.unplacedRoomIds.includes(room.id));
@@ -35,9 +39,11 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
 
   return <section className="review-floor" aria-label="Rzut i sterowanie">
     {targets.pages.length > 1 && <div className="review-floor-pages" role="group" aria-label="Rzuty powiązane z działaniem">
-      <Icon name="Layers" size={16}/>
-      {targets.pages.map(item => <button key={item.id} type="button" aria-pressed={page?.id === item.id}
-        onClick={() => setPickedPage({ revision: sequence, id: item.id })}>{item.label}</button>)}
+      <Icon name="Building2" size={16}/>
+      {targets.pages.map((item, index) => <button key={item.id} type="button" title={item.label} aria-pressed={page?.id === item.id}
+        onClick={() => setPickedPage({ revision: sequence, id: item.id })}>
+        {pageLabels.indexOf(pageLabels[index]) === pageLabels.lastIndexOf(pageLabels[index]) ? pageLabels[index] : item.label}
+      </button>)}
     </div>}
     {hasPdf
       ? <PlanBoard project={project} select={selection.onPointSelect} edit={() => {}} upload={upload} busy={busy}

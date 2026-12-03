@@ -1,7 +1,8 @@
 .review-floor { min-width: 0; }
-.review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(250px, calc(100dvh - 435px), 620px); }
+.review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(235px, calc(100dvh - 505px), 620px); }
 @media (max-width: 720px) {
   .review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(270px, 46dvh, 430px); }
+  .review-floor .plan-board:not(.expanded):has(.review-page-caption) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 }
 .review-floor-pages { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
 .review-floor-pages > svg { margin-right: 2px; }

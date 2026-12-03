@@ -13,6 +13,25 @@ import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import './review-plan.css';
 export type { PlanReviewFocus } from './review-camera';
 
+function moveCamera(ref: ReactZoomPanPinchRef, x: number, y: number, scale: number, duration: number) {
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function snap() {
+    // A zero-duration setTransform snaps synchronously but leaves a previous
+    // tween running in this library. A same-position tween cancels its frames.
+    void ref.setTransform(x, y, scale, 0);
+    void ref.setTransform(x, y, scale, 1, 'linear');
+  }
+  const state = ref.state;
+  if (preference.matches || (state.positionX === x && state.positionY === y && state.scale === scale)) {
+    snap();
+    return;
+  }
+  const onPreferenceChange = (event: MediaQueryListEvent) => { if (event.matches) snap(); };
+  preference.addEventListener('change', onPreferenceChange);
+  void ref.setTransform(x, y, scale, duration, 'easeInOutCubic')
+    .finally(() => preference.removeEventListener('change', onPreferenceChange));
+}
+
 function Marker({ point, selected, affected, scale, select, edit, readOnly }: { point: Point; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly, data: { pointId: point.id, marker: true } });
   const pos = point.placement!;
@@ -211,7 +230,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     const ref = transform.current; if (!ref) return;
     const next = Math.max(fit / 2, Math.min(fit * 10, fit * (Math.round(ref.state.scale / fit * 10) + direction) / 10));
     const ratio = next / ref.state.scale;
-    void ref.setTransform(size.width / 2 - (size.width / 2 - ref.state.positionX) * ratio, size.height / 2 - (size.height / 2 - ref.state.positionY) * ratio, next, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180, 'easeInOutCubic');
+    moveCamera(ref, size.width / 2 - (size.width / 2 - ref.state.positionX) * ratio, size.height / 2 - (size.height / 2 - ref.state.positionY) * ratio, next, 180);
   }
   useDndMonitor({ onDragEnd(event) {
     const id = event.active.data.current?.pointId as string | undefined;
@@ -251,9 +270,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     reviewCameraKey.current = cameraKey;
     const ref = transform.current;
     if (!ref) return;
-    const s = ref.state;
-    if (Math.abs(s.positionX - initialX) < 0.1 && Math.abs(s.positionY - initialY) < 0.1 && Math.abs(s.scale - initialScale) < 0.0001) return;
-    void ref.setTransform(initialX, initialY, initialScale, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 490, 'easeInOutCubic');
+    moveCamera(ref, initialX, initialY, initialScale, 490);
   }, [reviewMode, sheetReady, page, cameraKey, initialX, initialY, initialScale]);
   useEffect(() => {
     if (!focusRoom || !page) { focusedView.current = undefined; return; }
@@ -262,17 +279,15 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     // Keep the PDF mounted and move its camera. A different PDF page starts at its own view.
     if (!previous || previous.page !== page || (previous.roomId === roomId && previous.width === size.width && previous.height === size.height)) return;
     const frame = requestAnimationFrame(() => {
-      void transform.current?.setTransform(initialX, initialY, initialScale,
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 460, 'easeInOutCubic');
+      if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
   function fitView() {
     const targetView = reviewMode ? reviewView : areaView;
     const targetScale = targetView ? initialScale : fit;
-    transform.current?.setTransform(size.width / 2 - pageWidth * targetScale * (targetView?.centerX ?? 0.5),
-      size.height / 2 - pageHeight * targetScale * (targetView?.centerY ?? 0.5), targetScale,
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 460, 'easeInOutCubic');
+    if (transform.current) moveCamera(transform.current, size.width / 2 - pageWidth * targetScale * (targetView?.centerX ?? 0.5),
+      size.height / 2 - pageHeight * targetScale * (targetView?.centerY ?? 0.5), targetScale, 460);
   }
   return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
