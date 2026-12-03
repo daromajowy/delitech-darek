@@ -1,0 +1,49 @@
+.review-view-switch, .orbit-kinds { display: flex; align-items: center; gap: 4px; }
+.review-view-switch { width: fit-content; max-width: 100%; margin-bottom: 16px; padding: 3px; border: 1px solid #d6dae6; border-radius: 30px; }
+.review-view-switch button, .orbit-kinds button { display: inline-flex; gap: 7px; align-items: center; padding: 6px 12px; color: #48576a; border: 0; border-radius: 24px; background: transparent; font-size: 13px; }
+.review-view-switch button[aria-pressed=true], .orbit-kinds button[aria-pressed=true] { color: #454675; background: #e8eaf7; font-weight: 650; }
+.orbit-workspace { --orbit-ink: #26344f; --orbit-muted: #59637a; --orbit-line: #d7dbe8; color: var(--orbit-ink); min-width: 0; }
+.orbit-intro, .orbit-toolbar, .orbit-feedback { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.orbit-intro { margin: 0 0 18px; }
+.orbit-intro h2, .orbit-toolbar h3, .orbit-chooser h3 { margin: 0; font-family: Georgia, serif; font-weight: 400; line-height: 1.15; }
+.orbit-intro h2 { font-size: clamp(29px, 2.8vw, 42px); letter-spacing: -.025em; }
+.orbit-intro p { margin: 5px 0 0; color: var(--orbit-muted); font-size: 14px; }
+.orbit-board { display: grid; grid-template-columns: minmax(180px, 215px) minmax(0, 1fr); min-width: 0; border: 1px solid var(--orbit-line); border-radius: 16px; overflow: hidden; background: #f9faff; }
+.orbit-chooser { min-width: 0; padding: 20px 14px; border-right: 1px solid var(--orbit-line); }
+.orbit-chooser h3 { padding: 0 6px; font-size: 24px; }
+.orbit-kinds { padding: 8px 0 12px; border-bottom: 1px solid var(--orbit-line); margin-bottom: 9px; }
+.orbit-choices { display: grid; gap: 3px; max-height: min(60vh, 590px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.orbit-selection { display: flex; align-items: center; gap: 9px; text-align: left; width: 100%; padding: 9px; border: 0; border-radius: 9px; background: transparent; color: var(--orbit-ink); }
+.orbit-selection > svg { flex: 0 0 auto; }
+.orbit-selection span { min-width: 0; overflow-wrap: anywhere; }
+.orbit-selection strong, .orbit-selection small { display: block; line-height: 1.4; }
+.orbit-selection strong { font-size: 14px; font-weight: 600; }
+.orbit-selection small { color: var(--orbit-muted); font-size: 11px; }
+.orbit-selection:hover, .orbit-selection[aria-pressed=true] { background: #e9ebf7; }
+.orbit-selection[aria-pressed=true] { color: #454879; }
+.orbit-content { min-width: 0; }
+.orbit-toolbar { padding: 18px 22px 10px; }
+.orbit-toolbar div { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.orbit-toolbar small { color: var(--orbit-muted); text-transform: uppercase; font-weight: 650; letter-spacing: .12em; font-size: 10px; }
+.orbit-toolbar h3 { font-size: 27px; }
+.orbit-launch { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; color: white; background: #293650; border: 0; border-radius: 26px; font-size: 13px; font-weight: 650; }
+.orbit-launch:hover { background: #41496c; }
+.orbit-feedback { padding: 9px 18px; border-top: 1px solid var(--orbit-line); }
+.orbit-feedback p, .orbit-warnings, .orbit-empty p { font-size: 13px; color: var(--orbit-muted); }
+.orbit-feedback p { margin: 0; }
+.orbit-warnings { padding: 0 28px 0 40px; }
+.orbit-initial { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 18px 14px; font-size: 12px; }
+.orbit-initial select { width: auto; min-width: 130px; }
+.orbit-empty { padding: 32px; }
+.orbit-empty h3, .orbit-empty p { margin: 8px 0; }
+.orbit-selection:focus-visible, .orbit-kinds button:focus-visible, .review-view-switch button:focus-visible, .orbit-launch:focus-visible { outline: 2px solid #5d6398; outline-offset: -2px; }
+@media (max-width: 850px) {
+  .orbit-board { grid-template-columns: minmax(0, 1fr); }
+  .orbit-chooser { padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--orbit-line); }
+  .orbit-chooser h3 { display: none; }
+  .orbit-kinds { margin: 0 0 6px; padding: 0 0 5px; }
+  .orbit-choices { display: flex; max-height: none; }
+  .orbit-selection { width: auto; min-width: 130px; max-width: 245px; flex: 0 0 auto; }
+  .orbit-intro, .orbit-toolbar, .orbit-feedback { gap: 7px; }
+  .orbit-toolbar { padding: 12px; }
+}

@@ -1,0 +1,147 @@
+.orb-canvas {
+  --orb-paper: #f7f8fd;
+  --orb-ink: #292e48;
+  --orb-dim: #5b627d;
+  --orb-violet: #6254a8;
+  --orb-line: #afaacc;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  color: var(--orb-ink);
+  background: var(--orb-paper);
+  border-radius: 12px;
+}
+.orb-chart {
+  --orb-stacked: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 29fr) minmax(0, 24fr) minmax(0, 47fr);
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  min-height: 340px;
+  padding: clamp(20px, 3.2cqw, 40px);
+}
+.orb-canvas *, .orb-canvas *::before, .orb-canvas *::after { box-sizing: border-box; }
+.orb-wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
+.orb-wire, .orb-wire-run { fill: none; stroke: var(--orb-line); stroke-width: 1.15; stroke-linecap: round; }
+.orb-wire-lit { stroke: #8d81b9; }
+.orb-wire-run { stroke: var(--orb-violet); stroke-width: 1.55; stroke-dasharray: 1; stroke-dashoffset: 1; animation: orb-follow .48s ease-in-out forwards; }
+.orb-wire-out { animation-delay: .18s; }
+@keyframes orb-follow { to { stroke-dashoffset: 0; } }
+.orb-inputs, .orb-rooms { display: grid; align-content: center; gap: clamp(15px, 3.8cqw, 46px); min-width: 0; }
+.orb-inputs { padding-right: 12%; }
+.orb-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 11px 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  color: var(--orb-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.orb-input:hover, .orb-input:focus-visible, .orb-input.orb-active-input { border-color: #b7afd5; background: #f0eef9; }
+.orb-input:focus-visible { outline: 2px solid var(--orb-violet); outline-offset: 3px; }
+.orb-key-face { display: inline-grid; place-items: center; flex: none; }
+.orb-key-glyph { width: clamp(25px, 3.8cqw, 43px); height: auto; }
+.orb-key-case { fill: #fcfcff; stroke: #8e8baa; stroke-width: 7; }
+.orb-key-cell { fill: #eeedf6; stroke: #bcb8cf; stroke-width: 3.7; }
+.orb-key-lit { fill: #c2b9e8; stroke: var(--orb-violet); stroke-width: 4; }
+.orb-input-copy { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.orb-code { color: var(--orb-violet); font-size: .73rem; font-weight: 700; letter-spacing: .045em; }
+.orb-place { font-size: .85rem; line-height: 1.35; font-weight: 600; }
+.orb-gesture, .orb-empty { font-size: .77rem; line-height: 1.45; color: var(--orb-dim); }
+.orb-port { width: 7px; height: 7px; border: 1px solid #948ab9; border-radius: 50%; background: var(--orb-paper); flex: none; }
+.orb-input > .orb-port { position: absolute; right: -5px; top: calc(50% - 3.5px); }
+.orb-center { display: grid; justify-items: center; }
+.orb-core {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: clamp(94px, 13cqw, 138px);
+  aspect-ratio: 1;
+  padding: 13px;
+  border: 1px solid #bbb4d6;
+  border-radius: 50%;
+  background: #eceaf7;
+  box-shadow: inset 0 0 0 5px var(--orb-paper), inset 0 0 0 6px #d4cee9;
+  text-align: center;
+  color: var(--orb-violet);
+}
+.orb-core::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -9px;
+  border: 1px solid transparent;
+  border-top-color: #d7d4e8;
+  border-left-color: #dedbeb;
+  border-radius: 50%;
+  transform: rotate(-17deg);
+}
+.orb-core > strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(.85rem, 1.9cqw, 1.32rem);
+  line-height: 1.1;
+  color: var(--orb-ink);
+}
+.orb-core > span { text-transform: uppercase; font-size: .58rem; letter-spacing: .16em; font-weight: 650; color: var(--orb-dim); }
+.orb-room { margin-left: var(--orb-indent); min-width: 0; }
+.orb-room-title { position: relative; display: flex; align-items: center; gap: 8px; padding-left: 17px; overflow-wrap: anywhere; line-height: 1.3; }
+.orb-room-title > .orb-port { position: absolute; left: 0; }
+.orb-room-title > svg, .orb-effect > svg { color: var(--orb-violet); flex: none; }
+.orb-room-title strong { font-size: .98rem; }
+.orb-effect {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) fit-content(43%);
+  align-items: baseline;
+  column-gap: 8px;
+  margin: 5px 0 0 18px;
+  overflow-wrap: anywhere;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+.orb-effect > svg { align-self: start; margin-top: 2px; color: var(--orb-dim); }
+.orb-effect > b { text-align: right; color: var(--orb-violet); font-weight: 650; }
+.orb-direct { grid-template-columns: 1fr 1fr; min-height: 315px; }
+.orb-direct .orb-inputs { padding: 0; justify-items: center; }
+.orb-direct .orb-input { flex-direction: column; width: fit-content; max-width: 80%; padding: 8px; gap: 13px; text-align: center; }
+.orb-direct .orb-input-copy { justify-items: center; }
+.orb-direct .orb-key-face { width: 86px; height: 86px; border-radius: 50%; border: 1px solid #d5cfe6; background: var(--orb-paper); }
+.orb-direct .orb-key-glyph { width: 45px; }
+.orb-direct-device { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.orb-state { width: 108px; margin-bottom: 12px; }
+.orb-state > strong { font-size: 1rem; }
+.orb-device-name { max-width: 90%; font-size: 1rem; line-height: 1.35; }
+@container (max-width: 620px) {
+  .orb-chart { --orb-stacked: 1; grid-template-columns: minmax(0, 1fr); gap: 23px; padding: 20px 14px 20px 34px; min-height: 0; }
+  .orb-inputs { padding: 0; gap: 3px; }
+  .orb-input { gap: 10px; padding-left: 12px; }
+  .orb-input > .orb-port { left: -5px; right: auto; }
+  .orb-center { justify-items: start; }
+  .orb-core { width: 100px; }
+  .orb-rooms { gap: 18px; }
+  .orb-room { margin-left: 0; }
+  .orb-room-title { padding-left: 16px; }
+  .orb-room-title > .orb-port { left: -4px; }
+  .orb-direct { padding-left: 14px; gap: 26px; }
+  .orb-direct .orb-input { max-width: 95%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-wire-run { animation: none; stroke-dashoffset: 0; }
+}

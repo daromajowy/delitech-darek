@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { simulate } from '../src/behavior';
+import { exampleProject, newCircuit, newScene, normalizeProject } from '../src/model';
+import { orbitModel, orbitOptions } from '../src/orbit-model';
+
+test('scene sources reflect actual press and hold assignments across rooms; generic triggers and detectors are not keys', () => {
+  const project = normalizeProject(exampleProject());
+  const scene = project.scenes.find(s => s.name === 'Kino')!;
+  const secondRoom = project.rooms[1];
+  const lamp = { ...newCircuit('Oświetlenie'), name: 'Lampa nad wyspą', control: 'Włącz / wyłącz' };
+  secondRoom.circuits.push(lamp);
+  scene.actions.push({id:'extra-effect',target:lamp.id,action:'Włącz'});
+  const point = project.points[1];
+  point.roomId = secondRoom.id;
+  point.bindings[0] = {id:'two-gestures',target:lamp.id,action:'Włącz / wyłącz',hold:{target:scene.id,action:'Uruchom scenę'}};
+  project.points[2].bindings[0] = {id:'incomplete',target:scene.id,action:'Do ustalenia'};
+  project.points.push({...point, id:'detector',deviceType:'Czujnik'});
+  const before = JSON.stringify(project);
+  const options = orbitOptions(project);
+  const choice = options.find(o => o.id === scene.id)!;
+  const view = orbitModel(project, options, choice);
+  assert.equal(view.inputs.length,2);
+  assert.ok(view.inputs.some(s => s.place.includes('Kuchnia') && s.gesture === 'Przytrzymanie'));
+  assert.deepEqual(view.rooms.map(r => r.name),['Salon','Kuchnia']);
+  const keyChoice = options.find(o => o.bindingId === 'two-gestures' && !o.hold)!;
+  assert.notEqual(keyChoice.id,options.find(o => o.bindingId === 'two-gestures' && o.hold)!.id);
+  assert.equal(new Set(options.map(o=>o.id)).size,options.length);
+  const direct = orbitModel(project, options, keyChoice);
+  assert.equal(direct.via,null);
+  assert.deepEqual(direct.rooms[0].effects,[{label:lamp.name,value:'Włącz / wyłącz',icon:'Lightbulb'}]);
+  assert.equal(orbitModel(project,options,keyChoice,simulate(project,keyChoice.command)).rooms[0].effects[0].value,'Stan nieustalony');
+  assert.equal(orbitModel(project,options,keyChoice,simulate(project,keyChoice.command,{[lamp.id]:'Wyłączone'})).rooms[0].effects[0].value,'Włączone');
+  const viaKey = options.find(o => o.bindingId === 'two-gestures' && o.hold)!;
+  const via = orbitModel(project,options,viaKey);
+  assert.equal(via.via,'Kino');
+  assert.deepEqual(via.inputs.map(i=>i.id),[viaKey.id]);
+  assert.deepEqual(via.rooms,view.rooms);
+  assert.equal(JSON.stringify(project),before);
+});
+
+test('bindings use actual LS TOUCH pages and slots, including functions outside favourites', () => {
+  const p = exampleProject(), panel = p.points[0];
+  panel.sensor = 'JUNG LS TOUCH';
+  const binding = panel.bindings[3];
+  panel.panelPages = [
+    {id:'p1',name:'Salon',bindingIds:[panel.bindings[0].id,binding.id]},
+    {id:'p2',name:'Sceny',bindingIds:[binding.id]},
+  ];
+  const options = orbitOptions(p);
+  const entry = options.find(o=>o.bindingId===binding.id)!;
+  assert.equal(entry.source?.slotIndex,1);
+  assert.equal(entry.source?.slotCount,2);
+  assert.equal(entry.source?.touch,true);
+  assert.equal(entry.source?.key,'Salon · pole 2 / Sceny · pole 1');
+  const offPage = options.find(o=>o.bindingId === panel.bindings[1].id)!;
+  assert.match(offPage.source!.key,/poza ulubionymi/);
+  assert.equal(offPage.source!.slotIndex,undefined);
+  assert.equal(options.filter(o => o.bindingId === binding.id).length,1);
+});
+
+test('legacy nested scenes, cycles, duplicate room names and repeated circuit commands are resolved without phantom devices', () => {
+  const p = exampleProject();
+  const outer = p.scenes.find(s=>s.name === 'Kino')!, inner = newScene();
+  const first = p.rooms[0], second = p.rooms[1];
+  first.name = second.name = 'Pokój'; first.floor = 'Piętro'; second.floor = 'Parter';
+  second.circuits = [{ ...newCircuit('Oświetlenie'), name:'Stół',control:'Włącz / wyłącz' }];
+  const bind = (target: string,action: string) => ({id:crypto.randomUUID(),target,action});
+  outer.roomIds = [first.id]; outer.actions = [bind(inner.id,'Uruchom scenę'),bind(first.circuits[0].id,'Wyłącz')];
+  inner.actions = [bind(outer.id,'Uruchom scenę'),bind(first.circuits[0].id,'Włącz'),bind(second.circuits[0].id,'Wyłącz'),bind('retired-circuit','Włącz')];
+  p.scenes.push(inner);
+  const options = orbitOptions(p), selected = options.find(o=>o.id === outer.id)!;
+  const result = simulate(p,selected.command);
+  assert.ok(result.warnings.some(w=>w.includes('Zapętlenie')));
+  const view = orbitModel(p,options,selected,result);
+  assert.deepEqual(view.rooms.map(r => r.name),['Pokój (Piętro)','Pokój (Parter)']);
+  assert.deepEqual(view.rooms.map(r=>r.effects.map(e=>e.value)),[['Wyłączone'],['Wyłączone']]);
+});
+
+test('a scene without actions or key bindings stays selectable and empty', () => {
+  const p = exampleProject(), scene = newScene();
+  scene.actions = []; scene.triggers = ['Przycisk'];
+  p.scenes.push(scene);
+  const options = orbitOptions(p), view = orbitModel(p,options,options.find(o=>o.id === scene.id)!);
+  assert.deepEqual(view.inputs,[]);
+  assert.deepEqual(view.rooms,[]);
+});
