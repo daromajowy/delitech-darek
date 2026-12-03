@@ -9,12 +9,15 @@ import { normalizedDrop, type Attachment, type PlanVertex, type Point, type Proj
 import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError, roomVertices } from './room-geometry';
 import { roomColorStyle } from './room-colors';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
+import { reviewCamera, type PlanReviewFocus } from './review-camera';
+import './review-plan.css';
+export type { PlanReviewFocus } from './review-camera';
 
-function Marker({ point, selected, scale, select, edit, readOnly }: { point: Point; selected: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
+function Marker({ point, selected, affected, scale, select, edit, readOnly }: { point: Point; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly, data: { pointId: point.id, marker: true } });
   const pos = point.placement!;
   return <button ref={setNodeRef} {...(readOnly ? {} : listeners)} {...(readOnly ? {} : attributes)} className={`plan-marker ${point.detector ? "detector-marker" : ""} ${selected ? "selected" : ""}`} title={`${point.code} · ${point.name}${point.detector ? ` · ${point.sensor}` : ""}`} aria-label={`Punkt ${point.code} na rzucie`}
-    style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
+    data-point-id={point.id} data-affected={affected} style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
     onClick={e => { e.stopPropagation(); select(); }} onKeyDown={e => {
       const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (delta && !readOnly) { e.preventDefault(); const step = e.shiftKey ? 0.01 : 0.002; edit(p => { const pt = p.points.find(x => x.id === point.id)!; pt.placement = { ...pos, x: Math.max(0, Math.min(1, pos.x + delta[0] * step)), y: Math.max(0, Math.min(1, pos.y + delta[1] * step)) }; }); }
@@ -22,15 +25,16 @@ function Marker({ point, selected, scale, select, edit, readOnly }: { point: Poi
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, readOnly = false, focusRoom = false }: {
+export function PlanBoard({ project, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus }: {
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; dragging: boolean;
   floorId?: string; roomId?: string; selectRoom?: (id: string) => void; roomMode?: boolean; readOnly?: boolean; focusRoom?: boolean;
+  reviewFocus?: PlanReviewFocus; reviewMode?: boolean;
 }) {
   const plans = project.attachments.filter(a => a.mime === "application/pdf");
   const room = project.rooms.find(r => r.id === roomId);
   const floor = project.floors?.find(f => f.id === floorId) ?? roomFloor(project, room);
-  const preferredPlan = (focusRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
+  const preferredPlan = reviewFocus ?? (focusRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
   const [docId, setDocId] = useState(preferredPlan?.documentId ?? (floor ? '' : project.planView?.documentId ?? plans[0]?.id ?? ''));
   const [pageNumber, setPageNumber] = useState(preferredPlan?.page ?? 1);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -48,6 +52,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const focusedView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
+  const reviewCameraKey = useRef('');
   const latest = useRef({ project, edit }); latest.current = { project, edit };
   const activeFloor = useRef(floor?.id); activeFloor.current = floor?.id;
   const viewedContext = useRef<{ roomId?: string; pointId?: string } | undefined>(undefined);
@@ -55,6 +60,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const liveView = useRef(project.planView);
   const input = useRef<HTMLInputElement>(null);
   const [rendered, setRendered] = useState(false);
+  const paintedSheet = useRef<{ docId: string; pageNumber: number; page: PDFPageProxy } | null>(null);
   useEffect(() => {
     if (!expanded) return;
     const previous = document.body.style.overflow;
@@ -108,13 +114,26 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     const delay = setTimeout(() => {
       const resolution = Math.min(Math.max(scale, fit) * (devicePixelRatio || 1), Math.sqrt(14000000 / (pageWidth * pageHeight)), 6);
       const vp = page.getViewport({ scale: resolution });
-      node.width = Math.ceil(vp.width); node.height = Math.ceil(vp.height);
-      render = page.render({ canvas: node, viewport: vp });
-      render.promise.then(() => { if (!disposed) setRendered(true); }).catch(e => { if (!disposed && e.name !== "RenderingCancelledException") setFailure("Błąd renderowania rzutu PDF."); });
+      // Re-render complex plans offscreen so zooming keeps the preceding bitmap
+      // visible until PDF.js has completed the sharper one.
+      const target = reviewMode ? document.createElement('canvas') : node;
+      target.width = Math.ceil(vp.width); target.height = Math.ceil(vp.height);
+      render = page.render({ canvas: target, viewport: vp });
+      render.promise.then(() => {
+        if (disposed) return;
+        if (target !== node) {
+          node.width = target.width; node.height = target.height;
+          node.getContext('2d')!.drawImage(target, 0, 0);
+        }
+        paintedSheet.current = { docId, pageNumber, page };
+        setRendered(true);
+      }).catch(e => {
+        if (!disposed && e.name !== "RenderingCancelledException") setFailure("Błąd renderowania rzutu PDF.");
+      }).finally(() => { if (target !== node) { target.width = 0; target.height = 0; } });
     }, 130);
     return () => { disposed = true; clearTimeout(delay); render?.cancel(); };
   // A resized full-plan wrapper can remount the canvas without changing its PDF scale.
-  }, [page, scale, fit, pageWidth, pageHeight, size.width, size.height]);
+  }, [page, scale, fit, pageWidth, pageHeight, size.width, size.height, reviewMode]);
 
   function persistView(ref: ReactZoomPanPinchRef) {
     const s = ref.state;
@@ -172,10 +191,10 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     clearTimeout(timer.current); liveView.current = undefined;
     const changedPointWithinRoom = viewedContext.current?.roomId === roomId && viewedContext.current?.pointId !== point?.id;
     viewedContext.current = { roomId, pointId: point?.id };
-    const position = (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
+    const position = reviewFocus ?? (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
     if (position && project.attachments.some(a => a.id === position.documentId)) { setDocId(position.documentId); setPageNumber(position.page); }
     else if (floor) { setDocId(''); setPageNumber(1); }
-  }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page, focusRoom]);
+  }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page, focusRoom, reviewFocus?.documentId, reviewFocus?.page]);
   function choosePlan(documentId: string, page: number) {
     const plan = documentId ? { documentId, page } : undefined;
     if (roomMode && !readOnly && floor && !samePlan(floor.plan, plan)) {
@@ -204,8 +223,13 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     } else if (typeof ev.clientX === "number") place(id, ev.clientX + event.delta.x, ev.clientY + event.delta.y);
   }});
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
-  const markers = project.points.filter(p => floorRooms.has(p.roomId) && p.placement?.documentId === docId && p.placement.page === pageNumber);
+  const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
+  const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
+  const litRooms = new Set(activeFocus?.roomIds);
+  const litPoints = new Set(activeFocus?.pointIds);
+  const reviewView = activeFocus && reviewCamera(markedRooms.filter(r => litRooms.has(r.id)).map(r => r.planArea!),
+    markers.filter(p => litPoints.has(p.id)).map(p => p.placement!), size, pageWidth, pageHeight, fit);
   const drawing = mode === 'room' || mode === 'polygon';
   const svgPoints = (points: PlanVertex[]) => points.map(p => `${p.x * pageWidth},${p.y * pageHeight}`).join(' ');
   const draft = mode === 'polygon' ? [...vertices, ...(cursor ? [cursor] : [])] : corner && cursor ? [corner, { x: cursor.x, y: corner.y }, cursor, { x: corner.x, y: cursor.y }] : [];
@@ -214,10 +238,23 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     zoom: Math.min((size.width - 32) / (roomArea.width * pageWidth), (size.height - 32) / (roomArea.height * pageHeight)) / fit,
     centerX: roomArea.x + roomArea.width / 2, centerY: roomArea.y + roomArea.height / 2,
   } : undefined;
-  const savedView = focusRoom ? areaView : (project.planView?.documentId === docId && project.planView.page === pageNumber ? project.planView : undefined);
+  const savedView = reviewMode ? reviewView : focusRoom ? areaView : (project.planView?.documentId === docId && project.planView.page === pageNumber ? project.planView : undefined);
   const initialScale = Math.max(fit / 2, Math.min(fit * 10, fit * (savedView?.zoom ?? 1)));
   const initialX = size.width / 2 - pageWidth * initialScale * (savedView?.centerX ?? 0.5);
   const initialY = size.height / 2 - pageHeight * initialScale * (savedView?.centerY ?? 0.5);
+  const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
+  // A new execution recentres even when it repeats the same scene after a manual pan.
+  const cameraKey = [docId, pageNumber, activeFocus?.revision ?? '', initialX, initialY, initialScale].join('|');
+  useEffect(() => {
+    if (!reviewMode || !sheetReady || !page) { reviewCameraKey.current = ''; return; }
+    if (cameraKey === reviewCameraKey.current) return;
+    reviewCameraKey.current = cameraKey;
+    const ref = transform.current;
+    if (!ref) return;
+    const s = ref.state;
+    if (Math.abs(s.positionX - initialX) < 0.1 && Math.abs(s.positionY - initialY) < 0.1 && Math.abs(s.scale - initialScale) < 0.0001) return;
+    void ref.setTransform(initialX, initialY, initialScale, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 490, 'easeInOutCubic');
+  }, [reviewMode, sheetReady, page, cameraKey, initialX, initialY, initialScale]);
   useEffect(() => {
     if (!focusRoom || !page) { focusedView.current = undefined; return; }
     const previous = focusedView.current;
@@ -231,18 +268,21 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
     return () => cancelAnimationFrame(frame);
   }, [focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
   function fitView() {
-    const targetScale = areaView ? initialScale : fit;
-    transform.current?.setTransform(size.width / 2 - pageWidth * targetScale * (areaView?.centerX ?? 0.5),
-      size.height / 2 - pageHeight * targetScale * (areaView?.centerY ?? 0.5), targetScale,
+    const targetView = reviewMode ? reviewView : areaView;
+    const targetScale = targetView ? initialScale : fit;
+    transform.current?.setTransform(size.width / 2 - pageWidth * targetScale * (targetView?.centerX ?? 0.5),
+      size.height / 2 - pageHeight * targetScale * (targetView?.centerY ?? 0.5), targetScale,
       window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 460, 'easeInOutCubic');
   }
-  return <section className={`plan-board ${expanded ? "expanded" : ""}`} aria-label="Rzut architektoniczny">
+  return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
-      <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>
-      {focusRoom ? room?.area != null && <span>{room.area} m²</span> : <span>{markers.length} pkt</span>}
+      <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>
+      {!reviewMode && (focusRoom ? room?.area != null && <span>{room.area} m²</span> : <span>{markers.length} pkt</span>)}
       {(!focusRoom || docId) && <Tool icon={expanded ? "Minimize2" : "Maximize2"} label={expanded ? "Zamknij duży rzut" : "Powiększ obszar rzutu"} onClick={() => setExpanded(v => !v)} />}
     </div>
-    <div className="plan-toolbar">
+    {reviewMode && reviewFocus ? <div className="plan-toolbar review-page-caption">
+      <span>{plans.find(p => p.id === reviewFocus.documentId)?.name}</span><span>Str. {reviewFocus.page}</span>
+    </div> : <div className="plan-toolbar">
       <select aria-label="Rzut PDF" value={docId} onChange={e => choosePlan(e.target.value, 1)} disabled={busy}>
         <option value="">{floor ? 'Brak PDF dla tej kondygnacji' : 'Brak rzutu PDF'}</option>{plans.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
@@ -253,7 +293,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
       }}/>
       <div className="plan-pages"><Tool icon="ChevronLeft" label="Poprzednia strona rzutu" disabled={!pdf || pageNumber <= 1} onClick={() => choosePlan(docId, pageNumber - 1)} />
         <span>{pageNumber} / {pdf?.numPages ?? "—"}</span><Tool icon="ChevronRight" label="Następna strona rzutu" disabled={!pdf || pageNumber >= pdf.numPages} onClick={() => choosePlan(docId, pageNumber + 1)} /></div>
-    </div>
+    </div>}
     {roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
       <span>Oznacz:</span>
       <button type="button" className={mode === 'room' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'room'} onClick={() => drawingMode('room')}><Icon name="LayoutGrid" size={17}/>Prostokąt</button>
@@ -269,7 +309,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
       if (mode === 'polygon' && e.target === container.current && e.key === 'Enter') { e.preventDefault(); finishPolygon(); }
       if (mode === 'polygon' && e.target === container.current && e.key === 'Backspace') { e.preventDefault(); undoVertex(); }
     }}>
-      {page && <TransformWrapper key={`${docId}-${pageNumber}-${focusRoom ? 'room' : `${size.width}-${size.height}`}`} ref={transform} minScale={Math.max(0.05, fit / 2)} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
+      {page && <TransformWrapper key={`${docId}-${pageNumber}-${reviewMode ? 'review' : focusRoom ? 'room' : `${size.width}-${size.height}`}`} ref={transform} minScale={Math.max(0.05, fit / 2)} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
@@ -277,35 +317,41 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
         doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={persistView}
         onInit={persistView}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
-          <div ref={sheet} className={`plan-sheet ${focusRoom ? `focused-plan-sheet ${rendered ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
+          <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
             <canvas ref={canvas} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
-              {markedRooms.map(r => <polygon key={r.id} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
-                role="button" aria-label={`Pomieszczenie ${r.name} na rzucie`} aria-pressed={r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
+              {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-affected={reviewMode ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
+                role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
                 onClick={e => { e.stopPropagation(); selectRoom?.(r.id); }} onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
               {draft.length > 1 && <polygon className={`room-draft ${drawingError ? 'invalid' : ''}`} points={svgPoints(draft)} vectorEffect="non-scaling-stroke"/>}
               {(mode === 'polygon' ? vertices : corner ? [corner] : []).map((v, i) => <circle key={i} className={`room-vertex ${i === 0 ? 'first' : ''}`} cx={v.x * pageWidth} cy={v.y * pageHeight} r={(i === 0 ? 7 : 4) / scale} vectorEffect="non-scaling-stroke"/>)}
             </svg>
-            {markedRooms.map(r => { const label = roomLabelPosition(r.planArea!); return <span key={r.id} className={`room-label ${r.id === roomId ? 'selected' : ''}`} style={{ ...roomColorStyle(r), left: `${label.x * 100}%`, top: `${label.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})` }}>{r.name}</span>; })}
-            {markers.map(pt => <Marker key={pt.id} point={pt} selected={point?.id === pt.id} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
+            {markedRooms.map(r => {
+              const label = roomLabelPosition(r.planArea!);
+              const effects = activeFocus?.roomEffects?.[r.id];
+              return <span key={r.id} data-room-id={r.id} data-affected={reviewMode ? litRooms.has(r.id) : undefined} className={`room-label ${r.id === roomId ? 'selected' : ''}`} style={{ ...roomColorStyle(r), left: `${label.x * 100}%`, top: `${label.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})` }}>
+                {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
+              </span>;
+            })}
+            {markers.map(pt => <Marker key={pt.id} point={pt} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
           </div>
         </TransformComponent>
       </TransformWrapper>}
       {!docId && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Opcjonalnie · możesz od razu przejść dalej</small></>}</div>}
-      {(loading || (page && !rendered)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
+      {(loading || (page && !sheetReady)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
       {failure && <div className="plan-message error" role="alert">{failure}</div>}
       {page && <div className="plan-floating-tools">
         <button className={`tool ${mode === "pan" ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={mode === "pan"} onClick={() => drawingMode("pan")}><Icon name="Hand"/></button>
         {!readOnly && !roomMode && <button className={`tool ${mode === "place" ? "selected" : ""}`} disabled={!point} title="Wskaż pozycję wybranego punktu" aria-label="Wskaż pozycję wybranego punktu" aria-pressed={mode === "place"} onClick={() => setMode("place")}><Icon name="MapPinPlus"/></button>}
         <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
         <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>
-        <Tool icon="Scan" label={areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
+        <Tool icon="Scan" label={reviewView ? 'Dopasuj obszar działania' : areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
       </div>}
     </div>
-    <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Klikaj kolejne narożniki. Zamknij obrys pierwszym punktem lub Enter. Esc anuluje.` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
+    {!reviewMode && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Klikaj kolejne narożniki. Zamknij obrys pierwszym punktem lub Enter. Esc anuluje.` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
       {roomMode && !readOnly && !drawing && project.rooms.find(r => r.id === roomId)?.planArea && <button className="quiet" onClick={() => edit(p => { delete p.rooms.find(r => r.id === roomId)!.planArea; })}>Usuń oznaczenie</button>}
       {!readOnly && !roomMode && point?.placement && <button className="quiet" onClick={() => edit(p => { delete p.points.find(x => x.id === point.id)!.placement; })}><Icon name="MapPinOff" size={16}/>Usuń z rzutu</button>}
       {point && !point.placement && (!readOnly && !roomMode && page ? <button className="quiet" onClick={() => edit(p => { const pt = p.points.find(x => x.id === point.id); if (pt) pt.placement = { documentId: docId, page: pageNumber, x: 0.5, y: 0.5 }; })}>Umieść w środku · przesuń strzałkami</button> : <span className="unplaced">Bez pozycji</span>)}
-    </div>
+    </div>}
   </section>;
 }

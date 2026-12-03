@@ -1,0 +1,68 @@
+import { useMemo, useState } from 'react';
+import { initialStateOptions, reviewItems, type ReviewItem } from './behavior';
+import { Field, Icon } from './components';
+import type { DetectorSimulation } from './detector-behavior';
+import type { Attachment, Project } from './model';
+import type { OrbitPlanSelection } from './OrbitReview';
+import { PlanBoard } from './PlanBoard';
+import { reviewPlanTargets } from './review-plan';
+import './review-floor-plan.css';
+
+type Props = {
+  project: Project;
+  simulation: DetectorSimulation;
+  selection: OrbitPlanSelection;
+  upload: (file: File) => Promise<Attachment | undefined>;
+  busy: boolean;
+  jump: (issue: ReviewItem) => void;
+};
+
+export function ReviewFloorPlan({ project, selection, simulation, upload, busy, jump }: Props) {
+  const [pickedPage, setPickedPage] = useState<{ revision: number; id: string }>();
+  const [settingsRoomId, setSettingsRoomId] = useState('');
+  const { sequence, source, option } = selection;
+  const sourceId = source?.pointId ?? option?.pointId;
+  const targets = useMemo(() => reviewPlanTargets(project, sequence ? simulation : undefined, sourceId),
+    [project, sequence, simulation, sourceId]);
+  const page = (pickedPage?.revision === sequence && targets.pages.find(item => item.id === pickedPage.id)) || targets.pages[0];
+  const focus = useMemo(() => page ? { ...page, revision: sequence } : undefined, [page, sequence]);
+  const hasPdf = project.attachments.some(file => file.mime === 'application/pdf');
+  const unplaced = project.rooms.filter(room => targets.unplacedRoomIds.includes(room.id));
+  const issues = useMemo(() => reviewItems(project), [project]);
+  const configurableRooms = project.rooms.filter(room => room.circuits.length);
+  const settingsRoom = configurableRooms.find(room => room.id === settingsRoomId)
+    ?? configurableRooms.find(room => page?.roomIds.includes(room.id)) ?? configurableRooms[0];
+
+  return <section className="review-floor" aria-label="Rzut i sterowanie">
+    {targets.pages.length > 1 && <div className="review-floor-pages" role="group" aria-label="Rzuty powiązane z działaniem">
+      <Icon name="Layers" size={16}/>
+      {targets.pages.map(item => <button key={item.id} type="button" aria-pressed={page?.id === item.id}
+        onClick={() => setPickedPage({ revision: sequence, id: item.id })}>{item.label}</button>)}
+    </div>}
+    {hasPdf
+      ? <PlanBoard project={project} select={selection.onPointSelect} edit={() => {}} upload={upload} busy={busy}
+          dragging={false} readOnly reviewMode floorId={page?.floorId} reviewFocus={focus}/>
+      : <div className="review-floor-empty"><Icon name="Map" size={20}/><div><h3>Rzut projektu</h3>
+          <p>Dodaj PDF w kroku „Przestrzeń”, aby zobaczyć działanie scen na planie.</p></div></div>}
+    {hasPdf && (unplaced.length > 0 || targets.sourceUnplaced) && <div className="review-floor-note" role="status">
+      {unplaced.length > 0 && <p>Pomieszczenia bez obrysu na rzucie: {unplaced.map(room => room.name).join(', ')}.</p>}
+      {targets.sourceUnplaced && <p>Wybrany punkt sterowania nie ma jeszcze znacznika na rzucie.</p>}
+    </div>}
+    {settingsRoom && <details className="flow-details review-floor-settings">
+      <summary>Stany obwodów w symulacji<Icon name="ChevronDown" size={15}/></summary>
+      <Field label="Pomieszczenie"><select value={settingsRoom.id} onChange={event => setSettingsRoomId(event.target.value)}>
+        {configurableRooms.map(room => <option key={room.id} value={room.id}>{room.name}{room.floor ? ' · ' + room.floor : ''}</option>)}
+      </select></Field>
+      {settingsRoom.circuits.map(circuit => <Field label={circuit.name} key={circuit.id}><select value={simulation.values[circuit.id] ?? ''}
+        onChange={event => selection.setInitialState(circuit.id, event.target.value)}>
+        <option value="">Stan nieustalony</option>
+        {[...new Set([...initialStateOptions(circuit), simulation.values[circuit.id]].filter(Boolean))].map(value => <option key={value}>{value}</option>)}
+      </select></Field>)}
+    </details>}
+    {issues.length > 0 && <details className="flow-details review-issues">
+      <summary>Do ustalenia ({issues.length})<Icon name="ChevronDown" size={15}/></summary>
+      {issues.map((item, index) => <button key={index} type="button" onClick={() => jump(item)}>
+        <Icon name="TriangleAlert" size={15}/><span>{item.label}</span><Icon name="ArrowRight" size={15}/></button>)}
+    </details>}
+  </section>;
+}

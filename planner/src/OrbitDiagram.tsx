@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './components';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
@@ -6,6 +6,11 @@ import './orbit-diagram.css';
 type Props = { model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void };
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
+
+function previewItems<T>(items: T[], expanded: boolean, active: (item: T) => boolean) {
+  if (expanded || items.length <= 2) return items;
+  return [...items.filter(active), ...items.filter(item => !active(item))].slice(0, 2);
+}
 
 function KeyGlyph({ source }: { source: OrbitSource }) {
   const { zones, slotIndex = -1, slotCount = 0, touch } = source;
@@ -40,18 +45,13 @@ function InputNode({ source, direct, active, eventInHub, onSource }: {
   </button>;
 }
 
-function curve(start: Point, end: Point, vertical: boolean) {
-  if (vertical) {
-    const rail = Math.min(start.x, end.x) - (Math.abs(end.y - start.y) > 85 ? 16 : 9);
-    return `M ${start.x} ${start.y} C ${rail} ${start.y}, ${rail} ${end.y}, ${end.x} ${end.y}`;
-  }
-  const bend = Math.max(16, Math.min(115, (end.x - start.x) * .52));
+function curve(start: Point, end: Point) {
+  const bend = Math.min(88, Math.max(2, (end.x - start.x) * .52));
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const rect = chart.getBoundingClientRect();
-  const mobile = getComputedStyle(chart).getPropertyValue('--orb-stacked').trim() === '1';
   const sources = [...chart.querySelectorAll<HTMLElement>('[data-port=source]')];
   const targets = [...chart.querySelectorAll<HTMLElement>('[data-port=target]')];
   const hub = chart.querySelector<HTMLElement>('[data-port=hub]');
@@ -61,40 +61,26 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   }
   if (direct && sources.length && targets.length) {
     const a = center(sources[0]), b = center(targets[0]);
-    let mid: Point;
-    if (mobile) {
-      // Route alongside the key caption so the link never passes through its text.
-      a.x -= sources[0].offsetWidth / 2;
-      b.x -= targets[0].offsetWidth / 2;
-      mid = { x: Math.min(a.x, b.x) - 13, y: (a.y + b.y) / 2 };
-    } else {
-      a.x += sources[0].offsetWidth / 2;
-      b.x -= targets[0].offsetWidth / 2;
-      mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 25 };
-    }
+    a.x += sources[0].offsetWidth / 2;
+    b.x -= targets[0].offsetWidth / 2;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 10 };
     return [
-      { side: 'in', id: sources[0].closest<HTMLElement>('[data-source]')!.dataset.source!, d: curve(a, mid, mobile) },
-      { side: 'out', id: 'device', d: curve(mid, b, mobile) },
+      { side: 'in', id: sources[0].closest<HTMLElement>('[data-source]')!.dataset.source!, d: curve(a, mid) },
+      { side: 'out', id: 'device', d: curve(mid, b) },
     ];
   }
   if (!hub) return [];
   const c = center(hub);
-  function rim(p: Point, incoming: boolean): Point {
-    if (mobile) {
-      const angle = incoming ? -2.35 : 2.35;
-      return { x: c.x + Math.cos(angle) * hub!.offsetWidth / 2, y: c.y + Math.sin(angle) * hub!.offsetHeight / 2 };
-    }
-    const angle = Math.atan2(p.y - c.y, p.x - c.x);
-    return { x: c.x + Math.cos(angle) * hub!.offsetWidth / 2, y: c.y + Math.sin(angle) * hub!.offsetHeight / 2 };
-  }
+  const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
+  const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
   return [
     ...sources.map(el => {
       const p = center(el);
-      return { side: 'in' as const, id: el.closest<HTMLElement>('[data-source]')!.dataset.source!, d: curve(p, rim(p, true), mobile) };
+      return { side: 'in' as const, id: el.closest<HTMLElement>('[data-source]')!.dataset.source!, d: curve(p, left) };
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: curve(rim(p, false), p, mobile) };
+      return { side: 'out' as const, id: String(i), d: curve(right, p) };
     }),
   ];
 }
@@ -102,7 +88,13 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
 export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const chartId = useId();
   const { inputs, rooms } = model;
+  const hasMore = inputs.length > 2 || rooms.length > 2 || rooms.some(r => r.effects.length > 2);
+  const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
+  const visibleInputs = previewItems(inputs, expanded, source => source.id === selectedSource);
+  const visibleRooms = previewItems(rooms, expanded, room => room.effects.some(item => item.executed));
   const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
     const el = chart.current;
@@ -116,19 +108,19 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
     observer.observe(el);
     el.querySelectorAll('.orb-input,.orb-core,.orb-room,.orb-direct-device').forEach(n => observer.observe(n));
     return () => observer.disconnect();
-  }, [model, direct]);
+  }, [model, direct, expanded, selectedSource]);
   const effect = direct ? rooms[0].effects[0] : null;
   const isSensor = model.kind === 'sensor';
   const primaryName = isSensor ? model.title : model.via || model.title;
-  const selectedSource = activeSource ?? (isSensor ? inputs[0]?.id : undefined);
 
   return <div className="orb-canvas" role="group" aria-label={'Schemat połączeń · ' + primaryName}>
+    <div id={chartId} className={expanded ? 'orb-scroll expanded' : 'orb-scroll'} tabIndex={expanded ? 0 : undefined}>
     <div ref={chart} className={'orb-chart' + (direct ? ' orb-direct' : '')}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
             ? edge.id === selectedSource
-            : direct ? effect?.executed : rooms[Number(edge.id)]?.effects.some(item => item.executed));
+            : direct ? effect?.executed : visibleRooms[Number(edge.id)]?.effects.some(item => item.executed));
           return <g key={edge.side + edge.id}>
             <path d={edge.d} className={'orb-wire' + (lit ? ' orb-wire-lit' : '')} data-edge={edge.side} data-from={edge.side === 'in' ? edge.id : undefined}/>
             {lit && <path d={edge.d} pathLength="1" className={'orb-wire-run orb-wire-' + edge.side}/>}
@@ -136,7 +128,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         })}
       </g></svg>
       <div className="orb-inputs">
-        {inputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
+        {visibleInputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
         {!inputs.length && <span className="orb-empty">Brak przypisanego urządzenia</span>}
       </div>
       {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
@@ -150,12 +142,11 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
         </div>{isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
-        <div className="orb-rooms">{rooms.map((room, i) => {
-          const offset = rooms.length > 1 ? Math.cos(-1.08 + 2.16 * i / (rooms.length - 1)) : 1;
-          return <div key={i} className="orb-room" style={{ '--orb-indent': (offset * 18).toFixed(2) + '%' } as CSSProperties}>
+        <div className="orb-rooms">{visibleRooms.map((room, i) => {
+          return <div key={i} className="orb-room">
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
-            {room.effects.map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
+            {previewItems(room.effects, expanded, item => item.executed === true).map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
               <Icon name={item.icon} size={14}/><span>{item.label}</span><b>{item.value}</b>
             </div>)}
           </div>;
@@ -164,5 +155,10 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         </div>
       </>}
     </div>
+    </div>
+    {hasMore && <button className="quiet orb-expand" type="button" aria-controls={chartId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={14}/>{expanded ? 'Zwiń schemat' : 'Pokaż cały schemat'}
+      <span>Pomieszczenia ({rooms.length}) · Działania ({rooms.reduce((count, room) => count + room.effects.length, 0)})</span>
+    </button>}
   </div>;
 }

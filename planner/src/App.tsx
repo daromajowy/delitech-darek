@@ -522,7 +522,7 @@ export function App() {
           <main className={`workspace step-${step} unified-workspace`}>
             <ProjectFlow key={project.id} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
               pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
-              edit={edit} upload={upload} busy={busy} go={go} openHandoff={() => setShowHandoff(true)} exportFile={exportFile}/>
+              edit={edit} upload={upload} busy={busy} go={go} openHandoff={() => setShowHandoff(true)}/>
           </main>
         </>
       )}
