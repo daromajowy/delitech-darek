@@ -1,13 +1,14 @@
 import { DetectorTrial } from './DetectorEditor';
 import { detectorEvents, pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorSimulation } from './detector-behavior';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DndContext } from '@dnd-kit/core';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
 import { ControlWorkspace } from './ControlWorkspace';
 import { PlanBoard } from './PlanBoard';
 import { ScenePicker } from './ScenePicker';
+import { OrbitReview } from './OrbitReview';
 import { RoomPoints } from './RoomPoints';
 import { FloorEditor } from './FloorEditor';
 import { useSidebarViewport } from './useSidebarViewport';
@@ -102,8 +103,10 @@ export function ProjectFlow(props: FlowProps) {
   const selectRoom = (id: string) => { setRoomId(id); setSceneId(''); };
   const jump = (item: ReviewItem) => { if (item.roomId) setRoomId(item.roomId); if (item.pointId) setPointId(item.pointId); setSceneId(item.sceneId ?? ''); go(item.step); };
   if (step === 2) return <ControlWorkspace project={project} pointId={pointId} roomId={room?.id} floorId={floor?.id} selectRoom={setRoomId} select={setPointId} edit={edit} upload={upload} busy={busy} goRooms={() => go(0)} roomNavigation={<RoomSidebar project={project} room={room} floor={floor} selectFloor={id => { selectFloor(id); setPointId(''); }} select={id => { selectRoom(id); setPointId(''); }} edit={edit} upload={upload} busy={busy}/>}/>;
+  const roomNavigation = <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={selectRoom} edit={edit} upload={upload} busy={busy} title={step === 3 ? 'Podgląd pomieszczeń' : 'Pomieszczenia'}/>;
+  if (step === 3) return <DndContext><ReviewStep key={project.id} {...props} room={room} jump={jump} roomNavigation={roomNavigation}/></DndContext>;
   return <DndContext><div className={`flow-layout flow-step-${step}`}>
-    <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={selectRoom} edit={edit} upload={upload} busy={busy} title={step === 3 ? 'Podgląd pomieszczeń' : 'Pomieszczenia'}/>
+    {roomNavigation}
     {step === 0 && <>
       <section className="flow-main"><div className="section-heading"><h2>Twoja przestrzeń</h2><p className="muted">Dodaj pomieszczenia. Rzut możesz dołączyć teraz lub później.</p></div>
         <PlanBoard project={project} select={() => {}} edit={edit} upload={upload} busy={busy} dragging={false} floorId={floor?.id} roomId={room?.id} selectRoom={setRoomId} roomMode/>
@@ -114,7 +117,6 @@ export function ProjectFlow(props: FlowProps) {
       </aside>
     </>}
     {step === 1 && <FunctionsStep {...props} room={room}/>}
-    {step === 3 && <ReviewStep {...props} room={room} jump={jump}/>}
   </div></DndContext>;
 }
 
@@ -264,11 +266,12 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
   </section>;
 }
 
-function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, openHandoff, exportFile, jump }: FlowProps & { room?: Room; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHandoff, exportFile, jump, roomNavigation }: FlowProps & { room?: Room; jump: (item: ReviewItem) => void; roomNavigation: ReactNode }) {
+  const [view, setView] = useState<'orbit' | 'plan'>('orbit');
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const [activeKey, setActiveKey] = useState(''), [last, setLast] = useState('');
   const strip = useRef<HTMLDivElement>(null);
-  useHorizontalWheel(strip);
+  useHorizontalWheel(strip, view);
   useLayoutEffect(() => { if (strip.current) strip.current.scrollLeft = 0; }, [room?.id]);
   const point = project.points.find(p => p.id === pointId && p.roomId === room?.id) ?? project.points.find(p => p.roomId === room?.id);
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes]);
@@ -276,7 +279,14 @@ function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, op
   const run = (target: string, action: string, label: string) => { setSimulation(prev => simulateManual(project, { target, action }, prev)); setLast(label); };
   const allTargets = targets(project);
   const problems = reviewItems(project);
-  return <><section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
+  const reset = () => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); };
+  return <><nav className="review-view-switch" aria-label="Widok podglądu projektu">
+    <button type="button" aria-pressed={view === 'orbit'} onClick={() => setView('orbit')}><Icon name="Network" size={16}/>Orbita</button>
+    <button type="button" aria-pressed={view === 'plan'} onClick={() => setView('plan')}><Icon name="Map" size={16}/>Rzut i sterowanie</button>
+  </nav>
+  {view === 'orbit' ? <OrbitReview project={project} simulation={simulation} run={run} reset={reset} openHandoff={openHandoff}
+    setInitial={(id, value) => { setSimulation(s => ({ ...s, values: { ...s.values, [id]: value }, warnings: [], changed: [] })); setLast(''); }}/>
+    : <div className="flow-layout flow-step-3">{roomNavigation}<section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
     <section className="simulation-palette" aria-label="Sceny i obwody">
       <div ref={strip} className="simulation-strip" role="region" aria-label="Sceny i stany obwodów w symulacji" tabIndex={0}>
         {project.scenes.map(s => <button key={s.id} type="button" className={`simulation-tile simulation-scene ${last === `scena ${s.name}` ? 'selected' : ''}`} title={`Uruchom scenę: ${s.name}`} aria-label={`Uruchom scenę: ${s.name}`} onClick={() => { setActiveKey(''); run(s.id, 'Uruchom scenę', `scena ${s.name}`); }}>
@@ -287,7 +297,7 @@ function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, op
         </div>)}
         {!project.scenes.length && !room?.circuits.length && <p className="control-tray-empty">Dodaj funkcje i sceny w kroku 2, aby je wypróbować.</p>}
       </div>
-      <div className="simulation-strip-tools"><strong>Sceny i obwody</strong><button className="quiet" onClick={() => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); }}><Icon name="RotateCcw" size={15}/>Resetuj podgląd</button></div>
+      <div className="simulation-strip-tools"><strong>Sceny i obwody</strong><button className="quiet" onClick={reset}><Icon name="RotateCcw" size={15}/>Resetuj podgląd</button></div>
     </section>
     {project.attachments.some(a => a.mime === 'application/pdf') && <PlanBoard project={project} point={point} select={setPointId} edit={() => {}} upload={upload} busy={busy} dragging={false} readOnly roomId={room?.id} focusRoom/>}
     {!room?.circuits.length && <p className="inline-info">Dodaj funkcje pomieszczenia w kroku 2, aby zobaczyć ich działanie.</p>}
@@ -304,5 +314,5 @@ function ReviewStep({ project, room, edit, pointId, setPointId, upload, busy, op
     }}/>}
     {point && !point.detector && <><SensorKeys project={project} point={point} active={activeKey} simulate choose={id => { const b = point.bindings.find(b => b.id === id)!; setActiveKey(id); run(b.target, b.action, `${point.code} · klawisz ${point.bindings.indexOf(b) + 1}`); }}/><div className="sim-key-list">{point.bindings.map((b, i) => <div key={b.id}><button className={activeKey === b.id ? 'selected' : ''} onClick={() => { setActiveKey(b.id); run(b.target, b.action, `${point.code} · klawisz ${i + 1}`); }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || 'Do ustalenia'}<small>{b.action}</small></span><Icon name="ChevronRight" size={16}/></button>{b.hold && <button className="quiet" onClick={() => { setActiveKey(b.id); run(b.hold!.target, b.hold!.action, `${point.code} · przytrzymanie ${i + 1}`); }}>Przytrzymaj {i + 1}</button>}</div>)}</div></>}
     <div className="review-export"><button className="outline full" disabled={busy} onClick={() => exportFile('pdf')}><Icon name="FileText"/>Pobierz PDF</button><small>Rzut, urządzenia, reakcje czujników, klawisze i sceny.</small><button className="quiet" onClick={openHandoff}><Icon name="FolderOpen"/>Wszystkie eksporty i dokumenty</button></div>
-  </aside></>;
+  </aside></div>}</>;
 }
