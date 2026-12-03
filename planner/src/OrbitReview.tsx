@@ -4,7 +4,8 @@ import { Icon } from './components';
 import { findCircuit, initialStateOptions } from './behavior';
 import { DetectorConditions, defaultDetectorContext } from './DetectorEditor';
 import type { DetectorContext, DetectorSimulation } from './detector-behavior';
-import { summary, type DetectorEvent, type Point, type Project } from './model';
+import type { DetectorEvent, Point, Project } from './model';
+import { useSidebarViewport } from './useSidebarViewport';
 import { OrbitDiagram } from './OrbitDiagram';
 import { orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
@@ -17,6 +18,7 @@ interface Props {
   reset: () => void;
   setInitial: (id: string, value: string) => void;
   openHandoff: () => void;
+  openAgreements: () => void;
 }
 
 function ChoiceList({ label, items, selected, choose, empty }: {
@@ -27,7 +29,7 @@ function ChoiceList({ label, items, selected, choose, empty }: {
     <div className="orbit-choices">{items.map(option => {
       const sensor = option.kind === 'sensor';
       const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
-      return <button key={option.id} type="button" className="orbit-selection" aria-pressed={active}
+      return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
         data-sensor-id={sensor ? option.pointId : undefined} onClick={() => choose(option)}>
         <Icon name={option.icon} size={17}/><span><strong>{option.title}</strong><small>{option.detail}</small></span>
       </button>;
@@ -36,28 +38,30 @@ function ChoiceList({ label, items, selected, choose, empty }: {
   </section>;
 }
 
-function Outcome({ model, played, warnings }: { model?: OrbitModel; played: boolean; warnings: string[] }) {
-  const rows = model?.rooms.flatMap(room => room.effects
-    .filter(effect => !played || effect.executed !== false)
-    .map(effect => ({ room: room.name, ...effect }))) ?? [];
+function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] }) {
+  const rows = model.rooms.flatMap(room => room.effects
+    .filter(effect => effect.executed !== false)
+    .map(effect => ({ room: room.name, ...effect })));
   const renderRow = (row: typeof rows[number], i: number) => <li key={i}>
     <Icon name={row.icon} size={15}/><span>{row.room} · {row.label}</span><strong>{row.value}</strong>
   </li>;
   return <section className="summary-outcome" aria-label="Podsumowanie działania">
-    <h3>{played ? 'Wynik symulacji' : 'Zaplanowane działanie'}</h3>
+    <h3>Wynik symulacji</h3>
     {rows.length ? <>
       <ul className="summary-reactions">{rows.slice(0, 3).map(renderRow)}</ul>
       {rows.length > 3 && <details><summary>Pozostałe działania ({rows.length - 3})</summary>
         <ul className="summary-reactions">{rows.slice(3).map(renderRow)}</ul></details>}
-    </> : <p>{played ? 'Żadne urządzenie nie wykonało działania.' : model ? 'Brak przypisanych działań.' : 'Dodaj scenę albo skonfiguruj urządzenie w projekcie.'}</p>}
-    {played && warnings.length > 0 && <div className="summary-notes">
+    </> : <p>Żadne urządzenie nie wykonało działania.</p>}
+    {warnings.length > 0 && <div className="summary-notes">
       <Icon name="TriangleAlert" size={15}/><div><p>{warnings[0]}</p>{warnings.length > 1 && <details>
         <summary>Pozostałe informacje ({warnings.length - 1})</summary><ul>{warnings.slice(1).map(w => <li key={w}>{w}</li>)}</ul>
       </details>}</div></div>}
   </section>;
 }
 
-export function OrbitReview({ project, simulation, run, runDetector, reset, setInitial, openHandoff }: Props) {
+export function OrbitReview({ project, simulation, run, runDetector, reset, setInitial, openHandoff, openAgreements }: Props) {
+  const sceneSidebar = useSidebarViewport();
+  const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
   const [picked, setPicked] = useState('');
   const [context, setContext] = useState<DetectorContext>(defaultDetectorContext);
@@ -74,7 +78,6 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
   const direct = selected?.kind === 'key' && findCircuit(project, selected.command.target);
   const initialValues = direct && initialStateOptions(direct);
   const needsInitial = direct && ['Włącz / wyłącz', 'Otwórz / zamknij', 'Rozjaśnij', 'Przyciemnij'].includes(selected.command.action);
-  const totals = summary(project);
 
   function launch(option: OrbitOption, selectionId = option.id) {
     if (option.kind === 'sensor') {
@@ -99,29 +102,25 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
     else launch(option, selected.id);
   }
 
-  return <section className="orbit-workspace" aria-labelledby="summary-heading">
-    <header className="orbit-intro">
-      <div><h2 id="summary-heading">Podsumowanie</h2><p>Wybierz scenę, klawisz lub zdarzenie czujnika i sprawdź reakcję domu.</p></div>
-      <button className="quiet" type="button" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i przekazanie</button>
-    </header>
-    <div className="orbit-board">
-      <aside className="summary-scenes" aria-label="Wybór sceny">
+  return <section className="orbit-workspace flow-layout" aria-labelledby="summary-heading">
+      <aside ref={sceneSidebar} className="summary-scenes left-panel flow-rooms" aria-label="Wybór sceny">
         <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} empty="Brak scen w projekcie."/>
       </aside>
-      <aside className="summary-devices" aria-label="Wybór urządzenia">
+      <aside ref={deviceSidebar} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
         <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} empty="Brak przypisanych klawiszy."/>
         <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} empty="Brak czujników w projekcie."/>
       </aside>
-      <div className="orbit-content">
+      <div className="orbit-content flow-main">
+        <header className="section-heading orbit-intro"><h2 id="summary-heading">Schemat działania</h2><p className="muted">Wybierz scenę, klawisz lub czujnik, aby sprawdzić reakcję domu.</p></header>
         {selected && model ? <>
-          <div className="orbit-toolbar"><div>
-            <small>{selected.kind === 'scene' ? 'Scena' : selected.kind === 'key' ? 'Klawisz' : 'Czujnik'}</small><h3>{selected.title}</h3>
-          </div></div>
+          <div className="orbit-toolbar">
+            <h3>{selected.title}</h3><span className="muted">{selected.kind === 'scene' ? 'Scena' : selected.kind === 'key' ? 'Klawisz' : 'Czujnik'}</span>
+          </div>
           {selected.kind === 'sensor' && <div className="summary-detector">
             <div className="summary-events" role="group" aria-label="Zdarzenie czujnika">{events.map(option =>
               <button type="button" key={option.id} data-sensor-event={option.event} aria-pressed={selected.id === option.id} onClick={() => choose(option)}>
                 <Play size={12} aria-hidden="true"/>{option.eventLabel}</button>)}</div>
-            <details className="summary-conditions"><summary>Warunki symulacji</summary>
+            <details className="flow-details summary-conditions"><summary>Warunki symulacji<Icon name="ChevronDown" size={15}/></summary>
               <DetectorConditions context={context} onChange={next => { setContext(next); setTrial(null); }}/>
               <button type="button" className="quiet" onClick={() => launch(selected)}><Play size={13}/>Sprawdź w tych warunkach</button>
             </details>
@@ -136,14 +135,12 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
             : selected.kind === 'sensor' ? 'Wybierz zdarzenie, aby wypróbować reakcję.' : selected.kind === 'scene' ? 'Kliknij scenę po lewej, aby ją wypróbować.' : 'Kliknij klawisz na liście lub na schemacie.'}</p>
             <button className="quiet" type="button" onClick={() => { reset(); setTrial(null); }}><Icon name="RotateCcw" size={14}/>Resetuj podgląd</button>
           </div>
+          {played && <Outcome model={model} warnings={simulation.warnings}/>}
         </> : <p className="orbit-empty">W kroku „Funkcje i sceny” dodaj scenę lub przypisz działanie w kroku „Sterowanie”.</p>}
+        <div className="orbit-actions">
+          <button type="button" className="quiet" onClick={openAgreements}><Icon name="FileText" size={16}/>Otwórz spis ustaleń</button>
+          <button type="button" className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i przekazanie</button>
+        </div>
       </div>
-    </div>
-    <div className="summary-bottom">
-      <Outcome model={model} played={played} warnings={simulation.warnings}/>
-      <section className="summary-project"><h3>Projekt w liczbach</h3><dl className="summary-totals">{[
-        ['Pomieszczenia',totals.rooms], ['Obwody',totals.circuits], ['Sceny',totals.scenes], ['Czujniki',devices.length],
-      ].map(([label, total]) => <div key={label}><dt>{label}</dt><dd>{total}</dd></div>)}</dl></section>
-    </div>
   </section>;
 }

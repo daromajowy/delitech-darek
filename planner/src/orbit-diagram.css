@@ -11,8 +11,8 @@
   min-width: 0;
   font-family: inherit;
   color: var(--orb-ink);
-  background: var(--orb-paper);
-  border-radius: 12px;
+  background: white;
+  border-block: 1px solid var(--line);
 }
 .orb-chart {
   --orb-stacked: 0;

@@ -9,6 +9,7 @@ import { ControlWorkspace } from './ControlWorkspace';
 import { PlanBoard } from './PlanBoard';
 import { ScenePicker } from './ScenePicker';
 import { OrbitReview } from './OrbitReview';
+import { ProjectAgreements } from './ProjectAgreements';
 import { RoomPoints } from './RoomPoints';
 import { FloorEditor } from './FloorEditor';
 import { useSidebarViewport } from './useSidebarViewport';
@@ -267,7 +268,7 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
 }
 
 function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHandoff, exportFile, jump, roomNavigation }: FlowProps & { room?: Room; jump: (item: ReviewItem) => void; roomNavigation: ReactNode }) {
-  const [view, setView] = useState<'orbit' | 'plan'>('orbit');
+  const [view, setView] = useState<'agreements' | 'orbit' | 'plan'>('agreements');
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const [activeKey, setActiveKey] = useState(''), [last, setLast] = useState('');
   const strip = useRef<HTMLDivElement>(null);
@@ -282,16 +283,19 @@ function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHand
     setActiveKey('');
     setLast(`${sensor.code} · ${detectorEvents[event]}`);
   };
-  const allTargets = targets(project);
-  const problems = reviewItems(project);
   const reset = () => { setSimulation({ values: {}, warnings: [], changed: [] }); setLast(''); setActiveKey(''); };
-  return <><nav className="review-view-switch" aria-label="Widok podglądu projektu">
+  const viewSwitch = <nav className="review-view-switch" aria-label="Widok podsumowania projektu">
+    <button type="button" aria-pressed={view === 'agreements'} onClick={() => setView('agreements')}><Icon name="ListTree" size={16}/>Spis ustaleń</button>
     <button type="button" aria-pressed={view === 'orbit'} onClick={() => setView('orbit')}><Icon name="Network" size={16}/>Schemat działania</button>
     <button type="button" aria-pressed={view === 'plan'} onClick={() => setView('plan')}><Icon name="Map" size={16}/>Rzut i sterowanie</button>
-  </nav>
-  {view === 'orbit' ? <OrbitReview project={project} simulation={simulation} run={run} runDetector={runDetector} reset={reset} openHandoff={openHandoff}
+  </nav>;
+  if (view === 'agreements') return <>{viewSwitch}<ProjectAgreements project={project} openHandoff={openHandoff}/></>;
+  if (view === 'orbit') return <>{viewSwitch}<OrbitReview project={project} simulation={simulation} run={run} runDetector={runDetector} reset={reset} openHandoff={openHandoff} openAgreements={() => setView('agreements')}
     setInitial={(id, value) => { setSimulation(s => ({ ...s, values: { ...s.values, [id]: value }, warnings: [], changed: [] })); setLast(''); }}/>
-    : <div className="flow-layout flow-step-3">{roomNavigation}<section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
+  </>;
+  const allTargets = targets(project);
+  const problems = reviewItems(project);
+  return <>{viewSwitch}<div className="flow-layout flow-step-3">{roomNavigation}<section className="flow-main simulation-main"><div className="section-heading"><h2>{room ? `Sprawdź, jak będzie działać ${room.name.toLocaleLowerCase('pl')}` : 'Sprawdź projekt'}</h2><p className="muted">Wypróbuj klawisz, czujnik lub scenę i zobacz efekt. Zapisany projekt pozostaje bez zmian.</p></div>
     <section className="simulation-palette" aria-label="Sceny i obwody">
       <div ref={strip} className="simulation-strip" role="region" aria-label="Sceny i stany obwodów w symulacji" tabIndex={0}>
         {project.scenes.map(s => <button key={s.id} type="button" className={`simulation-tile simulation-scene ${last === `scena ${s.name}` ? 'selected' : ''}`} title={`Uruchom scenę: ${s.name}`} aria-label={`Uruchom scenę: ${s.name}`} onClick={() => { setActiveKey(''); run(s.id, 'Uruchom scenę', `scena ${s.name}`); }}>
@@ -317,5 +321,5 @@ function ReviewStep({ project, room, pointId, setPointId, upload, busy, openHand
     {point?.detector && <DetectorTrial key={point.id} point={point} run={(event, context) => runDetector(point, event, context)}/>}
     {point && !point.detector && <><SensorKeys project={project} point={point} active={activeKey} simulate choose={id => { const b = point.bindings.find(b => b.id === id)!; setActiveKey(id); run(b.target, b.action, `${point.code} · klawisz ${point.bindings.indexOf(b) + 1}`); }}/><div className="sim-key-list">{point.bindings.map((b, i) => <div key={b.id}><button className={activeKey === b.id ? 'selected' : ''} onClick={() => { setActiveKey(b.id); run(b.target, b.action, `${point.code} · klawisz ${i + 1}`); }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || 'Do ustalenia'}<small>{b.action}</small></span><Icon name="ChevronRight" size={16}/></button>{b.hold && <button className="quiet" onClick={() => { setActiveKey(b.id); run(b.hold!.target, b.hold!.action, `${point.code} · przytrzymanie ${i + 1}`); }}>Przytrzymaj {i + 1}</button>}</div>)}</div></>}
     <div className="review-export"><button className="outline full" disabled={busy} onClick={() => exportFile('pdf')}><Icon name="FileText"/>Pobierz PDF</button><small>Rzut, urządzenia, reakcje czujników, klawisze i sceny.</small><button className="quiet" onClick={openHandoff}><Icon name="FolderOpen"/>Wszystkie eksporty i dokumenty</button></div>
-  </aside></div>}</>;
+  </aside></div></>;
 }
