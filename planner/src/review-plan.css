@@ -1,0 +1,58 @@
+.plan-board[data-review-plan]:not(.expanded) {
+  display: grid;
+  grid-template-columns: minmax(100px, .7fr) minmax(170px, 1fr);
+}
+.plan-board[data-review-plan] .plan-canvas { grid-column: 1 / -1; }
+.plan-board[data-review-plan] .plan-heading { min-width: 0; gap: 5px; padding: 4px 8px; }
+.plan-board[data-review-plan] .plan-heading h3 { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-board[data-review-plan] .plan-heading h3 svg { vertical-align: middle; margin-right: 5px; }
+.plan-board[data-review-plan] .plan-toolbar { min-width: 0; min-height: 42px; padding: 3px 6px; }
+.plan-board[data-review-plan] .review-page-caption { justify-content: flex-end; gap: 10px; font-size: 12px; color: var(--muted); }
+.review-page-caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-page-caption span:last-child { flex: none; }
+.plan-board[data-review-plan] .room-outline {
+  fill-opacity: .16;
+  stroke-opacity: .58;
+  transition: fill 200ms ease, fill-opacity 200ms ease, stroke 200ms ease, stroke-opacity 200ms ease;
+}
+.plan-board[data-review-plan] .room-outline[data-affected="true"] {
+  fill: #a4c73e;
+  fill-opacity: .4;
+  stroke: #516d16;
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+.plan-board[data-review-plan] .plan-marker {
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.plan-board[data-review-plan] .plan-marker[data-affected="true"] {
+  z-index: 3;
+  color: #172a35;
+  background: #d7ed9f;
+  border-color: #536e24;
+  box-shadow: 0 0 0 4px #a5c64160, 0 1px 5px #182c3d38;
+}
+.plan-board[data-review-plan] .plan-marker > svg { display: block; }
+.plan-board[data-review-plan] .room-label {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+.plan-board[data-review-plan] .room-label[data-affected="true"] {
+  color: #fff;
+  background: #1b323f;
+  border-color: #afcc64;
+  max-width: min(185px, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-room-effects {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #e4edcf;
+  font-size: 10px;
+  line-height: 1.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-board[data-review-plan] :is(.room-outline, .plan-marker, .room-label) { transition: none; }
+}

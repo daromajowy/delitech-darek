@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import { Icon } from './components';
 import { findCircuit, initialStateOptions } from './behavior';
@@ -7,8 +7,18 @@ import type { DetectorContext, DetectorSimulation } from './detector-behavior';
 import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
 import { OrbitDiagram } from './OrbitDiagram';
+import { SensorKeys } from './SensorPreview';
 import { orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
+
+export interface OrbitPlanSelection {
+  model: OrbitModel | undefined;
+  option: OrbitOption | undefined;
+  source: OrbitOption | undefined;
+  sequence: number;
+  onPointSelect: (pointId: string) => void;
+  setInitialState: (id: string, value: string) => void;
+}
 
 interface Props {
   project: Project;
@@ -19,10 +29,12 @@ interface Props {
   setInitial: (id: string, value: string) => void;
   openHandoff: () => void;
   openAgreements: () => void;
+  renderPlan: (selection: OrbitPlanSelection) => ReactNode;
 }
 
-function ChoiceList({ label, items, selected, choose, empty }: {
+function ChoiceList({ label, items, selected, choose, empty, inspected }: {
   label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
+  inspected?: string;
 }) {
   return <section className="summary-choice-group" aria-label={label}>
     <h3>{label}</h3>
@@ -30,6 +42,7 @@ function ChoiceList({ label, items, selected, choose, empty }: {
       const sensor = option.kind === 'sensor';
       const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
       return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
+        data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
         data-sensor-id={sensor ? option.pointId : undefined} onClick={() => choose(option)}>
         <Icon name={option.icon} size={17}/><span><strong>{option.title}</strong><small>{option.detail}</small></span>
       </button>;
@@ -59,15 +72,20 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ project, simulation, run, runDetector, reset, setInitial, openHandoff, openAgreements }: Props) {
+export function OrbitReview({ project, simulation, run, runDetector, reset, setInitial, openHandoff, openAgreements, renderPlan }: Props) {
   const sceneSidebar = useSidebarViewport();
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
   const [picked, setPicked] = useState('');
+  const [inspected, setInspected] = useState('');
+  const [panelNotice, setPanelNotice] = useState('');
+  const playNumber = useRef(0);
   const [context, setContext] = useState<DetectorContext>(defaultDetectorContext);
   const [trial, setTrial] = useState<{option: string; source: string | null; sequence: number} | null>(null);
   const selected = options.find(o => o.id === picked) ?? options[0];
   const played = !!trial && trial.option === selected?.id;
+  const source = (played && trial.source ? options.find(o => o.id === trial.source) : undefined)
+    ?? (selected?.kind !== 'scene' ? selected : undefined);
   const model = useMemo(() => selected && orbitModel(project, options, selected, played ? simulation : undefined),
     [project, options, selected, played, simulation]);
   const scenes = options.filter(o => o.kind === 'scene');
@@ -80,6 +98,8 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
   const needsInitial = direct && ['Włącz / wyłącz', 'Otwórz / zamknij', 'Rozjaśnij', 'Przyciemnij'].includes(selected.command.action);
 
   function launch(option: OrbitOption, selectionId = option.id) {
+    setInspected('');
+    setPanelNotice('');
     if (option.kind === 'sensor') {
       const point = project.points.find(p => p.id === option.pointId);
       if (!point?.detector) return;
@@ -87,7 +107,7 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
     } else {
       run(option.command.target, option.command.action, option.kind === 'scene' ? `scena ${option.title}` : option.detail);
     }
-    setTrial(prev => ({option: selectionId, source: option.source?.id ?? null, sequence: (prev?.sequence ?? 0) + 1}));
+    setTrial({ option: selectionId, source: option.source?.id ?? null, sequence: ++playNumber.current });
   }
 
   function choose(option: OrbitOption) {
@@ -102,30 +122,54 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
     else launch(option, selected.id);
   }
 
+  function inspectPoint(pointId: string) {
+    setInspected(pointId);
+    setPanelNotice('');
+    const buttons = Array.from(deviceSidebar.current?.querySelectorAll<HTMLButtonElement>('[data-point-id]') ?? []);
+    const choices = buttons.filter(button => button.dataset.pointId === pointId);
+    const target = choices.find(button => button.getAttribute('aria-pressed') === 'true') ?? choices[0] ?? deviceSidebar.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+  const unassignedPoint = inspected && !options.some(o => o.pointId === inspected)
+    ? project.points.find(p => p.id === inspected) : undefined;
+  const panel = project.points.find(p => p.id === (inspected || source?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
+
   return <section className="orbit-workspace flow-layout" aria-labelledby="summary-heading">
       <aside ref={sceneSidebar} className="summary-scenes left-panel flow-rooms" aria-label="Wybór sceny">
         <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} empty="Brak scen w projekcie."/>
       </aside>
-      <aside ref={deviceSidebar} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
-        <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} empty="Brak przypisanych klawiszy."/>
-        <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} empty="Brak czujników w projekcie."/>
+      <aside ref={deviceSidebar} tabIndex={-1} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
+        {unassignedPoint && <p className="summary-point-notice" role="status">{unassignedPoint.name || unassignedPoint.code} · brak przypisanych działań.</p>}
+        <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak przypisanych klawiszy."/>
+        <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
+        {panel && <details className="flow-details orbit-panel-preview" key={panel.id}>
+          <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
+          <SensorKeys project={project} point={panel} active={source?.pointId === panel.id ? source.bindingId : undefined} simulate choose={id => {
+            const option = keys.find(o => o.pointId === panel.id && o.bindingId === id && !o.hold);
+            if (option) choose(option);
+            else setPanelNotice(keys.some(o => o.pointId === panel.id && o.bindingId === id && o.hold)
+              ? 'Ten klawisz działa po przytrzymaniu. Wybierz przytrzymanie na liście klawiszy.'
+              : 'Ten klawisz nie ma przypisanego działania.');
+          }}/>
+          {panelNotice && <p role="status" className="summary-point-notice">{panelNotice}</p>}
+        </details>}
       </aside>
       <div className="orbit-content flow-main">
-        <header className="section-heading orbit-intro"><h2 id="summary-heading">Schemat działania</h2><p className="muted">Wybierz scenę, klawisz lub czujnik, aby sprawdzić reakcję domu.</p></header>
-        {selected && model ? <>
-          <div className="orbit-toolbar">
-            <h3>{selected.title}</h3><span className="muted">{selected.kind === 'scene' ? 'Scena' : selected.kind === 'key' ? 'Klawisz' : 'Czujnik'}</span>
-          </div>
-          {selected.kind === 'sensor' && <div className="summary-detector">
-            <div className="summary-events" role="group" aria-label="Zdarzenie czujnika">{events.map(option =>
-              <button type="button" key={option.id} data-sensor-event={option.event} aria-pressed={selected.id === option.id} onClick={() => choose(option)}>
-                <Play size={12} aria-hidden="true"/>{option.eventLabel}</button>)}</div>
-            <details className="flow-details summary-conditions"><summary>Warunki symulacji<Icon name="ChevronDown" size={15}/></summary>
+        <header className="section-heading orbit-intro"><h2 id="summary-heading">Schemat działania</h2>
+          {selected?.kind === 'sensor' && <div className="summary-events" role="group" aria-label="Zdarzenie czujnika">{events.map(option =>
+            <button type="button" key={option.id} data-sensor-event={option.event} aria-pressed={selected.id === option.id} onClick={() => choose(option)}>
+              <Play size={12} aria-hidden="true"/>{option.eventLabel}</button>)}</div>}
+        </header>
+        {selected && model ? <OrbitDiagram key={selected.id} model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}/>
+          : <p className="orbit-empty">W kroku „Funkcje i sceny” dodaj scenę lub przypisz działanie w kroku „Sterowanie”.</p>}
+        {renderPlan({ option: selected, model, source, sequence: played ? trial.sequence : 0, onPointSelect: inspectPoint,
+          setInitialState: (id, value) => { setInitial(id, value); setTrial(null); } })}
+        {selected && model && <>
+          {selected.kind === 'sensor' && <details className="flow-details summary-conditions"><summary>Warunki symulacji<Icon name="ChevronDown" size={15}/></summary>
               <DetectorConditions context={context} onChange={next => { setContext(next); setTrial(null); }}/>
               <button type="button" className="quiet" onClick={() => launch(selected)}><Play size={13}/>Sprawdź w tych warunkach</button>
-            </details>
-          </div>}
-          <OrbitDiagram model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}/>
+            </details>}
           {needsInitial && initialValues && initialValues.length > 0 && <label className="orbit-initial">Stan początkowy w symulacji · {direct.name}
             <select value={simulation.values[direct.id] ?? ''} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
               <option value="" disabled>Wybierz stan</option>{[...new Set([...initialValues, ...(simulation.values[direct.id] ? [simulation.values[direct.id]] : [])])].map(value => <option key={value}>{value}</option>)}
@@ -136,7 +180,7 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
             <button className="quiet" type="button" onClick={() => { reset(); setTrial(null); }}><Icon name="RotateCcw" size={14}/>Resetuj podgląd</button>
           </div>
           {played && <Outcome model={model} warnings={simulation.warnings}/>}
-        </> : <p className="orbit-empty">W kroku „Funkcje i sceny” dodaj scenę lub przypisz działanie w kroku „Sterowanie”.</p>}
+        </>}
         <div className="orbit-actions">
           <button type="button" className="quiet" onClick={openAgreements}><Icon name="FileText" size={16}/>Otwórz spis ustaleń</button>
           <button type="button" className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i przekazanie</button>
