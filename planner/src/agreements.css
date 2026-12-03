@@ -51,6 +51,16 @@
 .project-agreements .agreements-nav li button:hover { background: #f3f5f2; }
 .project-agreements .agreements-nav li button[aria-current] { border-left-color: #9fbf36; background: var(--agreement-tint); font-weight: 600; }
 .project-agreements .agreements-context { grid-area: context; min-width: 0; border-left: 1px solid var(--agreement-line); padding-left: 24px; }
+@media (min-width: 1051px) {
+  .project-agreements .agreements-context {
+    position: sticky;
+    top: 16px;
+    max-height: var(--sidebar-height, calc(100dvh - 32px));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
 .project-agreements .agreements-context h3 { margin: 0 0 10px; font-size: 15px; }
 .project-agreements .agreements-counts { margin: 0; }
 .project-agreements .agreements-counts > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; line-height: 1.4; font-size: 13px; }
