@@ -15,12 +15,13 @@
   border-block: 1px solid var(--line);
 }
 .orb-chart {
+  --orb-unit: clamp(1.35px, .26cqw, 2px);
   display: grid;
   grid-template-columns: minmax(0, 24fr) minmax(96px, 17fr) minmax(0, 59fr);
   align-items: center;
   position: relative;
   isolation: isolate;
-  min-height: 94px;
+  min-height: calc(94 * var(--orb-unit));
   padding: 10px clamp(4px, 1cqw, 12px);
 }
 .orb-no-inputs { grid-template-columns: minmax(110px, 23%) minmax(0, 1fr); }
@@ -54,19 +55,20 @@
 .orb-input:hover, .orb-input:focus-visible, .orb-input.orb-active-input { border-color: var(--orb-accent-edge); background: var(--orb-tint); }
 .orb-input:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: 3px; }
 .orb-key-face { display: inline-grid; place-items: center; flex: none; }
-.orb-sensor-face { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--orb-line); border-radius: 11px; color: var(--orb-ink); background: var(--orb-tint); }
-.orb-key-glyph { width: clamp(24px, 3.3cqw, 34px); height: auto; }
+.orb-sensor-face { display: inline-grid; place-items: center; width: calc(36 * var(--orb-unit)); height: calc(36 * var(--orb-unit)); flex: none; border: 1px solid var(--orb-line); border-radius: 11px; color: var(--orb-ink); background: var(--orb-tint); }
+.orb-sensor-face > svg { width: calc(23 * var(--orb-unit)); height: calc(23 * var(--orb-unit)); }
+.orb-key-glyph { width: calc(28 * var(--orb-unit)); height: auto; }
 .orb-key-case { fill: var(--orb-paper); stroke: var(--orb-dim); stroke-width: 7; }
 .orb-key-cell { fill: var(--orb-paper); stroke: var(--orb-line); stroke-width: 3.7; }
 .orb-key-lit { fill: var(--orb-accent); stroke: var(--orb-accent-edge); stroke-width: 4; }
 .orb-input-copy { min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
-.orb-code { color: var(--orb-ink); font-size: .75rem; font-weight: 650; }
-.orb-place { font-size: 12px; line-height: 1.25; font-weight: 600; }
-.orb-gesture, .orb-empty { font-size: 11px; line-height: 1.3; color: var(--orb-dim); }
+.orb-code { color: var(--orb-ink); font-size: calc(12 * var(--orb-unit)); font-weight: 650; }
+.orb-place { font-size: calc(12 * var(--orb-unit)); line-height: 1.15; font-weight: 600; }
+.orb-gesture, .orb-empty { font-size: calc(11 * var(--orb-unit)); line-height: 1.18; color: var(--orb-dim); }
 .orb-port { width: 7px; height: 7px; border: 1px solid var(--orb-dim); border-radius: 50%; background: var(--orb-paper); flex: none; }
 .orb-input > .orb-port { position: absolute; right: -5px; top: calc(50% - 3.5px); }
 .orb-center { display: grid; justify-items: center; }
-.orb-scene-link { margin: 4px 6px 0; text-align: center; overflow-wrap: anywhere; color: var(--orb-dim); font-size: 11px; }
+.orb-scene-link { margin: 4px 6px 0; text-align: center; overflow-wrap: anywhere; color: var(--orb-dim); font-size: calc(11 * var(--orb-unit)); }
 .orb-core {
   position: relative;
   display: flex;
@@ -75,9 +77,9 @@
   justify-content: center;
   gap: 2px;
   width: max-content;
-  min-width: min(90px, calc(100% - 8px));
-  max-width: min(120px, calc(100% - 8px));
-  min-height: 58px;
+  min-width: min(calc(90 * var(--orb-unit)), calc(100% - 8px));
+  max-width: min(calc(120 * var(--orb-unit)), calc(100% - 8px));
+  min-height: calc(58 * var(--orb-unit));
   padding: 6px;
   border: 1px solid var(--orb-line);
   border-radius: 12px;
@@ -88,46 +90,48 @@
 .orb-core > strong {
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: calc(13 * var(--orb-unit));
   line-height: 1.1;
   color: var(--orb-ink);
 }
-.orb-core > span { font-size: 10px; font-weight: 500; color: var(--orb-dim); }
+.orb-core > span { font-size: calc(10 * var(--orb-unit)); font-weight: 500; color: var(--orb-dim); }
+.orb-core > svg { width: calc(20 * var(--orb-unit)); height: calc(20 * var(--orb-unit)); }
 .orb-room { margin-left: clamp(10px, 3cqw, 30px); min-width: 0; }
 .orb-room-title { position: relative; display: flex; align-items: center; gap: 8px; padding-left: 17px; overflow-wrap: anywhere; line-height: 1.3; }
 .orb-room-title > .orb-port { position: absolute; left: 0; }
 .orb-room-title > svg, .orb-effect > svg { color: var(--orb-ink); flex: none; }
-.orb-room-title strong { font-size: 13px; }
+.orb-room-title strong { font-size: calc(13 * var(--orb-unit)); }
+.orb-room-title > svg { width: calc(18 * var(--orb-unit)); height: calc(18 * var(--orb-unit)); }
 .orb-effects { min-width: 0; margin-left: 18px; }
 .orb-effects-dense {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(185 * var(--orb-unit))), 1fr));
   column-gap: clamp(12px, 2cqw, 22px);
 }
 .orb-effect {
   display: grid;
-  grid-template-columns: 15px minmax(0, 1fr) fit-content(43%);
+  grid-template-columns: calc(15 * var(--orb-unit)) minmax(0, 1fr) fit-content(43%);
   align-items: baseline;
   column-gap: 8px;
   margin-top: 2px;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.28;
+  font-size: calc(12 * var(--orb-unit));
+  line-height: 1.16;
 }
-.orb-effect > svg { align-self: start; margin-top: 2px; color: var(--orb-ink); }
+.orb-effect > svg { width: calc(14 * var(--orb-unit)); height: calc(14 * var(--orb-unit)); align-self: start; margin-top: 2px; color: var(--orb-ink); }
 .orb-effect > b { text-align: right; color: var(--orb-ink); font-weight: 650; }
 .orb-effect[data-executed="false"] > b { color: var(--orb-dim); font-weight: 500; }
 .orb-direct { grid-template-columns: 1fr 1fr; }
 .orb-direct .orb-inputs { padding: 0; justify-items: center; }
 .orb-direct .orb-input { flex-direction: column; width: fit-content; max-width: 88%; padding: 2px 4px; gap: 2px; text-align: center; }
 .orb-direct .orb-input-copy { justify-items: center; }
-.orb-direct .orb-key-face { width: 37px; height: 36px; border-radius: 8px; border: 1px solid var(--orb-line); background: var(--orb-paper); }
-.orb-direct .orb-key-glyph { width: 26px; }
+.orb-direct .orb-key-face { width: calc(37 * var(--orb-unit)); height: calc(36 * var(--orb-unit)); border-radius: 8px; border: 1px solid var(--orb-line); background: var(--orb-paper); }
+.orb-direct .orb-key-glyph { width: calc(26 * var(--orb-unit)); }
 .orb-direct-device { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
-.orb-state { min-height: 38px; width: auto; min-width: 72px; max-width: 90%; }
-.orb-state > svg { width: 17px; height: 17px; }
-.orb-state > strong { font-size: 12px; }
-.orb-device-name { max-width: 90%; font-size: 13px; line-height: 1.25; }
+.orb-state { min-height: calc(38 * var(--orb-unit)); width: auto; min-width: min(90%, calc(72 * var(--orb-unit))); max-width: 90%; }
+.orb-state > svg { width: calc(17 * var(--orb-unit)); height: calc(17 * var(--orb-unit)); }
+.orb-state > strong { font-size: calc(12 * var(--orb-unit)); }
+.orb-device-name { max-width: 90%; font-size: calc(13 * var(--orb-unit)); line-height: 1.2; }
 @container (max-width: 520px) {
   .orb-chart { padding: 8px 3px; }
   .orb-chart:not(.orb-direct) {
@@ -140,17 +144,14 @@
   .orb-rooms { grid-column: 1 / -1; padding-left: 18px; }
   .orb-inputs { padding-right: 8px; }
   .orb-input { gap: 5px; padding: 3px 5px; }
-  .orb-key-glyph { width: 21px; }
-  .orb-sensor-face { width: 25px; height: 25px; border-radius: 6px; }
-  .orb-sensor-face > svg { width: 16px; height: 16px; }
+  .orb-key-glyph { width: calc(21 * var(--orb-unit)); }
+  .orb-sensor-face { width: calc(25 * var(--orb-unit)); height: calc(25 * var(--orb-unit)); border-radius: 6px; }
+  .orb-sensor-face > svg { width: calc(16 * var(--orb-unit)); height: calc(16 * var(--orb-unit)); }
   .orb-core { min-width: min(74px, calc(100% - 8px)); padding: 4px 2px; }
-  .orb-core > strong { font-size: 12px; }
   .orb-room { margin-left: 0; }
   .orb-room-title { padding-left: 13px; gap: 5px; }
-  .orb-room-title > svg { width: 14px; height: 14px; }
   .orb-effects { margin-left: 13px; }
-  .orb-effect { column-gap: 6px; grid-template-columns: 12px minmax(0, 1fr) fit-content(43%); }
-  .orb-effect > svg { width: 12px; }
+  .orb-effect { column-gap: 6px; }
   .orb-direct { grid-template-columns: 1fr 1fr; }
   .orb-direct .orb-input { align-items: center; }
 }
@@ -166,24 +167,55 @@
   padding: 0;
 }
 .orb-multi .orb-input { padding: 2px 3px; gap: 5px; }
-.orb-multi .orb-key-glyph { width: 23px; }
-.orb-multi .orb-input-copy { display: block; font-size: 11px; line-height: 1.15; }
+.orb-multi .orb-key-glyph { width: calc(23 * var(--orb-unit)); }
+.orb-multi .orb-input-copy { display: block; font-size: calc(11 * var(--orb-unit)); line-height: 1.15; }
 .orb-multi .orb-code { margin-right: 4px; font-size: inherit; }
 .orb-multi .orb-gesture { display: block; }
 .orb-multi .orb-input > .orb-port { inset: auto auto -4px calc(50% - 3.5px); }
 .orb-multi .orb-center { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
-.orb-multi .orb-core { flex-direction: row; gap: 6px; min-height: 28px; min-width: 0; max-width: 100%; padding: 3px 8px; border-radius: 6px; }
-.orb-multi .orb-core > svg { flex: none; width: 16px; height: 16px; }
+.orb-multi .orb-core { flex-direction: row; gap: 6px; min-height: calc(28 * var(--orb-unit)); min-width: 0; max-width: 100%; padding: 3px 8px; border-radius: 6px; }
+.orb-multi .orb-core > svg { flex: none; width: calc(16 * var(--orb-unit)); height: calc(16 * var(--orb-unit)); }
 .orb-multi .orb-empty, .orb-multi .orb-scene-link { margin: 0; }
 .orb-multi .orb-rooms { align-items: start; }
 .orb-multi .orb-room { margin: 0; border-top: 1px solid var(--orb-line); }
 .orb-multi .orb-room-title { padding: 4px 0 1px; gap: 5px; }
 .orb-multi .orb-room-title > .orb-port { left: 5px; top: -4px; }
-.orb-multi .orb-room-title > svg { width: 15px; height: 15px; }
+.orb-multi .orb-room-title > svg { width: calc(15 * var(--orb-unit)); height: calc(15 * var(--orb-unit)); }
 .orb-multi .orb-effects { display: block; margin: 0; }
-.orb-multi .orb-effect { display: block; position: relative; padding-left: 15px; line-height: 1.2; margin-top: 3px; }
-.orb-multi .orb-effect > svg { position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: 1px 0 0; }
+.orb-multi .orb-effect { display: block; position: relative; padding-left: calc(14 * var(--orb-unit)); line-height: 1.1; margin-top: 4px; }
+.orb-multi .orb-effect > svg { position: absolute; left: 0; top: 0; width: calc(12 * var(--orb-unit)); height: calc(12 * var(--orb-unit)); margin: 1px 0 0; }
 .orb-multi .orb-effect > b::before { content: ' · '; font-weight: normal; color: var(--orb-dim); }
+.orb-shared-state { margin: 0 0 5px; font-size: calc(9 * var(--orb-unit)); line-height: 1.15; color: var(--orb-dim); }
+.orb-shared-state > b { color: var(--orb-ink); }
+.orb-multi .orb-inputs:has(> :nth-child(3)) .orb-place { font-size: clamp(16px, 2.15cqw, 24px); }
+.orb-multi .orb-inputs:has(> :nth-child(3)) :is(.orb-code, .orb-gesture) { font-size: clamp(14px, 1.7cqw, 20px); }
+.orb-multi .orb-rooms:has(> :nth-child(4)) .orb-effect { font-size: clamp(16px, 2.25cqw, 24px); }
+@container (min-width: 720px) {
+  .orb-multi:has(.orb-inputs) {
+    --sources-beside-hub: 1;
+    grid-template-columns: minmax(100px, max-content) minmax(0, 1fr);
+    padding-top: 13px;
+  }
+  .orb-multi:has(.orb-inputs) .orb-center { grid-area: 1 / 1; align-self: start; max-width: 190px; }
+  .orb-multi:has(.orb-inputs) .orb-core { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 5px; }
+  .orb-multi:has(.orb-inputs) .orb-core > svg { grid-row: span 2; }
+  .orb-multi:has(.orb-inputs) .orb-core > span { grid-column: 2; }
+  .orb-multi .orb-inputs { grid-area: 1 / 2; }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) .orb-input {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'face code' 'face gesture' 'place place';
+    align-content: start;
+    gap: 0 5px;
+  }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) .orb-input-copy { display: contents; }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) :is(.orb-key-face, .orb-sensor-face) { grid-area: face; }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) .orb-code { grid-area: code; }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) .orb-gesture { grid-area: gesture; }
+  .orb-multi .orb-inputs:has(> :nth-child(3)) .orb-place { grid-area: place; }
+  .orb-multi .orb-input > .orb-port { inset: -4px auto auto calc(50% - 3.5px); }
+  .orb-multi .orb-rooms { grid-column: 1 / -1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .orb-wire-run { animation: none; stroke-dashoffset: 0; }
 }

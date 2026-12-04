@@ -1,5 +1,5 @@
 import { pointIcon } from './detector-config';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
@@ -44,11 +44,11 @@ function Marker({ point, selected, affected, scale, select, edit, readOnly }: { 
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus }: {
+export function PlanBoard({ project, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; dragging: boolean;
   floorId?: string; roomId?: string; selectRoom?: (id: string) => void; roomMode?: boolean; readOnly?: boolean; focusRoom?: boolean;
-  reviewFocus?: PlanReviewFocus; reviewMode?: boolean;
+  reviewFocus?: PlanReviewFocus; reviewMode?: boolean; reviewPageNavigation?: ReactNode;
 }) {
   const plans = project.attachments.filter(a => a.mime === "application/pdf");
   const room = project.rooms.find(r => r.id === roomId);
@@ -291,7 +291,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   }
   return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
-      <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>
+      {reviewPageNavigation || <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>}
       {!reviewMode && (focusRoom ? room?.area != null && <span>{room.area} m²</span> : <span>{markers.length} pkt</span>)}
       {(!focusRoom || docId) && <Tool icon={expanded ? "Minimize2" : "Maximize2"} label={expanded ? "Zamknij duży rzut" : "Powiększ obszar rzutu"} onClick={() => setExpanded(v => !v)} />}
     </div>
