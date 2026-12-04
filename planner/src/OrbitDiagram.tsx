@@ -46,12 +46,12 @@ function curve(start: Point, end: Point) {
 }
 
 // Join grid rows through their gutters. Wrapped rows share an outer rail.
-function rowBranch(near: Point, far: Point, firstRow: number, direction: 1 | -1, reverse: boolean) {
+function rowBranch(near: Point, far: Point, firstRow: number, direction: 1 | -1, reverse: boolean, rail = 3) {
   const firstLane = firstRow - direction * 7;
   const farLane = far.y - direction * 7;
   const points = [near, { x: near.x, y: firstLane }];
   if (Math.abs(firstLane - farLane) > 1) {
-    points.push({ x: 3, y: firstLane }, { x: 3, y: farLane });
+    points.push({ x: rail, y: firstLane }, { x: rail, y: farLane });
   }
   points.push({ x: far.x, y: farLane }, far);
   if (reverse) points.reverse();
@@ -92,12 +92,15 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
     const hubBox = hub.getBoundingClientRect();
     const upper = { x: c.x, y: hubBox.top - rect.top }, lower = { x: c.x, y: hubBox.bottom - rect.top };
     const inputPorts = sources.map(center), roomPorts = targets.map(center);
-    const lastInputRow = Math.max(...inputPorts.map(p => p.y));
+    const inlineSources = getComputedStyle(chart).getPropertyValue('--sources-beside-hub').trim() === '1';
+    const inputRows = inputPorts.map(p => p.y);
+    const nearestInputRow = inlineSources ? Math.min(...inputRows) : Math.max(...inputRows);
+    const inputRail = inlineSources && sources.length ? chart.querySelector('.orb-inputs')!.getBoundingClientRect().left - rect.left - 7 : 3;
     const firstRoomRow = Math.min(...roomPorts.map(p => p.y));
     return [
       ...inputPorts.map((p, i) => ({
         side: 'in' as const, id: sources[i].closest<HTMLElement>('[data-source]')!.dataset.source!,
-        d: rowBranch(upper, p, lastInputRow, -1, true),
+        d: rowBranch(upper, p, nearestInputRow, inlineSources ? 1 : -1, true, inputRail),
       })),
       ...roomPorts.map((p, i) => ({ side: 'out' as const, id: String(i), d: rowBranch(lower, p, firstRoomRow, 1, false) })),
     ];
@@ -179,16 +182,21 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
         <div className="orb-rooms">{rooms.map((room, i) => {
+          const first = room.effects[0];
+          const sharedValue = rooms.length > 1 && room.effects.length > 1 &&
+            room.effects.every(item => item.value === first.value && item.executed === first.executed)
+            ? first.value : null;
           return <div key={i} className="orb-room">
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
+            {sharedValue && <p className="orb-shared-state" title="Stan wszystkich poniższych urządzeń"><b>{sharedValue}</b></p>}
             <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
             {room.effects.map((item, index) => {
               const suffix = ' · ' + room.name;
               const label = rooms.length > 1 && item.label.endsWith(suffix)
                 ? item.label.slice(0, -suffix.length) || item.label : item.label;
               return <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
-                <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span><b>{item.value}</b>
+                <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!sharedValue && <b>{item.value}</b>}
               </div>;
             })}</div>
           </div>;

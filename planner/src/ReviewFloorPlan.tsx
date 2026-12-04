@@ -54,17 +54,18 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
   const settingsRoom = configurableRooms.find(room => room.id === settingsRoomId)
     ?? configurableRooms.find(room => page?.roomIds.includes(room.id)) ?? configurableRooms[0];
 
-  return <section ref={floorRef} className="review-floor" aria-label="Rzut i sterowanie">
-    {targets.pages.length > 1 && <div className="review-floor-pages" role="group" aria-label="Rzuty powiązane z działaniem">
+  const pageNavigation = targets.pages.length > 1 && <div className="review-floor-pages" role="group" aria-label="Rzuty powiązane z działaniem">
       <Icon name="Building2" size={16}/>
       {targets.pages.map((item, index) => <button key={item.id} type="button" title={item.label} aria-pressed={page?.id === item.id}
         onClick={() => setPickedPage({ revision: sequence, id: item.id })}>
         {pageLabels.indexOf(pageLabels[index]) === pageLabels.lastIndexOf(pageLabels[index]) ? pageLabels[index] : item.label}
       </button>)}
-    </div>}
+    </div>;
+  return <section ref={floorRef} className="review-floor" aria-label="Rzut i sterowanie">
+    {!hasPdf && pageNavigation}
     {hasPdf
       ? <PlanBoard project={project} select={selection.onPointSelect} edit={() => {}} upload={upload} busy={busy}
-          dragging={false} readOnly reviewMode floorId={page?.floorId} reviewFocus={focus}/>
+          dragging={false} readOnly reviewMode floorId={page?.floorId} reviewFocus={focus} reviewPageNavigation={pageNavigation}/>
       : <div className="review-floor-empty"><Icon name="Map" size={20}/><div><h3>Rzut projektu</h3>
           <p>Dodaj PDF w kroku „Przestrzeń”, aby zobaczyć działanie scen na planie.</p></div></div>}
     {hasPdf && (unplaced.length > 0 || targets.sourceUnplaced) && <div className="review-floor-note" role="status">
