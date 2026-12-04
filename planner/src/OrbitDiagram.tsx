@@ -45,6 +45,28 @@ function curve(start: Point, end: Point) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
+// Join grid rows through their gutters. Wrapped rows share an outer rail.
+function rowBranch(near: Point, far: Point, firstRow: number, direction: 1 | -1, reverse: boolean) {
+  const firstLane = firstRow - direction * 7;
+  const farLane = far.y - direction * 7;
+  const points = [near, { x: near.x, y: firstLane }];
+  if (Math.abs(firstLane - farLane) > 1) {
+    points.push({ x: 3, y: firstLane }, { x: 3, y: farLane });
+  }
+  points.push({ x: far.x, y: farLane }, far);
+  if (reverse) points.reverse();
+  const vertices = points.filter((p, i) => i === 0 || p.x !== points[i-1].x || p.y !== points[i-1].y);
+  let d = `M ${vertices[0].x} ${vertices[0].y}`;
+  for (let i = 1; i < vertices.length - 1; i++) {
+    const a = vertices[i-1], b = vertices[i], c = vertices[i+1];
+    const radius = Math.min(4, Math.hypot(a.x-b.x, a.y-b.y)/2, Math.hypot(c.x-b.x, c.y-b.y)/2);
+    d += ` L ${b.x + Math.sign(a.x-b.x)*radius} ${b.y + Math.sign(a.y-b.y)*radius}`;
+    d += ` Q ${b.x} ${b.y} ${b.x + Math.sign(c.x-b.x)*radius} ${b.y + Math.sign(c.y-b.y)*radius}`;
+  }
+  const last = vertices[vertices.length-1];
+  return d + ` L ${last.x} ${last.y}`;
+}
+
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const rect = chart.getBoundingClientRect();
   const sources = [...chart.querySelectorAll<HTMLElement>('[data-port=source]')];
@@ -66,6 +88,20 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   }
   if (!hub) return [];
   const c = center(hub);
+  if (chart.classList.contains('orb-multi')) {
+    const hubBox = hub.getBoundingClientRect();
+    const upper = { x: c.x, y: hubBox.top - rect.top }, lower = { x: c.x, y: hubBox.bottom - rect.top };
+    const inputPorts = sources.map(center), roomPorts = targets.map(center);
+    const lastInputRow = Math.max(...inputPorts.map(p => p.y));
+    const firstRoomRow = Math.min(...roomPorts.map(p => p.y));
+    return [
+      ...inputPorts.map((p, i) => ({
+        side: 'in' as const, id: sources[i].closest<HTMLElement>('[data-source]')!.dataset.source!,
+        d: rowBranch(upper, p, lastInputRow, -1, true),
+      })),
+      ...roomPorts.map((p, i) => ({ side: 'out' as const, id: String(i), d: rowBranch(lower, p, firstRoomRow, 1, false) })),
+    ];
+  }
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
   const stacked = getComputedStyle(chart).getPropertyValue('--stack-receivers').trim() === '1';
@@ -115,7 +151,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
   const primaryName = isSensor ? model.title : model.via || model.title;
 
   return <div className="orb-canvas" role="group" aria-label={'Schemat połączeń · ' + primaryName}>
-    <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs', rooms.length > 2 && 'orb-many-rooms'].filter(Boolean).join(' ')}>
+    <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs', rooms.length > 1 && 'orb-multi'].filter(Boolean).join(' ')}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
@@ -147,9 +183,14 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
             <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
-            {room.effects.map((item, index) => <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
-              <Icon name={item.icon} size={14}/><span>{item.label}</span><b>{item.value}</b>
-            </div>)}</div>
+            {room.effects.map((item, index) => {
+              const suffix = ' · ' + room.name;
+              const label = rooms.length > 1 && item.label.endsWith(suffix)
+                ? item.label.slice(0, -suffix.length) || item.label : item.label;
+              return <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
+                <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span><b>{item.value}</b>
+              </div>;
+            })}</div>
           </div>;
         })}
           {!rooms.length && <span className="orb-empty">{isSensor ? 'Brak przypisanych urządzeń dla tego zdarzenia' : 'Brak przypisanych działań'}</span>}
