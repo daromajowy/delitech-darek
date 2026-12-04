@@ -128,20 +128,6 @@
 .orb-state > svg { width: 17px; height: 17px; }
 .orb-state > strong { font-size: 12px; }
 .orb-device-name { max-width: 90%; font-size: 13px; line-height: 1.25; }
-@container (min-width: 521px) {
-  .orb-many-rooms:not(.orb-no-inputs) {
-    grid-template-columns: minmax(0, 20fr) minmax(96px, 14fr) minmax(0, 66fr);
-  }
-  .orb-many-rooms .orb-rooms { gap: 5px; }
-  .orb-many-rooms .orb-room { margin-left: 14px; }
-  .orb-many-rooms .orb-effects-dense .orb-effect {
-    display: block;
-    position: relative;
-    padding-left: 18px;
-  }
-  .orb-many-rooms .orb-effects-dense .orb-effect > svg { position: absolute; left: 0; top: 0; }
-  .orb-many-rooms .orb-effects-dense .orb-effect > b::before { content: ' · '; color: var(--orb-dim); }
-}
 @container (max-width: 520px) {
   .orb-chart { padding: 8px 3px; }
   .orb-chart:not(.orb-direct) {
@@ -168,6 +154,36 @@
   .orb-direct { grid-template-columns: 1fr 1fr; }
   .orb-direct .orb-input { align-items: center; }
 }
+.orb-chart.orb-multi {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  padding: 6px 6px 8px 13px;
+}
+.orb-multi .orb-inputs, .orb-multi .orb-rooms {
+  grid-column: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  gap: 16px 10px;
+  padding: 0;
+}
+.orb-multi .orb-input { padding: 2px 3px; gap: 5px; }
+.orb-multi .orb-key-glyph { width: 23px; }
+.orb-multi .orb-input-copy { display: block; font-size: 11px; line-height: 1.15; }
+.orb-multi .orb-code { margin-right: 4px; font-size: inherit; }
+.orb-multi .orb-gesture { display: block; }
+.orb-multi .orb-input > .orb-port { inset: auto auto -4px calc(50% - 3.5px); }
+.orb-multi .orb-center { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
+.orb-multi .orb-core { flex-direction: row; gap: 6px; min-height: 28px; min-width: 0; max-width: 100%; padding: 3px 8px; border-radius: 6px; }
+.orb-multi .orb-core > svg { flex: none; width: 16px; height: 16px; }
+.orb-multi .orb-empty, .orb-multi .orb-scene-link { margin: 0; }
+.orb-multi .orb-rooms { align-items: start; }
+.orb-multi .orb-room { margin: 0; border-top: 1px solid var(--orb-line); }
+.orb-multi .orb-room-title { padding: 4px 0 1px; gap: 5px; }
+.orb-multi .orb-room-title > .orb-port { left: 5px; top: -4px; }
+.orb-multi .orb-room-title > svg { width: 15px; height: 15px; }
+.orb-multi .orb-effects { display: block; margin: 0; }
+.orb-multi .orb-effect { display: block; position: relative; padding-left: 15px; line-height: 1.2; margin-top: 3px; }
+.orb-multi .orb-effect > svg { position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: 1px 0 0; }
+.orb-multi .orb-effect > b::before { content: ' · '; font-weight: normal; color: var(--orb-dim); }
 @media (prefers-reduced-motion: reduce) {
   .orb-wire-run { animation: none; stroke-dashoffset: 0; }
 }

@@ -102,7 +102,7 @@ export function ProjectFlow(props: FlowProps) {
   const selectRoom = (id: string) => { setRoomId(id); setSceneId(''); };
   const jump = (item: ReviewItem) => { if (item.roomId) setRoomId(item.roomId); if (item.pointId) setPointId(item.pointId); setSceneId(item.sceneId ?? ''); go(item.step); };
   if (step === 2) return <ControlWorkspace project={project} pointId={pointId} roomId={room?.id} floorId={floor?.id} selectRoom={setRoomId} select={setPointId} edit={edit} upload={upload} busy={busy} goRooms={() => go(0)} roomNavigation={<RoomSidebar project={project} room={room} floor={floor} selectFloor={id => { selectFloor(id); setPointId(''); }} select={id => { selectRoom(id); setPointId(''); }} edit={edit} upload={upload} busy={busy}/>}/>;
-  if (step === 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump}/></DndContext>;
+  if (step >= 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump}/></DndContext>;
   const roomNavigation = <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={selectRoom} edit={edit} upload={upload} busy={busy}/>;
   return <DndContext><div className={`flow-layout flow-step-${step}`}>
     {roomNavigation}
@@ -265,8 +265,7 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
   </section>;
 }
 
-function ReviewStep({ project, upload, busy, openHandoff, jump }: FlowProps & { jump: (item: ReviewItem) => void }) {
-  const [view, setView] = useState<'agreements' | 'simulation'>('agreements');
+function ReviewStep({ project, step, go, upload, busy, openHandoff, jump }: FlowProps & { jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
@@ -280,14 +279,8 @@ function ReviewStep({ project, upload, busy, openHandoff, jump }: FlowProps & { 
     else delete values[id];
     return { ...previous, values, warnings: [], changed: [], controlEffects: undefined };
   });
-  return <>
-    <nav className="review-view-switch" aria-label="Widok podsumowania projektu">
-      <button type="button" aria-pressed={view === 'agreements'} onClick={() => setView('agreements')}><Icon name="ListTree" size={16}/>Spis ustaleń</button>
-      <button type="button" aria-pressed={view === 'simulation'} onClick={() => setView('simulation')}><Icon name="Network" size={16}/>Schemat i rzut</button>
-    </nav>
-    {view === 'agreements' ? <ProjectAgreements project={project} openHandoff={openHandoff}/> :
-      <OrbitReview project={project} simulation={simulation} run={run} runDetector={runDetector}
-        setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => setView('agreements')}
-        renderPlan={selection => <ReviewFloorPlan project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>}
-  </>;
+  if (step === 4) return <ProjectAgreements project={project} openHandoff={openHandoff}/>;
+  return <OrbitReview project={project} simulation={simulation} run={run} runDetector={runDetector}
+    setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
+    renderPlan={selection => <ReviewFloorPlan project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>;
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { initialStateOptions, reviewItems, type ReviewItem } from './behavior';
 import { Field, Icon } from './components';
 import type { DetectorSimulation } from './detector-behavior';
@@ -31,13 +31,30 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
   });
   const focus = useMemo(() => page ? { ...page, revision: sequence } : undefined, [page, sequence]);
   const hasPdf = project.attachments.some(file => file.mime === 'application/pdf');
+  const floorRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const floor = floorRef.current;
+    if (!floor || !hasPdf) return;
+    const fit = () => {
+      const canvas = floor.querySelector('.plan-board:not(.expanded) .plan-canvas');
+      if (!canvas) return;
+      const top = Math.round(canvas.getBoundingClientRect().top + window.scrollY);
+      floor.style.setProperty('--review-plan-top', top + 'px');
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(floor.parentElement!);
+    observer.observe(floor);
+    window.addEventListener('resize', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+  }, [hasPdf]);
   const unplaced = project.rooms.filter(room => targets.unplacedRoomIds.includes(room.id));
   const issues = useMemo(() => reviewItems(project), [project]);
   const configurableRooms = project.rooms.filter(room => room.circuits.length);
   const settingsRoom = configurableRooms.find(room => room.id === settingsRoomId)
     ?? configurableRooms.find(room => page?.roomIds.includes(room.id)) ?? configurableRooms[0];
 
-  return <section className="review-floor" aria-label="Rzut i sterowanie">
+  return <section ref={floorRef} className="review-floor" aria-label="Rzut i sterowanie">
     {targets.pages.length > 1 && <div className="review-floor-pages" role="group" aria-label="Rzuty powiązane z działaniem">
       <Icon name="Building2" size={16}/>
       {targets.pages.map((item, index) => <button key={item.id} type="button" title={item.label} aria-pressed={page?.id === item.id}

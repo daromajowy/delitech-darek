@@ -14,7 +14,7 @@ import { ProjectFlow } from './ProjectFlow';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 
-const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Podsumowanie"];
+const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Działanie domu", "Podsumowanie"];
 type ProjectRow = Pick<
   Project,
   "id" | "name" | "studio" | "revision" | "updatedAt" | "submissions"
@@ -500,7 +500,7 @@ export function App() {
               <Icon name="ArrowLeft" />
               <span>Wstecz</span>
             </button>
-            {step < 3 ? (
+            {step < steps.length - 1 ? (
               <button className="primary" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
                 <span>Dalej</span>
                 <Icon name="ArrowRight" />
