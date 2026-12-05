@@ -7,6 +7,34 @@ type Props = { model: OrbitModel; activeSource: string | null; runId: number; on
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
+type RoomResult = OrbitModel['rooms'][number];
+
+function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
+  const suffix = ' · ' + room.name;
+  function row(item: RoomResult['effects'][number], index: number, shared = false) {
+    const label = multi && item.label.endsWith(suffix) ? item.label.slice(0, -suffix.length) || item.label : item.label;
+    return <div key={index} data-result="" data-executed={item.executed} className="orb-effect">
+      <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!shared && <b>{item.value}</b>}
+    </div>;
+  }
+
+  const runs: RoomResult['effects'][] = [];
+  for (const item of room.effects) {
+    const last = runs[runs.length - 1];
+    if (multi && last && item.value && last[0].value === item.value && last[0].executed === item.executed) last.push(item);
+    else runs.push([item]);
+  }
+  return <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
+    {runs.map((items, i) => items.length === 1 ? row(items[0], i) :
+      <div key={i} className="orb-effect-group" role="group" aria-label={items[0].value}>
+        <p className="orb-shared-state"><b>{items[0].value}</b></p>
+        <div className={items.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
+          {items.map((item, index) => row(item, index, true))}
+        </div>
+      </div>)}
+  </div>;
+}
+
 function KeyGlyph({ source }: { source: OrbitSource }) {
   const { zones, slotIndex = -1, slotCount = 0, touch } = source;
   const count = Math.min(slotCount, 16);
@@ -181,26 +209,12 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
-        <div className="orb-rooms">{rooms.map((room, i) => {
-          const first = room.effects[0];
-          const sharedValue = rooms.length > 1 && room.effects.length > 1 &&
-            room.effects.every(item => item.value === first.value && item.executed === first.executed)
-            ? first.value : null;
-          return <div key={i} className="orb-room">
+        <div className="orb-rooms">{rooms.map((room, i) =>
+          <div key={i} className="orb-room">
             <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
-            {sharedValue && <p className="orb-shared-state" title="Stan wszystkich poniższych urządzeń"><b>{sharedValue}</b></p>}
-            <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
-            {room.effects.map((item, index) => {
-              const suffix = ' · ' + room.name;
-              const label = rooms.length > 1 && item.label.endsWith(suffix)
-                ? item.label.slice(0, -suffix.length) || item.label : item.label;
-              return <div data-result="" data-executed={item.executed} className="orb-effect" key={index}>
-                <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!sharedValue && <b>{item.value}</b>}
-              </div>;
-            })}</div>
-          </div>;
-        })}
+            <RoomEffects room={room} multi={rooms.length > 1}/>
+          </div>)}
           {!rooms.length && <span className="orb-empty">{isSensor ? 'Brak przypisanych urządzeń dla tego zdarzenia' : 'Brak przypisanych działań'}</span>}
         </div>
       </>}
