@@ -79,20 +79,12 @@ function curve(start: Point, end: Point) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
-// The branch travels above the room headings, leaving every label clear.
-function roomBranch(start: Point, end: Point, rail: number) {
-  const lane = end.y - 7;
-  const points = [start, { x: rail, y: start.y }, { x: rail, y: lane }, { x: end.x, y: lane }, end];
-  const vertices = points.filter((p, i) => i === 0 || p.x !== points[i-1].x || p.y !== points[i-1].y);
-  let d = `M ${vertices[0].x} ${vertices[0].y}`;
-  for (let i = 1; i < vertices.length - 1; i++) {
-    const a = vertices[i-1], b = vertices[i], c = vertices[i+1];
-    const radius = Math.min(4, Math.hypot(a.x-b.x, a.y-b.y)/2, Math.hypot(c.x-b.x, c.y-b.y)/2);
-    d += ` L ${b.x + Math.sign(a.x-b.x)*radius} ${b.y + Math.sign(a.y-b.y)*radius}`;
-    d += ` Q ${b.x} ${b.y} ${b.x + Math.sign(c.x-b.x)*radius} ${b.y + Math.sign(c.y-b.y)*radius}`;
-  }
-  const last = vertices[vertices.length-1];
-  return d + ` L ${last.x} ${last.y}`;
+// Both curves meet horizontally in the reserved space above the room headings.
+function roomBranch(start: Point, end: Point, branch: Point) {
+  const bendX = start.x + (branch.x - start.x) * .55;
+  const approachX = branch.x + (end.x - branch.x) * .68;
+  return `M ${start.x} ${start.y} C ${bendX} ${start.y}, ${bendX} ${branch.y}, ${branch.x} ${branch.y}`
+    + ` C ${approachX} ${branch.y}, ${end.x} ${branch.y}, ${end.x} ${end.y}`;
 }
 
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
@@ -119,7 +111,8 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const c = center(hub);
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
-  const rail = (chart.querySelector('.orb-rooms')!.getBoundingClientRect().left - rect.left) / scale - 8;
+  const rooms = chart.querySelector('.orb-rooms')!.getBoundingClientRect();
+  const branch = { x: (rooms.left - rect.left) / scale - 6, y: (rooms.top - rect.top) / scale + 2 };
   return [
     ...sources.map(el => {
       const p = center(el);
@@ -127,7 +120,7 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, rail) };
+      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, branch) };
     }),
   ];
 }
@@ -165,6 +158,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource, children }:
   const [enlargedRun, setEnlargedRun] = useState<number | null>(null);
   const actualSize = enlargedRun === runId;
   const { inputs, rooms } = model;
+  const itemCount = rooms.reduce((total, room) => total + 1 + room.effects.length, inputs.length);
   const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
   const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
@@ -217,7 +211,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource, children }:
   </header>
   <div className="orb-canvas" data-actual-size={actualSize} role="region" tabIndex={0} aria-label={'Schemat połączeń · ' + primaryName}>
     <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs'].filter(Boolean).join(' ')}
-      style={{ '--room-count': Math.max(1, rooms.length) } as CSSProperties}>
+      style={{ '--room-count': Math.max(1, rooms.length), '--item-count': itemCount } as CSSProperties}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId} className={runId ? 'orb-drawing' : undefined}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
