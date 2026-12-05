@@ -6,6 +6,7 @@
   --orb-accent: #9fbf36;
   --orb-accent-edge: color-mix(in srgb, var(--orb-accent) 48%, var(--orb-ink));
   --orb-tint: color-mix(in srgb, var(--orb-accent) 13%, var(--orb-paper));
+  --diagram-height: clamp(272px, 44.5dvh, 640px);
   container-type: inline-size;
   width: 100%;
   min-width: 0;
@@ -19,6 +20,9 @@
 }
 .orb-canvas:focus-visible, .orb-input:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: -2px; }
 .orb-canvas *, .orb-canvas *::before, .orb-canvas *::after { box-sizing: border-box; }
+@media (max-width: 720px) {
+  .orb-canvas { --diagram-height: clamp(320px, 56dvh, 520px); }
+}
 .orb-chart {
   --input-width: clamp(6.6rem, 14cqw, 8rem);
   --hub-width: clamp(4.6rem, 10cqw, 6.25rem);
@@ -31,12 +35,13 @@
   grid-template-columns: var(--input-width) var(--hub-width) minmax(0, 1fr);
   column-gap: var(--stage-gap);
   align-items: start;
+  align-content: center;
   position: relative;
   isolation: isolate;
   width: 100%;
   /* Keep every stage and room on the same row, including when the canvas scrolls. */
   min-width: calc(2 * var(--pad) + var(--input-width) + var(--hub-width) + var(--stage-gaps) + var(--room-count) * (var(--room-min) + var(--room-gap)) - var(--room-gap));
-  min-height: 88px;
+  min-height: calc(var(--diagram-height) - 2px);
   padding: 8px var(--pad);
   overflow-wrap: anywhere;
 }

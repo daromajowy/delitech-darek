@@ -1,10 +1,9 @@
 .review-floor { min-width: 0; }
-.review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(235px, calc(100dvh - 505px), 620px); }
+.review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(150px, 24dvh, 300px); }
 @media (min-width: 721px) {
-  .review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(200px, calc(100dvh - var(--review-plan-top, 505px) - 8px), 620px); }
+  .review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(150px, calc(100dvh - var(--review-plan-top, 505px) - 8px), min(24dvh, 300px)); }
 }
 @media (max-width: 720px) {
-  .review-floor .plan-board:not(.expanded) .plan-canvas { height: clamp(270px, 46dvh, 430px); }
   .review-floor .plan-board:not(.expanded):has(.review-page-caption) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 }
 .review-floor-pages { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
