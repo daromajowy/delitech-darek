@@ -40,7 +40,7 @@ export interface OrbitModel {
   via: string | null;
   icon: string;
   inputs: OrbitSource[];
-  rooms: { name: string; icon: string; effects: { label: string; value: string; icon: string; executed?: boolean }[] }[];
+  rooms: { name: string; icon: string; effects: { label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean }[] }[];
 }
 
 const startScene = 'Uruchom scenę';
@@ -183,7 +183,7 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
     const effects = room.circuits.flatMap(circuit => {
       const configured = actions.get(circuit.id);
       if (!configured) return [];
-      return [{ label: circuit.name, value: effectValue(project, circuit, configured, sensor, result),
+      return [{ label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(project, circuit, configured, sensor, result),
         ...(result ? {executed: result.changed.includes(circuit.id) || (sensor && !!result.controlEffects?.[circuit.id])} : {}),
         icon: touchBindingIcon(project, { id: '', target: circuit.id, action: '' }) }];
     });
