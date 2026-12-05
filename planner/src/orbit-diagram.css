@@ -15,17 +15,17 @@
   border-block: 1px solid var(--line);
 }
 .orb-chart {
-  --orb-unit: clamp(1.25px, .2cqw, 1.55px);
-  --orb-title-size: 1rem;
-  --orb-text-size: .875rem;
-  --orb-caption-size: .75rem;
+  --orb-unit: clamp(1.1px, .17cqw, 1.3px);
+  --orb-title-size: .875rem;
+  --orb-text-size: .75rem;
+  --orb-caption-size: .6875rem;
   display: grid;
   grid-template-columns: minmax(0, 24fr) minmax(96px, 17fr) minmax(0, 59fr);
   align-items: center;
   position: relative;
   isolation: isolate;
-  min-height: clamp(128px, 24.5cqw, 188px);
-  padding: 10px clamp(4px, 1cqw, 12px);
+  min-height: clamp(90px, 15cqw, 124px);
+  padding: 6px clamp(4px, .8cqw, 9px);
 }
 .orb-no-inputs { grid-template-columns: minmax(110px, 23%) minmax(0, 1fr); }
 .orb-no-inputs .orb-empty { margin-top: 4px; text-align: center; }
@@ -108,20 +108,20 @@
 .orb-effects { min-width: 0; margin-left: 18px; }
 .orb-effects-dense {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  column-gap: clamp(12px, 2cqw, 22px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  column-gap: clamp(9px, 1.4cqw, 16px);
 }
 .orb-effect {
   display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr) fit-content(43%);
+  grid-template-columns: .8125rem minmax(0, 1fr) fit-content(43%);
   align-items: baseline;
-  column-gap: 8px;
-  margin-top: 2px;
+  column-gap: 5px;
+  margin-top: 1px;
   overflow-wrap: anywhere;
   font-size: var(--orb-text-size);
-  line-height: 1.3;
+  line-height: 1.25;
 }
-.orb-effect > svg { width: 1rem; height: 1rem; align-self: start; margin-top: 1px; color: var(--orb-ink); }
+.orb-effect > svg { width: .8125rem; height: .8125rem; align-self: start; margin-top: 1px; color: var(--orb-ink); }
 .orb-effect > b { text-align: right; color: var(--orb-ink); font-weight: 650; }
 .orb-effect[data-executed="false"] > b { color: var(--orb-dim); font-weight: 500; }
 .orb-direct { grid-template-columns: 1fr 1fr; }
@@ -160,13 +160,13 @@
 }
 .orb-chart.orb-multi {
   grid-template-columns: minmax(0, 1fr);
-  gap: 15px;
-  padding: 6px 6px 8px 13px;
+  gap: 12px;
+  padding: 5px 5px 6px 12px;
 }
 .orb-multi .orb-inputs, .orb-multi .orb-rooms {
   grid-column: 1;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
-  gap: 16px 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
+  gap: 15px 8px;
   padding: 0;
 }
 .orb-multi .orb-input { padding: 2px 3px; gap: 5px; }
@@ -181,17 +181,17 @@
 .orb-multi .orb-empty, .orb-multi .orb-scene-link { margin: 0; }
 .orb-multi .orb-rooms { align-items: start; }
 .orb-multi .orb-room { margin: 0; border-top: 1px solid var(--orb-line); }
-.orb-multi .orb-room-title { padding: 4px 0 1px; gap: 5px; }
+.orb-multi .orb-room-title { padding: 3px 0 1px; gap: 4px; }
 .orb-multi .orb-room-title > .orb-port { left: 5px; top: -4px; }
 .orb-multi .orb-room-title > svg { width: calc(15 * var(--orb-unit)); height: calc(15 * var(--orb-unit)); }
 .orb-multi .orb-effects { display: block; margin: 0; }
-.orb-multi .orb-effects-dense { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0 12px; }
-.orb-multi .orb-effect { display: block; position: relative; padding-left: 1.25rem; margin-top: 3px; }
+.orb-multi .orb-effects-dense { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: 0 8px; }
+.orb-multi .orb-effect { display: block; position: relative; padding-left: 1rem; margin-top: 1px; }
 .orb-multi .orb-effect > svg { position: absolute; left: 0; top: 0; margin: 1px 0 0; }
 .orb-multi .orb-effect > b::before { content: ' · '; font-weight: normal; color: var(--orb-dim); }
-.orb-shared-state { margin: 1px 0 4px; font-size: var(--orb-caption-size); line-height: 1.3; color: var(--orb-dim); }
+.orb-shared-state { margin: 1px 0 2px; font-size: var(--orb-caption-size); line-height: 1.25; color: var(--orb-dim); }
 .orb-effect-group { min-width: 0; grid-column: 1 / -1; }
-.orb-effect-group:not(:first-child) { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); }
+.orb-effect-group:not(:first-child) { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--line); }
 @container (min-width: 720px) {
   .orb-multi:has(.orb-inputs) {
     --sources-beside-hub: 1;
