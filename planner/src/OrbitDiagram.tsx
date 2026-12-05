@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './components';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
@@ -18,20 +18,26 @@ function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
     </div>;
   }
 
-  const runs: RoomResult['effects'][] = [];
+  const categories = new Map<string, RoomResult['effects'][]>();
   for (const item of room.effects) {
+    let runs = categories.get(item.category);
+    if (!runs) {
+      runs = [];
+      categories.set(item.category, runs);
+    }
     const last = runs[runs.length - 1];
-    if (multi && last && item.value && last[0].value === item.value && last[0].executed === item.executed) last.push(item);
+    if (last && item.value && last[0].value === item.value && last[0].executed === item.executed) last.push(item);
     else runs.push([item]);
   }
-  return <div className={room.effects.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
-    {runs.map((items, i) => items.length === 1 ? row(items[0], i) :
-      <div key={i} className="orb-effect-group" role="group" aria-label={items[0].value}>
-        <p className="orb-shared-state"><b>{items[0].value}</b></p>
-        <div className={items.length >= 4 ? 'orb-effects orb-effects-dense' : 'orb-effects'}>
-          {items.map((item, index) => row(item, index, true))}
-        </div>
-      </div>)}
+  return <div className="orb-categories">
+    {Array.from(categories, ([category, runs]) => <section key={category} className="orb-category" aria-label={category}>
+      <strong className="orb-category-title">{category}</strong>
+      {runs.map((items, i) => items.length === 1 ? row(items[0], i) :
+        <div key={i} className="orb-effect-group" role="group" aria-label={items[0].value}>
+          <p className="orb-shared-state"><b>{items[0].value}</b></p>
+          <div className="orb-devices">{items.map((item, index) => row(item, index, true))}</div>
+        </div>)}
+    </section>)}
   </div>;
 }
 
@@ -73,16 +79,10 @@ function curve(start: Point, end: Point) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
-// Join grid rows through their gutters. Wrapped rows share an outer rail.
-function rowBranch(near: Point, far: Point, firstRow: number, direction: 1 | -1, reverse: boolean, rail = 3) {
-  const firstLane = firstRow - direction * 7;
-  const farLane = far.y - direction * 7;
-  const points = [near, { x: near.x, y: firstLane }];
-  if (Math.abs(firstLane - farLane) > 1) {
-    points.push({ x: rail, y: firstLane }, { x: rail, y: farLane });
-  }
-  points.push({ x: far.x, y: farLane }, far);
-  if (reverse) points.reverse();
+// The branch travels above the room headings, leaving every label clear.
+function roomBranch(start: Point, end: Point, rail: number) {
+  const lane = end.y - 7;
+  const points = [start, { x: rail, y: start.y }, { x: rail, y: lane }, { x: end.x, y: lane }, end];
   const vertices = points.filter((p, i) => i === 0 || p.x !== points[i-1].x || p.y !== points[i-1].y);
   let d = `M ${vertices[0].x} ${vertices[0].y}`;
   for (let i = 1; i < vertices.length - 1; i++) {
@@ -116,36 +116,9 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   }
   if (!hub) return [];
   const c = center(hub);
-  if (chart.classList.contains('orb-multi')) {
-    const hubBox = hub.getBoundingClientRect();
-    const upper = { x: c.x, y: hubBox.top - rect.top }, lower = { x: c.x, y: hubBox.bottom - rect.top };
-    const inputPorts = sources.map(center), roomPorts = targets.map(center);
-    const inlineSources = getComputedStyle(chart).getPropertyValue('--sources-beside-hub').trim() === '1';
-    const inputRows = inputPorts.map(p => p.y);
-    const nearestInputRow = inlineSources ? Math.min(...inputRows) : Math.max(...inputRows);
-    const inputRail = inlineSources && sources.length ? chart.querySelector('.orb-inputs')!.getBoundingClientRect().left - rect.left - 7 : 3;
-    const firstRoomRow = Math.min(...roomPorts.map(p => p.y));
-    return [
-      ...inputPorts.map((p, i) => ({
-        side: 'in' as const, id: sources[i].closest<HTMLElement>('[data-source]')!.dataset.source!,
-        d: rowBranch(upper, p, nearestInputRow, inlineSources ? 1 : -1, true, inputRail),
-      })),
-      ...roomPorts.map((p, i) => ({ side: 'out' as const, id: String(i), d: rowBranch(lower, p, firstRoomRow, 1, false) })),
-    ];
-  }
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
-  const stacked = getComputedStyle(chart).getPropertyValue('--stack-receivers').trim() === '1';
-  const receiverTop = chart.querySelector('.orb-rooms')!.getBoundingClientRect().top - rect.top;
-  const hubBottom = hub.parentElement!.getBoundingClientRect().bottom - rect.top;
-  function toRoom(end: Point) {
-    if (!stacked) return curve(right, end);
-    // On narrow screens the receivers occupy a separate row. Route through its
-    // top and left gutters so that lines never run through other room labels.
-    const lane = receiverTop - 9, rail = end.x - 15, r = 4;
-    return `M ${c.x} ${hubBottom} V ${lane-r} Q ${c.x} ${lane} ${c.x-r} ${lane}
-      H ${rail+r} Q ${rail} ${lane} ${rail} ${lane+r} V ${end.y-r} Q ${rail} ${end.y} ${rail+r} ${end.y} H ${end.x}`;
-  }
+  const rail = chart.querySelector('.orb-rooms')!.getBoundingClientRect().left - rect.left - 8;
   return [
     ...sources.map(el => {
       const p = center(el);
@@ -153,7 +126,7 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: toRoom(p) };
+      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, rail) };
     }),
   ];
 }
@@ -181,8 +154,9 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
   const isSensor = model.kind === 'sensor';
   const primaryName = isSensor ? model.title : model.via || model.title;
 
-  return <div className="orb-canvas" role="group" aria-label={'Schemat połączeń · ' + primaryName}>
-    <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs', rooms.length > 1 && 'orb-multi'].filter(Boolean).join(' ')}>
+  return <div className="orb-canvas" role="region" tabIndex={0} aria-label={'Schemat połączeń · ' + primaryName}>
+    <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs'].filter(Boolean).join(' ')}
+      style={{ '--room-count': Math.max(1, rooms.length) } as CSSProperties}>
       <svg className="orb-wires" aria-hidden="true"><g key={runId}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
@@ -202,7 +176,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
           <Icon name={effect.icon || model.icon} size={27}/>
           <strong title={effect.value}>{effect.value}</strong>
         </div>
-        <strong className="orb-device-name">{effect.label}</strong><span className="orb-gesture">{rooms[0].name}</span>
+        <strong className="orb-device-name">{effect.label}</strong><span className="orb-gesture">{rooms[0].name} · {effect.category}</span>
       </div> : <>
         <div className="orb-center"><div className="orb-core" data-port="hub">
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
