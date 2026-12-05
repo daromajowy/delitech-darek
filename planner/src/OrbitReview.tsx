@@ -130,6 +130,7 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
   const unassignedPoint = inspected && !options.some(o => o.pointId === inspected)
     ? project.points.find(p => p.id === inspected) : undefined;
   const panel = project.points.find(p => p.id === (inspected || source?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
+  const diagramTitle = <h2 id="summary-heading">Schemat działania</h2>;
 
   return <section className="orbit-workspace flow-layout" aria-labelledby="summary-heading">
       <aside ref={sceneSidebar} className="summary-scenes left-panel flow-rooms" aria-label="Wybór sceny">
@@ -152,13 +153,13 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
         </details>}
       </aside>
       <div className="orbit-content flow-main">
-        <header className="section-heading orbit-intro"><h2 id="summary-heading">Schemat działania</h2>
+        {selected && model ? <OrbitDiagram key={selected.id} model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}>
+          {diagramTitle}
           {selected?.kind === 'sensor' && <div className="summary-events" role="group" aria-label="Zdarzenie czujnika">{events.map(option =>
             <button type="button" key={option.id} data-sensor-event={option.event} aria-pressed={selected.id === option.id} onClick={() => choose(option)}>
               <Play size={12} aria-hidden="true"/>{option.eventLabel}</button>)}</div>}
-        </header>
-        {selected && model ? <OrbitDiagram key={selected.id} model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}/>
-          : <p className="orbit-empty">W kroku „Funkcje i sceny” dodaj scenę lub przypisz działanie w kroku „Sterowanie”.</p>}
+        </OrbitDiagram> : <><header className="section-heading orbit-intro">{diagramTitle}</header>
+          <p className="orbit-empty">W kroku „Funkcje i sceny” dodaj scenę lub przypisz działanie w kroku „Sterowanie”.</p></>}
         {renderPlan({ option: selected, model, source, sequence: played ? trial.sequence : 0, onPointSelect: inspectPoint,
           setInitialState: (id, value) => { setInitial(id, value); setTrial(null); } })}
         {selected && model && <>
