@@ -148,6 +148,14 @@ export interface Project {
   nextPointNumber?: number;
   planView?: PlanView;
 }
+export const categoryIcon: Record<Category, string> = { Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'Ellipsis' };
+export function roomIcon(name: string) {
+  if (/salon/i.test(name)) return 'Sofa';
+  if (/kuchni/i.test(name)) return 'CookingPot';
+  if (/łazien/i.test(name)) return 'Bath';
+  if (/sypial/i.test(name)) return 'Moon';
+  return 'DoorOpen';
+}
 export const categories: Category[] = [
   "Oświetlenie",
   "Osłony",

@@ -1,7 +1,7 @@
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
-import type { Binding, Circuit, DetectorEvent, DetectorKind, Point, Project, Room } from './model';
+import { roomIcon, type Binding, type Circuit, type DetectorEvent, type DetectorKind, type Point, type Project, type Room } from './model';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
 
@@ -54,14 +54,6 @@ function eventText(kind: DetectorKind, event: DetectorEvent) {
 function roomName(project: Project, room: Room) {
   const repeated = project.rooms.some(other => other !== room && other.name === room.name);
   return repeated && room.floor ? `${room.name} (${room.floor})` : room.name;
-}
-
-function roomIcon(name: string) {
-  if (/salon/i.test(name)) return 'Sofa';
-  if (/kuchni/i.test(name)) return 'CookingPot';
-  if (/łazien/i.test(name)) return 'Bath';
-  if (/sypial/i.test(name)) return 'Moon';
-  return 'DoorOpen';
 }
 
 function sourceSlot(point: Point, binding: Binding, index: number) {

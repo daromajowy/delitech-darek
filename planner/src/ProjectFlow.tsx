@@ -16,7 +16,7 @@ import { useSidebarViewport } from './useSidebarViewport';
 import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, roomFloor } from './floors';
 import { assignRoomColors, roomColor, roomColorStyle, roomPalette } from './room-colors';
 import { actionProblem, type ReviewItem } from './behavior';
-import { categories, controls, duplicateRoom, emptyRoom, newCircuit, removeTargets, uid, type Attachment, type Category, type Circuit, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
+import { categories, categoryIcon, controls, duplicateRoom, emptyRoom, newCircuit, removeTargets, roomIcon, uid, type Attachment, type Category, type Circuit, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
 import { actionRoomId, addAllSceneRooms, addSceneRoom, forgetSceneRoom, removeSceneRoom, sceneRoomIds } from './scene-rooms';
 
 type Edit = (fn: (p: Project) => void) => void;
@@ -25,8 +25,6 @@ type FlowProps = {
   sceneId: string; setSceneId: (id: string) => void; edit: Edit; upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
   go: (step: number) => void; openHandoff: () => void;
 };
-const roomIcon = (name: string) => /salon/i.test(name) ? 'Sofa' : /kuchni/i.test(name) ? 'CookingPot' : /łazien/i.test(name) ? 'Bath' : /sypial/i.test(name) ? 'Moon' : 'DoorOpen';
-const categoryIcon: Record<Category, string> = { Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'Ellipsis' };
 const integrationCategory = (kind: Category) => ['Muzyka i kino', 'Ochrona i dostęp', 'Energia i ładowanie', 'Ogród i woda'].includes(kind);
 
 export function RoomSidebar({ project, room, floor, selectFloor, select, edit, upload, busy, title = 'Pomieszczenia' }: {

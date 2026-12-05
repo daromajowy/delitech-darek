@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from './components';
 import { projectAgreements, type AgreementEntry, type AgreementField } from './agreements';
-import type { Project } from './model';
+import { categoryIcon, roomIcon, type Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
+import { AgreementCover, AgreementEquipment } from './AgreementVisuals';
+import { roomColorStyle } from './room-colors';
 import './agreements.css';
 
 function Fields({ fields }: { fields: AgreementField[] }) {
@@ -16,7 +18,7 @@ function EntryBody({ entry }: { entry: AgreementEntry }) {
   return <div className="agreements-entry-body">
     <Fields fields={entry.fields}/>
     {entry.groups.map((group, index) => <section key={index} className="agreements-group">
-      <h5>{group.title}</h5>
+      <h5>{group.icon && <Icon name={group.icon} size={15}/>} {group.title}</h5>
       <Fields fields={group.fields}/>
     </section>)}
   </div>;
@@ -30,10 +32,19 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
   const documentRef = useRef<HTMLDivElement>(null);
   const navRef = useSidebarViewport(781);
   const contextRef = useSidebarViewport(1051);
+  const toolsRef = useRef<HTMLDetailsElement>(null);
   const [active, setActive] = useState('investment');
   const [expanded, setExpanded] = useState(false);
   const sectionId = (id: string) => prefix + '-' + id;
   const entryId = (section: string, index: number) => sectionId(section) + '-' + index;
+
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 781px)');
+    const adapt = () => { if (toolsRef.current) toolsRef.current.open = wide.matches; };
+    adapt();
+    wide.addEventListener('change', adapt);
+    return () => wide.removeEventListener('change', adapt);
+  }, []);
 
   useEffect(() => {
     const headings = [...(documentRef.current?.querySelectorAll<HTMLElement>('[data-agreement-section]') ?? [])];
@@ -67,12 +78,24 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
     setExpanded(!!container?.querySelector('details') && !container.querySelector('details:not([open])'));
   }
 
+  const foldable = ['rooms', 'scenes', 'pending'];
   const hasDetails = sections.some(section =>
-    ['rooms', 'scenes'].includes(section.id) && section.entries.some(e => e.fields.length || e.groups.length));
+    foldable.includes(section.id) && section.entries.some(e => e.fields.length || e.groups.length));
+  const counts = [
+    { label: 'Pomieszczenia', icon: 'DoorOpen', value: project.rooms.length },
+    { label: 'Obwody', icon: 'Lightbulb', value: project.rooms.reduce((n, r) => n + r.circuits.length, 0) },
+    { label: 'Punkty i czujniki', icon: 'PanelTop', value: project.points.length },
+    { label: 'Sceny', icon: 'Clapperboard', value: project.scenes.length },
+  ];
 
   return <section className="project-agreements" aria-labelledby={sectionId('heading')}>
     <header className="agreements-heading">
-      <div><p>Spis ustaleń</p><h2 id={sectionId('heading')}>{project.name || 'Projekt KNX'}</h2></div>
+      <div className="agreement-cover-copy"><p>Spis ustaleń</p><h2 id={sectionId('heading')}>{project.name || 'Projekt KNX'}</h2>
+        <dl className="agreements-counts">{counts.map(item => <div key={item.label}>
+          <dt><Icon name={item.icon} size={16}/>{item.label}</dt><dd>{item.value}</dd>
+        </div>)}</dl>
+      </div>
+      <AgreementCover key={project.id} project={project}/>
     </header>
     <div className="flow-layout agreements-layout">
       <nav ref={navRef} className="agreements-nav" aria-label="Spis treści ustaleń">
@@ -84,13 +107,9 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
         </li>)}</ul>
       </nav>
       <aside ref={contextRef} className="agreements-context" aria-label="Przegląd projektu">
-        <h3>Przegląd projektu</h3>
-        <dl className="agreements-counts">
-          <div><dt>Pomieszczenia</dt><dd>{project.rooms.length}</dd></div>
-          <div><dt>Obwody</dt><dd>{project.rooms.reduce((n, r) => n + r.circuits.length, 0)}</dd></div>
-          <div><dt>Punkty sterowania i czujniki</dt><dd>{project.points.length}</dd></div>
-          <div><dt>Sceny</dt><dd>{project.scenes.length}</dd></div>
-        </dl>
+        <AgreementEquipment key={project.id} project={project}/>
+        <details ref={toolsRef} className="agreements-tools">
+          <summary><Icon name="Settings2" size={15}/>Narzędzia podsumowania<Icon name="ChevronDown" size={14}/></summary>
         {rooms.length > 0 && <label className="agreements-jump">Przejdź do pomieszczenia
           <select value="" onChange={event => { if (event.target.value) navigate('rooms', Number(event.target.value)); }}>
             <option value="">Wybierz pomieszczenie</option>
@@ -104,28 +123,38 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
           {pendingCount > 0 && <button type="button" className="quiet" onClick={() => navigate('pending')}><Icon name="TriangleAlert" size={16}/>Do ustalenia ({pendingCount})</button>}
           <button type="button" className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i eksport</button>
         </div>
+        </details>
       </aside>
       <div ref={documentRef} className="agreements-document">
         {sections.map(section => {
-          const foldEntries = section.id === 'rooms' || section.id === 'scenes';
+          const foldEntries = foldable.includes(section.id);
           return <section id={sectionId(section.id)} key={section.id} data-agreement-section={section.id} aria-labelledby={sectionId(section.id + '-title')}>
             <header className="agreements-section-title"><Icon name={section.icon} size={20}/>
               <h3 id={sectionId(section.id + '-title')} tabIndex={-1}>{section.title}</h3>
               {section.id !== 'investment' && section.entries.length > 0 && <span>{section.id === 'pending' ? pendingCount : section.entries.length}</span>}
             </header>
             {!section.entries.length && <p className="agreements-empty">{section.empty}</p>}
-            {section.entries.map((entry, index) => {
+            <div className="agreements-entries">{section.entries.map((entry, index) => {
               const id = entryId(section.id, index);
               const hasBody = Boolean(entry.fields.length || entry.groups.length);
-              const title = <><strong>{entry.title}</strong>{entry.meta && <small>{entry.meta}</small>}</>;
-              if (foldEntries && hasBody) return <details id={id} key={index} data-agreement-entry="" open={index === 0} onToggle={syncExpansion}>
-                <summary><span>{title}</span><Icon name="ChevronDown" size={16}/></summary><EntryBody entry={entry}/>
+              const room = section.id === 'rooms' ? project.rooms[index] : undefined;
+              const scene = section.id === 'scenes' ? project.scenes[index] : undefined;
+              const icon = room ? roomIcon(room.name) : scene?.icon || section.icon;
+              const kinds = room ? [...new Set(room.circuits.map(c => c.kind))] : [];
+              const title = <>{section.id !== 'investment' && <span className="agreement-entry-icon" style={room && roomColorStyle(room)}><Icon name={icon} size={17}/></span>}
+                <span className="agreement-entry-copy"><strong>{entry.title}</strong>{entry.meta && <small>{entry.meta}</small>}</span>
+                {kinds.length > 0 && <span className="agreement-functions" role="img" aria-label={kinds.join(', ')} title={kinds.join(', ')}>
+                  {kinds.slice(0, 3).map(kind => <Icon key={kind} name={categoryIcon[kind]} size={13}/>)}{kinds.length > 3 && <span>+{kinds.length - 3}</span>}
+                </span>}
+                {scene && <small className="agreement-action-count" title="Liczba działań">{scene.actions.length}<Icon name="ListTree" size={13}/></small>}</>;
+              if (foldEntries && hasBody) return <details id={id} key={index} data-agreement-entry="" onToggle={syncExpansion}>
+                <summary>{title}<Icon name="ChevronDown" size={15}/></summary><EntryBody entry={entry}/>
               </details>;
               return <article id={id} key={index} data-agreement-entry="">
                 <h4 tabIndex={-1}>{title}</h4>
                 {hasBody && <EntryBody entry={entry}/>}
               </article>;
-            })}
+            })}</div>
           </section>;
         })}
       </div>
