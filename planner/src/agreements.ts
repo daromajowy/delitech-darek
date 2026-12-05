@@ -1,14 +1,14 @@
 import { reviewItems, type Command } from './behavior';
-import { detectorConnections, detectorRuleLabel } from './detector-config';
+import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { roomFloor } from './floors';
-import type { Binding, FloorPlan, Point, Project, Room } from './model';
+import { categoryIcon, type Binding, type Category, type FloorPlan, type Point, type Project, type Room } from './model';
 import { panelFinish } from './panel-finishes';
 import { roomPalette } from './room-colors';
 import { sceneRoomIds } from './scene-rooms';
 import { isLsTouch, touchPages } from './touch-pages';
 
 export interface AgreementField { label: string; value: string }
-export interface AgreementGroup { title: string; fields: AgreementField[] }
+export interface AgreementGroup { title: string; fields: AgreementField[]; icon?: string }
 export interface AgreementEntry extends AgreementGroup { meta?: string; groups: AgreementGroup[] }
 export interface AgreementSection { id: string; title: string; icon: string; empty: string; entries: AgreementEntry[] }
 
@@ -65,7 +65,7 @@ function pointGroup(point: Point, file: (id: string) => string, describe: Descri
       fields.push({ label: `Strona ${i + 1} · ${page.name || 'Bez nazwy'}`, value: positions.join('\n') || 'Brak przypisanych pól' });
     });
   }
-  return { title: join(point.code, point.name) || 'Punkt sterowania', fields };
+  return { title: join(point.code, point.name) || 'Punkt sterowania', fields, icon: point.detector ? pointIcon(point) : 'PanelTop' };
 }
 
 export function projectAgreements(p: Project): AgreementSection[] {
@@ -81,7 +81,7 @@ export function projectAgreements(p: Project): AgreementSection[] {
     ? join(targets.get(command.target) || 'Brak wskazanego odbiornika w projekcie', command.action || pending)
     : 'Odbiornik do ustalenia';
   const roomEntries: AgreementEntry[] = p.rooms.map(room => {
-    const circuitsByKind = new Map<string, AgreementField[]>();
+    const circuitsByKind = new Map<Category, AgreementField[]>();
     for (const circuit of room.circuits) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
       list.push({ label: circuit.name, value: join(circuit.control, circuit.priority, circuit.spec) || pending });
@@ -92,7 +92,7 @@ export function projectAgreements(p: Project): AgreementSection[] {
       fields: details(['Uwagi do pomieszczenia', room.notes], ['Obrys na rzucie', plan(room.planArea)],
         ['Kolor na rzucie', room.color && (roomPalette.find(c => c.fill === room.color)?.name ?? room.color)]),
       groups: [
-        ...Array.from(circuitsByKind, ([title, fields]) => ({ title, fields })),
+        ...Array.from(circuitsByKind, ([title, fields]) => ({ title, fields, icon: categoryIcon[title] })),
         ...p.points.filter(pt => pt.roomId === room.id).map(pt => pointGroup(pt, file, describe)),
       ],
     };
@@ -158,7 +158,7 @@ export function projectAgreements(p: Project): AgreementSection[] {
       const missingRoom = (s.roomIds ?? (s.roomId ? [s.roomId] : [])).some(id => !roomNames.has(id));
       if (missingRoom) names.push('Brak wskazanego pomieszczenia w projekcie');
       const sources = sceneSources.get(s.id) ?? [];
-      const groups = [{ title: 'Działania', fields: commandFields(s.actions, describe) }, { title: 'Przypisane wywołania', fields: sources }];
+      const groups = [{ title: 'Działania', icon: 'ListTree', fields: commandFields(s.actions, describe) }, { title: 'Przypisane wywołania', icon: 'MousePointer2', fields: sources }];
       return { title: s.name, meta: join(s.area, s.priority), groups: groups.filter(g => g.fields.length), fields: details(
         ['Pomieszczenia', names.join(', ')], ['Uruchamianie', s.triggers.join(', ')],
         ['Pierwszeństwo ręcznego sterowania', s.exception ? 'Tak' : 'Nie'], ['Uwagi i wyjątki', s.notes],

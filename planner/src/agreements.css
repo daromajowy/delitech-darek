@@ -7,15 +7,27 @@
   min-width: 0;
 }
 .project-agreements .agreements-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding-bottom: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(200px, 26%, 360px);
+  overflow: hidden;
+  border-radius: 7px;
+  background: #193341;
+  color: #fff;
+  margin-bottom: 18px;
 }
-.project-agreements .agreements-heading p { margin: 0 0 3px; font-size: 13px; color: var(--agreement-muted); }
-.project-agreements .agreements-heading h2 { margin: 0; font-size: 25px; line-height: 1.3; overflow-wrap: anywhere; }
+.agreement-cover-copy { padding: 14px clamp(14px, 2vw, 28px); }
+.project-agreements .agreements-heading p { margin: 0 0 3px; font-size: 12px; color: #c5d6b1; }
+.project-agreements .agreements-heading h2 { margin: 0; font-size: clamp(20px, 2vw, 27px); line-height: 1.2; color: white; overflow-wrap: anywhere; }
+.agreement-cover-photo { position: relative; min-height: 75px; }
+.agreement-cover-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 58%; }
+.agreement-cover-plan { margin: 0; background: #edf2ef; min-width: 0; padding: 7px 12px 4px; display: grid; grid-template-rows: minmax(0,1fr) auto; gap: 3px; }
+.agreement-sheet { position: relative; height: 91px; display: grid; place-items: center; min-width: 0; align-self: center; }
+.agreement-sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.agreement-sheet canvas[hidden] { display: none; }
+.agreement-sheet > span, .agreement-cover-plan figcaption { display: flex; align-items: center; justify-content: center; gap: 6px; color: #435b64; font-size: 11px; }
+.agreement-cover-plan figcaption { border-top: 1px solid #d5dfd9; padding-top: 2px; min-width: 0; }
+.agreement-cover-plan figcaption svg { flex: none; }
+.agreement-cover-plan select { background: transparent; padding: 2px; color: #263d46; width: auto; min-width: 0; max-width: calc(100% - 20px); min-height: 24px; font-size: 12px; border: 0; }
 .project-agreements .agreements-heading > div { min-width: 0; }
 .project-agreements .quiet { color: var(--agreement-ink); }
 .project-agreements .agreements-layout { grid-template-areas: "navigation document context"; }
@@ -62,10 +74,25 @@
   }
 }
 .project-agreements .agreements-context h3 { margin: 0 0 10px; font-size: 15px; }
-.project-agreements .agreements-counts { margin: 0; }
-.project-agreements .agreements-counts > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; line-height: 1.4; font-size: 13px; }
-.project-agreements .agreements-counts dt { color: var(--agreement-muted); }
-.project-agreements .agreements-counts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.agreements-tools > summary { display: flex; gap: 7px; align-items: center; min-height: 35px; cursor: pointer; list-style: none; font-size: 12px; }
+.agreements-tools > summary::-webkit-details-marker { display: none; }
+.agreements-tools > summary > svg:last-child { margin-left: auto; }
+@media (min-width: 781px) { .agreements-tools[open] > summary { display: none; } }
+.project-agreements .agreements-counts { display: flex; flex-wrap: wrap; gap: 7px 0; margin: 12px 0 0; }
+.agreements-counts > div { display: flex; flex-direction: row-reverse; gap: 5px; align-items: baseline; padding-inline: clamp(8px,1.3vw,20px); border-left: 1px solid #50636a; }
+.agreements-counts > div:first-child { padding-left: 0; border-left: 0; }
+.agreements-counts dt { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #e0e9e9; }
+.agreements-counts dt svg { color: #bbcfa1; }
+.agreements-counts dd { margin: 0; font-size: 19px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.agreement-equipment ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+.agreement-equipment li { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.agreement-equipment li > strong, .agreement-equipment li > small { display: block; line-height: 1.35; }
+.agreement-equipment li > small { color: var(--agreement-muted); font-size: 11px; }
+.agreement-product-image { position: relative; border-radius: 4px; background: #eff3f2; height: 64px; display: grid; place-items: center; color: #427477; margin-bottom: 4px; }
+.agreement-product-image img { max-width: 80%; width: auto; height: 54px; object-fit: contain; }
+.agreement-product-image > span { position: absolute; right: 3px; bottom: 3px; background: #fff; padding: 0 4px; border-radius: 3px; font-size: 10px; font-variant-numeric: tabular-nums; }
+.agreement-product-image .sensor-placeholder { min-height: 0; height: auto; padding: 0; background: transparent; }
+.agreement-product-image .sensor-placeholder svg { width: 30px; height: 30px; }
 .project-agreements .agreements-context .agreements-jump { display: grid; gap: 6px; margin-top: 14px; border-top: 1px solid var(--agreement-line); padding-top: 12px; font-size: 12px; }
 .project-agreements .agreements-jump select { min-width: 0; width: 100%; font-size: 12px; }
 .project-agreements .agreements-expand { margin-top: 9px; font-size: 12px; padding-left: 0; }
@@ -73,24 +100,37 @@
 .project-agreements .agreements-actions button { padding-left: 0; font-size: 12px; }
 .project-agreements .agreements-document { grid-area: document; min-width: 0; }
 .project-agreements [data-agreement-section], .project-agreements [data-agreement-entry] { scroll-margin-top: 16px; }
-.project-agreements [data-agreement-section] + [data-agreement-section] { border-top: 1px solid var(--agreement-line); margin-top: 20px; padding-top: 18px; }
+.project-agreements [data-agreement-section] + [data-agreement-section] { border-top: 1px solid var(--agreement-line); margin-top: 14px; padding-top: 12px; }
 .project-agreements .agreements-section-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }
 .project-agreements .agreements-section-title > svg { align-self: center; flex: none; }
-.project-agreements .agreements-section-title h3 { font-size: 19px; line-height: 1.3; margin: 0; color: var(--agreement-ink); }
+.project-agreements .agreements-section-title h3 { font-size: 17px; line-height: 1.3; margin: 0; color: var(--agreement-ink); }
 .project-agreements .agreements-section-title > span { color: var(--agreement-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .project-agreements [data-agreement-entry] { padding-block: 8px; min-width: 0; line-height: 1.48; }
 .project-agreements [data-agreement-entry] + [data-agreement-entry] { border-top: 1px solid var(--agreement-line); }
 .project-agreements [data-agreement-entry] h4,
 .project-agreements [data-agreement-entry] summary { margin: 0; font-size: 14px; color: var(--agreement-ink); }
 .project-agreements [data-agreement-entry] strong { font-weight: 600; }
-.project-agreements [data-agreement-entry] small { display: inline-block; font-size: 12px; color: var(--agreement-muted); font-weight: 400; margin-left: 10px; }
-.project-agreements [data-agreement-entry] summary { list-style: none; display: flex; min-height: 30px; gap: 12px; align-items: center; justify-content: space-between; cursor: pointer; }
+.project-agreements [data-agreement-entry] small { display: block; font-size: 11px; color: var(--agreement-muted); font-weight: 400; }
+.project-agreements [data-agreement-entry] :is(h4,summary) { display: flex; align-items: center; gap: 8px; }
+.project-agreements [data-agreement-entry] summary { list-style: none; min-height: 32px; cursor: pointer; }
+.agreement-entry-icon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 5px; background: var(--room-fill,#ecf2e7); color: #203d3d; }
+.agreement-entry-copy { flex: 1; min-width: 0; }
+.agreement-functions, .project-agreements [data-agreement-entry] .agreement-action-count { display: inline-flex; align-items: center; gap: 3px; color: #526b6e; font-size: 10px; white-space: nowrap; flex: none; }
+.project-agreements :is([data-agreement-section="rooms"],[data-agreement-section="scenes"],[data-agreement-section="floors"]) .agreements-entries { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,205px),1fr)); gap: 6px; align-items: start; }
+.project-agreements :is([data-agreement-section="rooms"],[data-agreement-section="scenes"],[data-agreement-section="floors"]) [data-agreement-entry] { padding: 7px 9px; border: 1px solid var(--agreement-line); border-radius: 5px; }
+.project-agreements .agreements-entries details[open] { grid-column: 1 / -1; }
+.project-agreements details[open] > summary { margin-bottom: 6px; }
+.project-agreements [data-agreement-section="investment"] h4 { display: none; }
+.project-agreements [data-agreement-section="investment"] [data-agreement-entry] { padding: 0; }
+.project-agreements [data-agreement-section="investment"] .agreements-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); gap: 6px 12px; }
+.project-agreements [data-agreement-section="investment"] .agreements-fields > div { display: block; padding: 4px 0; }
+.project-agreements [data-agreement-section="investment"] .agreements-fields dt { font-size: 11px; }
 .project-agreements [data-agreement-entry] summary::-webkit-details-marker { display: none; }
 .project-agreements [data-agreement-entry] summary > svg { flex: none; }
 .project-agreements details[open] > summary > svg { transform: rotate(180deg); }
 .project-agreements .agreements-entry-body { padding: 4px 0 4px 0; }
 .project-agreements .agreements-group { padding: 8px 0 0; }
-.project-agreements .agreements-group h5 { margin: 6px 0 3px; font-size: 13px; line-height: 1.4; font-weight: 600; }
+.project-agreements .agreements-group h5 { display: flex; align-items: center; gap: 6px; padding: 4px 7px; background: #f0f4f3; margin: 3px 0; font-size: 13px; line-height: 1.4; font-weight: 600; }
 .project-agreements .agreements-fields { margin: 0; font-size: 13px; }
 .project-agreements .agreements-fields > div { display: grid; grid-template-columns: minmax(130px, min(30%, 250px)) minmax(0, 1fr); gap: 16px; padding: 4px 0; }
 .project-agreements .agreements-fields dt { color: var(--agreement-muted); }
@@ -110,17 +150,36 @@
 @media (max-width: 780px) {
   .project-agreements .agreements-layout { display: grid; grid-template-areas: "navigation" "context" "document"; grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .project-agreements .agreements-nav { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--agreement-line); padding: 0 0 12px; overflow: visible; }
-  .project-agreements .agreements-nav ul { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px 6px; }
+  .project-agreements .agreements-nav h3 { display: none; }
+  .project-agreements .agreements-nav ul { display: flex; overflow: auto; gap: 3px; }
+  .project-agreements .agreements-nav li { flex: none; }
   .project-agreements .agreements-nav li + li { margin: 0; }
   .project-agreements .agreements-jump select { max-width: 370px; }
   .project-agreements .agreements-context { border: 0; border-bottom: 1px solid var(--agreement-line); padding: 0 0 12px; }
+  .project-agreements .agreements-layout { row-gap: 9px; }
+  .agreement-equipment + .agreements-tools { border-top: 1px solid var(--agreement-line); margin-top: 7px; }
   .project-agreements .agreements-context .agreements-jump { margin-top: 8px; padding-top: 8px; }
-  .project-agreements .agreements-counts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 18px; }
+  .agreement-equipment ul { grid-template-columns: repeat(auto-fit, minmax(min(100%,100px),1fr)); }
   .project-agreements .agreements-actions { display: flex; flex-wrap: wrap; gap: 5px 12px; }
-  .project-agreements .agreements-heading { padding-bottom: 16px; }
   .project-agreements .agreements-heading h2 { font-size: 22px; }
+}
+@media (max-width: 650px) {
+  .project-agreements .agreements-heading { grid-template-columns: minmax(0,1fr) minmax(100px,32%); gap: 0 10px; padding: 12px; margin-bottom: 10px; }
+  .agreement-cover-copy { display: contents; }
+  .project-agreements .agreements-heading p { align-self: end; }
+  .project-agreements .agreements-heading h2 { grid-column: 1; grid-row: 2; font-size: 19px; }
+  .agreement-cover-plan, .agreement-cover-photo { grid-column: 2; grid-row: 1 / 3; border-radius: 4px; overflow: hidden; }
+  .agreement-cover-plan { padding: 3px 4px; }
+  .agreement-sheet { height: 48px; }
+  .agreement-sheet > span { font-size: 10px; }
+  .project-agreements .agreements-counts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; margin-top: 10px; }
+  .agreements-counts > div { justify-content: flex-end; align-items: center; gap: 6px; padding: 0; border: 0; }
+  .agreements-counts dd { font-size: 16px; }
+  .agreements-counts dt { font-size: 11px; line-height: 1.2; gap: 4px; }
+  .agreements-counts dt svg { width: 12px; flex: none; }
+  .agreement-equipment ul { display: flex; overflow-x: auto; }
+  .agreement-equipment li { flex: 0 0 94px; }
 }
 @media (max-width: 480px) {
   .project-agreements .agreements-fields > div { grid-template-columns: minmax(0, .85fr) minmax(0,1.3fr); gap: 8px; }
-  .project-agreements [data-agreement-entry] small { display: block; margin: 2px 0 0; }
 }
