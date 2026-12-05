@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from './components';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
 
-type Props = { model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void };
+type Props = { model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void; children: ReactNode };
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
@@ -97,12 +97,13 @@ function roomBranch(start: Point, end: Point, rail: number) {
 
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const rect = chart.getBoundingClientRect();
+  const scale = Number(chart.style.zoom) || 1;
   const sources = [...chart.querySelectorAll<HTMLElement>('[data-port=source]')];
   const targets = [...chart.querySelectorAll<HTMLElement>('[data-port=target]')];
   const hub = chart.querySelector<HTMLElement>('[data-port=hub]');
   function center(el: HTMLElement): Point {
     const box = el.getBoundingClientRect();
-    return { x: box.left + box.width / 2 - rect.left, y: box.top + box.height / 2 - rect.top };
+    return { x: (box.left + box.width / 2 - rect.left) / scale, y: (box.top + box.height / 2 - rect.top) / scale };
   }
   if (direct && sources.length && targets.length) {
     const a = center(sources[0]), b = center(targets[0]);
@@ -118,7 +119,7 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const c = center(hub);
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
-  const rail = chart.querySelector('.orb-rooms')!.getBoundingClientRect().left - rect.left - 8;
+  const rail = (chart.querySelector('.orb-rooms')!.getBoundingClientRect().left - rect.left) / scale - 8;
   return [
     ...sources.map(el => {
       const p = center(el);
@@ -131,39 +132,100 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   ];
 }
 
-export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
+// Reflow the room columns at each scale so long lists can use the full field width.
+function fitChart(chart: HTMLDivElement, field: HTMLElement, actualSize: boolean) {
+  const width = field.clientWidth;
+  const height = field.clientHeight;
+  if (!width || !height) return false;
+  function layout(scale: number) {
+    chart.style.zoom = String(scale);
+    chart.style.width = width / scale + 'px';
+    chart.style.minHeight = height / scale + 'px';
+    return chart.getBoundingClientRect();
+  }
+  const full = layout(1);
+  if (full.width <= width + .5 && full.height <= height + .5) return false;
+  if (!actualSize) {
+    let low = 0, high = 1;
+    for (let i = 0; i < 9; i++) {
+      const scale = (low + high) / 2;
+      const box = layout(scale);
+      if (box.width <= width + .5 && box.height <= height + .5) low = scale;
+      else high = scale;
+    }
+    layout(low || Math.min(width / full.width, height / full.height));
+  }
+  return true;
+}
+
+export function OrbitDiagram({ model, activeSource, runId, onSource, children }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
+  const [canEnlarge, setCanEnlarge] = useState(false);
+  const [enlargedRun, setEnlargedRun] = useState<number | null>(null);
+  const actualSize = enlargedRun === runId;
   const { inputs, rooms } = model;
   const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
   const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
     const el = chart.current;
     if (!el) return;
+    const field = el.parentElement!;
     const measure = () => {
+      setCanEnlarge(fitChart(el, field, actualSize));
       const next = measureEdges(el, direct);
       setEdges(previous => next.length === previous.length && next.every((edge, i) => edge.d === previous[i].d && edge.id === previous[i].id && edge.side === previous[i].side) ? previous : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    el.querySelectorAll('.orb-input,.orb-core,.orb-room,.orb-direct-device').forEach(n => observer.observe(n));
-    return () => observer.disconnect();
-  }, [model, direct]);
+    observer.observe(field);
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => { observer.disconnect(); document.fonts.removeEventListener('loadingdone', measure); };
+  }, [model, direct, actualSize]);
+  useLayoutEffect(() => {
+    const el = chart.current;
+    if (!el || !runId) return;
+    el.parentElement!.scrollTo(0, 0);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animations: Animation[] = [];
+    function reveal(node: Element | null, delay: number, rise = false) {
+      if (!node) return;
+      animations.push(node.animate([
+        { opacity: 0, ...(rise && { transform: 'translateY(4px)' }) },
+        { opacity: 1, ...(rise && { transform: 'translateY(0)' }) },
+      ], { duration: 230, delay, easing: 'ease-out', fill: 'backwards' }));
+    }
+    reveal(el.querySelector('.orb-inputs'), 0);
+    reveal(el.querySelector('.orb-center'), 90);
+    reveal(el.querySelector('.orb-direct-device'), 230);
+    el.querySelectorAll('.orb-room').forEach((room, i) => {
+      const delay = 180 + Math.min(i, 6) * 25;
+      reveal(room.querySelector('.orb-room-title'), delay);
+      reveal(room.querySelector('.orb-categories'), delay + 65, true);
+    });
+    return () => animations.forEach(animation => animation.cancel());
+  }, [runId]);
   const effect = direct ? rooms[0].effects[0] : null;
   const isSensor = model.kind === 'sensor';
   const primaryName = isSensor ? model.title : model.via || model.title;
 
-  return <div className="orb-canvas" role="region" tabIndex={0} aria-label={'Schemat połączeń · ' + primaryName}>
+  return <><header className="section-heading orbit-intro">{children}
+    {canEnlarge && <button type="button" className="quiet orb-zoom" aria-pressed={actualSize}
+      onClick={() => setEnlargedRun(actualSize ? null : runId)}>
+      <Icon name={actualSize ? 'Scan' : 'Maximize2'} size={14}/>{actualSize ? 'Dopasuj schemat' : 'Powiększ schemat'}
+    </button>}
+  </header>
+  <div className="orb-canvas" data-actual-size={actualSize} role="region" tabIndex={0} aria-label={'Schemat połączeń · ' + primaryName}>
     <div ref={chart} className={['orb-chart', direct && 'orb-direct', !inputs.length && 'orb-no-inputs'].filter(Boolean).join(' ')}
       style={{ '--room-count': Math.max(1, rooms.length) } as CSSProperties}>
-      <svg className="orb-wires" aria-hidden="true"><g key={runId}>
+      <svg className="orb-wires" aria-hidden="true"><g key={runId} className={runId ? 'orb-drawing' : undefined}>
         {edges.map(edge => {
           const lit = runId > 0 && (edge.side === 'in'
             ? edge.id === selectedSource
             : direct ? effect?.executed : rooms[Number(edge.id)]?.effects.some(item => item.executed));
-          return <g key={edge.side + edge.id}>
-            <path d={edge.d} className={'orb-wire' + (lit ? ' orb-wire-lit' : '')} data-edge={edge.side} data-from={edge.side === 'in' ? edge.id : undefined}/>
+          const delay = edge.side === 'in' ? 20 : 145 + (direct ? 0 : Math.min(Number(edge.id), 6) * 25);
+          return <g key={edge.side + edge.id} style={{ '--draw-delay': delay + 'ms' } as CSSProperties}>
+            <path d={edge.d} pathLength="1" className={'orb-wire' + (lit ? ' orb-wire-lit' : '')} data-edge={edge.side} data-from={edge.side === 'in' ? edge.id : undefined}/>
             {lit && <path d={edge.d} pathLength="1" className={'orb-wire-run orb-wire-' + edge.side}/>}
           </g>;
         })}
@@ -193,5 +255,5 @@ export function OrbitDiagram({ model, activeSource, runId, onSource }: Props) {
         </div>
       </>}
     </div>
-  </div>;
+  </div></>;
 }
