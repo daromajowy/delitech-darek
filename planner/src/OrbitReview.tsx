@@ -129,7 +129,10 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
   }
   const unassignedPoint = inspected && !options.some(o => o.pointId === inspected)
     ? project.points.find(p => p.id === inspected) : undefined;
-  const panel = project.points.find(p => p.id === (inspected || source?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
+  const scenePanel = selected?.kind === 'scene' && model?.inputs.find(input => input.panel);
+  const panelOption = source ?? (scenePanel ? keys.find(option => option.id === scenePanel.id) : undefined);
+  const panel = project.points.find(p => p.id === (inspected || panelOption?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
+  const panelBinding = panel && panelOption?.pointId === panel.id ? panelOption.bindingId : undefined;
   const diagramTitle = <h2 id="summary-heading">Schemat działania</h2>;
 
   return <section className="orbit-workspace flow-layout" aria-labelledby="summary-heading">
@@ -140,9 +143,9 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
         {unassignedPoint && <p className="summary-point-notice" role="status">{unassignedPoint.name || unassignedPoint.code} · brak przypisanych działań.</p>}
         <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak przypisanych klawiszy."/>
         <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
-        {panel && <details className="flow-details orbit-panel-preview" key={panel.id}>
+        {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
           <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
-          <SensorKeys project={project} point={panel} active={source?.pointId === panel.id ? source.bindingId : undefined} simulate choose={id => {
+          <SensorKeys key={panelBinding} project={project} point={panel} active={panelBinding} simulate choose={id => {
             const option = keys.find(o => o.pointId === panel.id && o.bindingId === id && !o.hold);
             if (option) choose(option);
             else setPanelNotice(keys.some(o => o.pointId === panel.id && o.bindingId === id && o.hold)
@@ -153,7 +156,7 @@ export function OrbitReview({ project, simulation, run, runDetector, reset, setI
         </details>}
       </aside>
       <div className="orbit-content flow-main">
-        {selected && model ? <OrbitDiagram key={selected.id} model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}>
+        {selected && model ? <OrbitDiagram key={selected.id} project={project} model={model} activeSource={played ? trial.source : null} runId={played ? trial.sequence : 0} onSource={fromDiagram}>
           {diagramTitle}
           {selected?.kind === 'sensor' && <div className="summary-events" role="group" aria-label="Zdarzenie czujnika">{events.map(option =>
             <button type="button" key={option.id} data-sensor-event={option.event} aria-pressed={selected.id === option.id} onClick={() => choose(option)}>

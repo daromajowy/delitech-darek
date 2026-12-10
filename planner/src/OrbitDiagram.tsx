@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from './components';
+import { SensorPhoto } from './SensorPreview';
+import type { Project } from './model';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
 
-type Props = { model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void; children: ReactNode };
+type Props = { project: Project; model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void; children: ReactNode };
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
@@ -57,16 +59,18 @@ function KeyGlyph({ source }: { source: OrbitSource }) {
   </svg>;
 }
 
-function InputNode({ source, direct, active, eventInHub, onSource }: {
-  source: OrbitSource; direct: boolean; active: boolean; eventInHub: boolean; onSource: Props['onSource'];
+function InputNode({ project, source, direct, active, eventInHub, onSource }: {
+  project: Project; source: OrbitSource; direct: boolean; active: boolean; eventInHub: boolean; onSource: Props['onSource'];
 }) {
+  const panelName = source.panel && (source.panel.model || source.panel.sensor || 'Panel dotykowy');
   return <button type="button" className={'orb-input' + (active ? ' orb-active-input' : '')} data-source={source.id}
-    aria-label={[source.icon ? 'Wypróbuj zdarzenie' : 'Uruchom', source.code, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
-    <span className={source.icon ? 'orb-sensor-face' : 'orb-key-face'} data-port={direct ? 'source' : undefined}>
-      {source.icon ? <Icon name={source.icon} size={23}/> : <KeyGlyph source={source}/>}
+    aria-label={[source.icon ? 'Wypróbuj zdarzenie' : 'Uruchom', source.code, panelName, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
+    <span className={source.panel ? 'orb-panel-face' : source.icon ? 'orb-sensor-face' : 'orb-key-face'} data-port={direct ? 'source' : undefined}>
+      {source.panel ? <SensorPhoto project={project} point={source.panel}/> : source.icon ? <Icon name={source.icon} size={23}/> : <KeyGlyph source={source}/>}
     </span>
     <span className="orb-input-copy">
       <strong className="orb-code">{source.code}</strong>
+      {panelName && <strong className="orb-panel-name">{panelName}</strong>}
       <span className="orb-place">{source.place}</span>
       <span className="orb-gesture">{eventInHub ? source.key : [source.key, source.gesture].filter(Boolean).join(' · ')}</span>
     </span>
@@ -79,12 +83,14 @@ function curve(start: Point, end: Point) {
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
 }
 
-// Both curves meet horizontally in the reserved space above the room headings.
-function roomBranch(start: Point, end: Point, branch: Point) {
-  const bendX = start.x + (branch.x - start.x) * .55;
-  const approachX = branch.x + (end.x - branch.x) * .68;
-  return `M ${start.x} ${start.y} C ${bendX} ${start.y}, ${bendX} ${branch.y}, ${branch.x} ${branch.y}`
-    + ` C ${approachX} ${branch.y}, ${end.x} ${branch.y}, ${end.x} ${end.y}`;
+// The first room has a clear approach. Longer branches fan out above the room labels.
+function roomBranch(start: Point, end: Point, shoulder: Point, first: boolean) {
+  if (first) {
+    const handle = (end.x - start.x) * .56;
+    return `M ${start.x} ${start.y} C ${start.x + handle} ${start.y}, ${end.x} ${shoulder.y}, ${end.x} ${end.y}`;
+  }
+  const reach = (end.x - shoulder.x) * .32;
+  return curve(start, shoulder) + ` C ${shoulder.x + reach} ${shoulder.y}, ${end.x} ${shoulder.y}, ${end.x} ${end.y}`;
 }
 
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
@@ -120,7 +126,7 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, branch) };
+      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, branch, i === 0) };
     }),
   ];
 }
@@ -151,7 +157,7 @@ function fitChart(chart: HTMLDivElement, field: HTMLElement, actualSize: boolean
   return true;
 }
 
-export function OrbitDiagram({ model, activeSource, runId, onSource, children }: Props) {
+export function OrbitDiagram({ project, model, activeSource, runId, onSource, children }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [canEnlarge, setCanEnlarge] = useState(false);
@@ -225,7 +231,7 @@ export function OrbitDiagram({ model, activeSource, runId, onSource, children }:
         })}
       </g></svg>
       {inputs.length > 0 && <div className="orb-inputs">
-        {inputs.map(source => <InputNode key={source.id} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
+        {inputs.map(source => <InputNode key={source.id} project={project} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
       </div>}
       {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
         <div className="orb-state orb-core" data-port="target">

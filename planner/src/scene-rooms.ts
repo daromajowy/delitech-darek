@@ -20,6 +20,21 @@ export function sceneRoomsLabel(project: Project, scene: Scene): string {
   }).join(', ') || 'Pomieszczenia do wyboru';
 }
 
+export function sceneChoiceLabels(project: Project): Map<string, string> {
+  const byName = new Map<string, Scene[]>();
+  for (const scene of project.scenes) {
+    const group = byName.get(scene.name);
+    if (group) group.push(scene);
+    else byName.set(scene.name, [scene]);
+  }
+  const labels = new Map<string, string>();
+  for (const group of byName.values()) {
+    group.forEach((scene, i) => labels.set(scene.id, group.length === 1 ? scene.name
+      : `${scene.name} (${i + 1}) · ${sceneRoomsLabel(project, scene)}`));
+  }
+  return labels;
+}
+
 function setRooms(scene: Scene, ids: string[]) {
   scene.roomIds = ids;
   // Keep the old field compatible with existing integrations and older clients.

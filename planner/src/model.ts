@@ -2,6 +2,7 @@ import { reviewItems } from './behavior';
 import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
 import { assignRoomColors } from './room-colors';
 import { normalizeFloors } from './floors';
+import { sceneChoiceLabels } from './scene-rooms';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
 export { finishes } from './panel-finishes';
@@ -484,7 +485,7 @@ export function targets(p: Project) {
     ...p.rooms.flatMap((r) =>
       r.circuits.map((c) => ({ id: c.id, label: `${r.name} · ${c.name}` })),
     ),
-    ...p.scenes.map((s) => ({ id: s.id, label: `Scena · ${s.name}` })),
+    ...Array.from(sceneChoiceLabels(p), ([id, name]) => ({ id, label: `Scena · ${name}` })),
   ];
 }
 export function summary(p: Project) {

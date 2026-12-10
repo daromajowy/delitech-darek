@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { simulate } from '../src/behavior';
-import { addControlPoint, exampleProject, newCircuit, newScene, normalizeProject } from '../src/model';
+import { addControlPoint, exampleProject, newCircuit, newScene, normalizeProject, selectSensor, targets } from '../src/model';
 import { lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades } from '../src/detector-config';
 import { simulateDetector, simulateManual, type DetectorContext } from '../src/detector-behavior';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
@@ -61,6 +61,31 @@ test('bindings use actual LS TOUCH pages and slots, including functions outside 
   assert.match(offPage.source!.key,/poza ulubionymi/);
   assert.equal(offPage.source!.slotIndex,undefined);
   assert.equal(options.filter(o => o.bindingId === binding.id).length,1);
+});
+
+test('a saved touch field appears on its assigned exit scene, including when names repeat', () => {
+  for (const sensor of ['JUNG LS TOUCH', 'JUNG Smart Control 5″']) {
+    const project = exampleProject(), panel = project.points[0];
+    selectSensor(panel, sensor);
+    const [exit, otherExit] = project.rooms.slice(0, 2).map(room => ({
+      ...newScene(), name: 'Wyjście', roomIds: [room.id],
+    }));
+    project.scenes = [otherExit, exit];
+    const binding = panel.bindings[1];
+    Object.assign(binding, { target: exit.id, action: 'Uruchom scenę' });
+    const saved = normalizeProject(JSON.parse(JSON.stringify(project)));
+    const options = orbitOptions(saved);
+    const chosen = options.find(o => o.id === exit.id)!;
+    const other = options.find(o => o.id === otherExit.id)!;
+    assert.notEqual(chosen.title, other.title);
+    assert.equal(targets(saved).find(t => t.id === exit.id)?.label, 'Scena · ' + chosen.title);
+    const [source] = orbitModel(saved, options, chosen).inputs;
+    assert.equal(source.panel?.id, panel.id);
+    assert.equal(source.panel?.sensor, sensor);
+    assert.equal(source.gesture, 'Dotknięcie');
+    assert.match(source.key, /pole 2/i);
+    assert.deepEqual(orbitModel(saved, options, other).inputs, []);
+  }
 });
 
 test('legacy nested scenes, cycles, duplicate room names and repeated circuit commands are resolved without phantom devices', () => {
