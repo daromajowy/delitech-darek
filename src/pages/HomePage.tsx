@@ -11,7 +11,7 @@ export const HomePage = () => (
     <HeroVideo />
     <HomeFunctionStrip />
     <HomeKnxReasons />
-    <JungEquipment />
     <HomeWorkflow />
+    <JungEquipment />
   </div>
 );
