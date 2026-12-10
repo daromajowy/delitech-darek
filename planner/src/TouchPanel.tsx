@@ -9,8 +9,9 @@ export function TouchPanel({ project, point, active, choose, pageId, changePage,
   project: Project; point: Point; active?: string; choose: (id: string) => void;
   pageId?: string; changePage?: (id: string) => void; simulate?: boolean;
 }) {
-  const [localPageId, setLocalPageId] = useState('');
-  const pages = touchPages(point), page = pages.find(p => p.id === (pageId ?? localPageId)) ?? pages[0];
+  const pages = touchPages(point);
+  const [localPageId, setLocalPageId] = useState(() => simulate && active ? pages.find(p => p.bindingIds.includes(active))?.id ?? '' : '');
+  const page = pages.find(p => p.id === (pageId ?? localPageId)) ?? pages[0];
   const pageIndex = pages.indexOf(page);
   const go = (id: string) => { setLocalPageId(id); changePage?.(id); };
   const finish = panelFinish(point.sensor, point.finish), ink = finishInk(finish.color);

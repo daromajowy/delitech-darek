@@ -4,6 +4,7 @@ import { detectorKinds } from './detector-config';
 import { roomIcon, type Binding, type Circuit, type DetectorEvent, type DetectorKind, type Point, type Project, type Room } from './model';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
+import { sceneChoiceLabels } from './scene-rooms';
 
 export interface OrbitSource {
   id: string;
@@ -14,6 +15,7 @@ export interface OrbitSource {
   slotIndex?: number;
   slotCount?: number;
   touch: boolean;
+  panel?: Point;
   zones?: KeyZone[];
   icon?: string;
 }
@@ -58,6 +60,8 @@ function roomName(project: Project, room: Room) {
 
 function sourceSlot(point: Point, binding: Binding, index: number) {
   if (!isLsTouch(point)) {
+    if (point.deviceType === 'Panel dotykowy' || point.sensor === 'JUNG Smart Control 5″')
+      return { key: `Pole ${index + 1}`, slotIndex: index, slotCount: point.bindings.length, touch: true, panel: point };
     const zones = point.photoId ? [] : panelKeyZones(point);
     return { key: `Klawisz ${index + 1}`, slotIndex: index, slotCount: point.bindings.length,
       touch: false, zones: zones.length ? zones : undefined };
@@ -66,13 +70,14 @@ function sourceSlot(point: Point, binding: Binding, index: number) {
     id === binding.id ? [{ label: `${page.name || `Strona ${pageIndex + 1}`} · pole ${slot + 1}`, slot, count: page.bindingIds.length }] : []));
   return {
     key: positions.map(p => p.label).join(' / ') || `Funkcja ${index + 1} · poza ulubionymi`,
-    slotIndex: positions[0]?.slot, slotCount: positions[0]?.count, touch: true,
+    slotIndex: positions[0]?.slot, slotCount: positions[0]?.count, touch: true, panel: point,
   };
 }
 
 /** Options reference existing commands. In particular a generic scene trigger is not a physical key. */
 export function orbitOptions(project: Project): OrbitOption[] {
   const sceneMap = new Map(project.scenes.map(s => [s.id, s]));
+  const sceneLabels = sceneChoiceLabels(project);
   const circuits = new Map(project.rooms.flatMap(r => r.circuits).map(c => [c.id, c]));
   const devices: OrbitOption[] = [];
   const sceneKeyCounts = new Map<string, number>();
@@ -103,11 +108,11 @@ export function orbitOptions(project: Project): OrbitOption[] {
       const add = (command: Command, hold: boolean) => {
         if (!command.target) return;
         const scene = sceneMap.get(command.target);
-        const target = scene?.name || circuits.get(command.target)?.name || 'Odbiornik do ustalenia';
+        const target = sceneLabels.get(command.target) || circuits.get(command.target)?.name || 'Odbiornik do ustalenia';
         const id = `key:${encodeURIComponent(point.id)}/${encodeURIComponent(binding.id)}/${hold ? 'hold' : 'press'}`;
         const gesture = hold ? 'Przytrzymanie' : slot.touch ? 'Dotknięcie' : 'Naciśnięcie';
         const source = { ...slot, id, code: point.code || '', place, gesture };
-        const detail = [source.code, source.key, gesture, place, binding.label].filter(Boolean).join(' · ');
+        const detail = [source.code, source.panel && (point.model || point.sensor), source.key, gesture, place, binding.label].filter(Boolean).join(' · ');
         devices.push({ id, kind: 'key', title: target, detail, icon: touchBindingIcon(project, { ...binding, ...command }),
           command: { target: command.target, action: command.action }, pointId: point.id, bindingId: binding.id, hold, source });
         if (scene && command.action === startScene) sceneKeyCounts.set(scene.id, (sceneKeyCounts.get(scene.id) ?? 0) + 1);
@@ -118,7 +123,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
   }
   return [
     ...project.scenes.map(scene => ({
-      id: scene.id, kind: 'scene' as const, title: scene.name, icon: scene.icon,
+      id: scene.id, kind: 'scene' as const, title: sceneLabels.get(scene.id)!, icon: scene.icon,
       detail: [sceneKeyCounts.has(scene.id) && `Przypisania klawiszy: ${sceneKeyCounts.get(scene.id)}`,
         sceneSensorCounts.has(scene.id) && `Zdarzenia czujników: ${sceneSensorCounts.get(scene.id)}`].filter(Boolean).join(' · ') || 'Bez przypisanych urządzeń',
       command: {target: scene.id, action: startScene},
