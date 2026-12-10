@@ -404,8 +404,6 @@ input[type="month"] {
   border-color: var(--accent);
 }
 .workspace {
-  max-width: 1660px;
-  margin: 0 auto;
   padding: 28px 34px 106px;
   min-height: calc(100vh - 225px);
 }
