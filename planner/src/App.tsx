@@ -324,7 +324,7 @@ export function App() {
       setProject(merged);
       setConsent(false);
       setNotice(
-        "Brief przekazany do obszaru zespołu InteliSpaces. Kopia tej wersji została zachowana.",
+        "Brief przekazany do obszaru zespołu Delitech Automatyka. Kopia tej wersji została zachowana.",
       );
       setPendingSubmit(false);
     } catch (e) {
@@ -592,7 +592,7 @@ export function App() {
           </div>
           <p className="small muted">
             Widzisz swoje projekty oraz projekty udostępnione Twojemu kontu.
-            Współpracowników dodasz w panelu. Administrator InteliSpaces ma dostęp do briefów i projektów.
+            Współpracowników dodasz w panelu. Administrator Delitech Automatyka ma dostęp do briefów i projektów.
           </p>
         </Modal>
       )}

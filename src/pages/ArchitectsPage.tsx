@@ -189,7 +189,7 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
 
     <section id="wspolpraca" className="architects-process architects-content-width" aria-labelledby="architects-process-title">
       <div className="architects-process__intro">
-        <p className="architects-eyebrow">Pracownia + InteliSpaces</p>
+        <p className="architects-eyebrow">Pracownia + Delitech Automatyka</p>
         <h2 id="architects-process-title">Od pierwszego pomysłu<br />wiesz, co dalej.</h2>
         <p className="architects-section-lead">Nie musisz być specjalistą od automatyki. Wnosisz wizję wnętrza i znajomość klienta. My pomagamy zaplanować sterowanie, dobrać osprzęt i uzgodnić techniczną stronę projektu.</p>
         <div className="architects-process__note">
@@ -246,12 +246,12 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
       <div className="architects-contact__copy">
         <p className="architects-eyebrow">Porozmawiajmy po ludzku</p>
         <h2 id="architects-contact-title">Za technologią<br />stoją konkretne osoby.</h2>
-        <p className="architects-section-lead">InteliSpaces rozwijamy w ramach Delitech. Łączymy dobór osprzętu, planowanie automatyki i koordynację wdrożenia. Porozmawiasz z ludźmi zaangażowanymi w Twój projekt.</p>
+        <p className="architects-section-lead">Łączymy dobór osprzętu, planowanie automatyki i koordynację wdrożenia. Porozmawiasz z ludźmi zaangażowanymi w Twój projekt.</p>
         <div className="architects-contact__actions">
           <button type="button" className="architects-button" onClick={() => onOpenConsultation()}>
             Porozmawiajmy o współpracy <ArrowRight size={20} aria-hidden="true" />
           </button>
-          <a className="architects-text-link architects-contact__team-link" href={pageUrl('team')}>Poznaj cały zespół InteliSpaces <ArrowRight size={18} aria-hidden="true" /></a>
+          <a className="architects-text-link architects-contact__team-link" href={pageUrl('team')}>Poznaj cały zespół Delitech Automatyka <ArrowRight size={18} aria-hidden="true" /></a>
         </div>
         <p className="architects-contact__location">Warszawa, ul. Konwaliowa 7, lok. 103 — po umówieniu terminu. Możemy też zacząć od rozmowy online.</p>
       </div>

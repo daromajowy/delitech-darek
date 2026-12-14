@@ -8,7 +8,7 @@ interface ContactPageProps {
 }
 export const ContactPage: React.FC<ContactPageProps> = ({ onOpenConsultation }) => (
   <div>
-    <ContentHero eyebrow="Kontakt z InteliSpaces" title="Porozmawiajmy o Twoim domu.">
+    <ContentHero eyebrow="Kontakt z Delitech Automatyka" title="Porozmawiajmy o Twoim domu.">
       <p>
         Budujesz, urządzasz apartament lub projektujesz wnętrze dla klienta? Opowiedz nam o
         potrzebach. Pomożemy ustalić zakres automatyki i kolejny krok.

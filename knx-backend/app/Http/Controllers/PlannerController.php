@@ -26,7 +26,7 @@ class PlannerController extends Controller
         abort_unless($r->method() === $methods[$action], 405);
 
         return match ($action) {
-            'session' => ['csrf' => csrf_token(), 'workspace' => 'InteliSpaces', 'user' => $r->user()->only('id', 'name', 'email', 'role')],
+            'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role')],
             'projects' => ['projects' => Project::accessibleTo($r->user())->latest('updated_at')->limit(200)->get()->map(fn ($p) => collect($p->toPlanner())->only(['id', 'name', 'studio', 'revision', 'updatedAt', 'submissions']))],
             'project' => ['project' => $this->project($r, $r->query('id'))->toPlanner()],
             'save' => $this->save($r), 'upload' => $this->upload($r), 'file' => $this->file($r),

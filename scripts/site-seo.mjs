@@ -12,9 +12,9 @@ export function seoMetadata(id, page) {
   const [filename, alt] = images[id] ?? defaultImage;
   const image = siteOrigin + '/media/' + filename;
   const business = {
-    '@type':'LocalBusiness', '@id':siteOrigin+'/#firma', name:'InteliSpaces', url:siteOrigin+'/',
-    logo:siteOrigin+'/assets/brand/intelispaces-logo-poziome.svg', image, telephone:'+48 505 260 715',
-    email:'biuro@intelispaces.pl', address:{'@type':'PostalAddress', streetAddress:'ul. Konwaliowa 7 lok. 103',
+    '@type':'LocalBusiness', '@id':siteOrigin+'/#firma', name:'Delitech Automatyka', url:siteOrigin+'/',
+    logo:siteOrigin+'/assets/brand/delitech-automatyka.svg', image, telephone:'+48 505 260 715',
+    email:'automatyka@delitech.pl', address:{'@type':'PostalAddress', streetAddress:'ul. Konwaliowa 7 lok. 103',
       addressLocality:'Warszawa', postalCode:'03-194', addressCountry:'PL'},
   };
   const graph = [
@@ -23,13 +23,13 @@ export function seoMetadata(id, page) {
       inLanguage:'pl', isPartOf:{'@id':siteOrigin+'/#witryna'}},
   ];
   if (id==='home') graph.push(
-    {'@type':'WebSite', '@id':siteOrigin+'/#witryna', name:'InteliSpaces', url:siteOrigin+'/', inLanguage:'pl', publisher:{'@id':business['@id']}},
+    {'@type':'WebSite', '@id':siteOrigin+'/#witryna', name:'Delitech Automatyka', url:siteOrigin+'/', inLanguage:'pl', publisher:{'@id':business['@id']}},
     business,
   );
   return [
     `<link rel="canonical" href="${canonical}">`,
     `<meta property="og:url" content="${canonical}">`,
-    '<meta property="og:site_name" content="InteliSpaces">',
+    '<meta property="og:site_name" content="Delitech Automatyka">',
     `<meta property="og:image" content="${image}">`,
     `<meta property="og:image:alt" content="${alt}">`,
     `<meta name="twitter:image" content="${image}">`,

@@ -95,7 +95,8 @@
   flex-shrink: 0;
 }
 .primary-header__logo img {
-  width: 279.5px;
+  width: 248px;
+  height: auto;
 }
 .primary-header__desktop {
   display: flex;
@@ -277,7 +278,7 @@
     gap: 12px;
   }
   .primary-header__logo img {
-    width: 228.8px;
+    width: min(212px, calc(100vw - 94px));
   }
   .primary-header__planner {
     display: none;

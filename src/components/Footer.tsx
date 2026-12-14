@@ -53,7 +53,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenPrivacy }) => (
           </ul>
         </nav>
         <nav aria-label="O firmie i wiedza o KNX">
-          <h2 className="text-sm font-semibold mb-4 text-white">Poznaj InteliSpaces</h2>
+          <h2 className="text-sm font-semibold mb-4 text-white">Poznaj Delitech Automatyka</h2>
           <ul className="text-sm text-mist/85 space-y-1">
             <li>
               <a href={pageUrl('about')} className={linkClass}>
@@ -141,7 +141,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenPrivacy }) => (
         </a>
       </div>
       <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-mist/75">
-        <p>© {new Date().getFullYear()} INTELISPACES</p>
+        <p>© {new Date().getFullYear()} DELITECH AUTOMATYKA</p>
         <div className="flex flex-wrap gap-4">
           <button onClick={() => onOpenPrivacy('privacy')} className="hover:text-white">
             Polityka prywatności

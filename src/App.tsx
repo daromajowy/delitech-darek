@@ -189,7 +189,7 @@ export default function App() {
         {currentPage === 'team' && (
           <TeamPage
             onNavigate={handleNavigate}
-            onOpenConsultation={() => handleOpenConsultation('Konsultacja z inżynierem INTELISPACES')}
+            onOpenConsultation={() => handleOpenConsultation('Konsultacja z inżynierem Delitech Automatyka')}
           />
         )}
 

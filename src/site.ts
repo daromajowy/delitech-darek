@@ -1,7 +1,7 @@
 import type { PageId } from './types';
 import { pages } from './page-config.ts';
 
-export const contactEmail = 'biuro@intelispaces.pl';
+export const contactEmail = 'automatyka@delitech.pl';
 
 export const previewPlannerUrl = 'https://knx-staging.intelispaces.pl/editor';
 

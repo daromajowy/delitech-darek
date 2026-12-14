@@ -132,7 +132,7 @@ export function DayRhythm() {
           style={{ maskImage: `url(${shade})`, WebkitMaskImage: `url(${shade})` }}
           aria-hidden="true" />
         <div className="day-rhythm__intro">
-          <p className="day-rhythm__eyebrow"><span aria-hidden="true" />JEDEN DZIEŃ Z INTELISPACES</p>
+          <p className="day-rhythm__eyebrow"><span aria-hidden="true" />JEDEN DZIEŃ Z DELITECH AUTOMATYKA</p>
           <h2 id="day-rhythm-title" className="day-rhythm__title">Twój dzień.<br />Jego rytm.</h2>
           <p className="day-rhythm__description">Dom dopasowuje światło, temperaturę<br className="day-rhythm__break" /> i prywatność do Ciebie.</p>
           <button type="button" className="day-rhythm__next" onClick={() => selectScene((active + 1) % scenes.length)}>

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <title>Potwierdź dostęp do backoffice · InteliSpaces</title>
+    <title>Potwierdź dostęp do backoffice · Delitech Automatyka</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('planner/brand/favicon.svg') }}">
     <style>
         *{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#193040;font:16px/1.5 system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center;padding:24px}

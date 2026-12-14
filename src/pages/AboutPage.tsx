@@ -20,12 +20,12 @@ const strengths = [
 export const AboutPage: React.FC<AboutPageProps> = ({ onOpenConsultation }) => (
   <div className="about-page">
     <section className="about-page__intro about-page__wrap" aria-labelledby="about-title">
-      <p className="about-page__eyebrow">O InteliSpaces</p>
+      <p className="about-page__eyebrow">O nas</p>
       <div className="about-page__intro-grid">
         <h1 id="about-title">Za technologią<br />stoją ludzie.</h1>
         <div className="about-page__intro-copy">
           <p>Łączymy znajomość rynku, programowanie KNX i doświadczenie na budowie. Dzięki temu patrzymy na Twój projekt od pierwszych decyzji po działającą instalację.</p>
-          <p>InteliSpaces rozwijamy w ramach Delitech. Pracujemy z inwestorami i projektantami domów, apartamentów oraz sal spotkań.</p>
+          <p>Delitech Automatyka to nowa nazwa InteliSpaces. Pracujemy z inwestorami i projektantami domów, apartamentów oraz sal spotkań.</p>
         </div>
       </div>
       <a href="#zespol" className="about-page__text-link">Poznaj nasz zespół <ArrowDown size={18} aria-hidden="true" /></a>
@@ -33,7 +33,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenConsultation }) => (
 
     <section id="zespol" className="about-page__team about-page__wrap" aria-labelledby="about-team-title">
       <div className="about-page__section-heading">
-        <p className="about-page__eyebrow">Ludzie InteliSpaces</p>
+        <p className="about-page__eyebrow">Nasz zespół</p>
         <h2 id="about-team-title">Wiesz, z kim pracujesz.</h2>
         <p>Trzy uzupełniające się obszary: doradztwo, integracja i wykonawstwo.</p>
       </div>

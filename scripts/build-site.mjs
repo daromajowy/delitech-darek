@@ -28,7 +28,7 @@ for (const [key,page] of Object.entries(pages)) {
     const fallback = htmlEscape(targets['']);
     const redirects = JSON.stringify(targets).replace(/</g,'\\u003c');
     const canonical = siteOrigin + '/' + retiredPages[key][''].split('#')[0];
-    fs.writeFileSync(path.join(folder,'index.html'), `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${canonical}"><title>Strona przeniesiona | InteliSpaces</title><script>const urls=${redirects}, hash=location.hash.slice(1);location.replace(Object.hasOwn(urls,hash)?urls[hash]:urls['']);</script><noscript><meta http-equiv="refresh" content="0;url=${fallback}"></noscript></head><body><a href="${fallback}">Przejdź do aktualnej strony InteliSpaces</a></body></html>`);
+    fs.writeFileSync(path.join(folder,'index.html'), `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${canonical}"><title>Strona przeniesiona | Delitech Automatyka</title><script>const urls=${redirects}, hash=location.hash.slice(1);location.replace(Object.hasOwn(urls,hash)?urls[hash]:urls['']);</script><noscript><meta http-equiv="refresh" content="0;url=${fallback}"></noscript></head><body><a href="${fallback}">Przejdź do aktualnej strony Delitech Automatyka</a></body></html>`);
     continue;
   }
   const config = createSiteConfig(key, base, preview);
@@ -47,7 +47,7 @@ for (const [key,page] of Object.entries(pages)) {
     const oldFolder = path.join(out, page.previousPath);
     const target = base + page.path.slice(1);
     fs.mkdirSync(oldFolder, {recursive:true});
-    fs.writeFileSync(path.join(oldFolder, 'index.html'), `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${siteOrigin+page.path}"><title>Strona przeniesiona | InteliSpaces</title><script>location.replace(${JSON.stringify(target)}+location.search+location.hash)</script><noscript><meta http-equiv="refresh" content="0;url=${target}"></noscript></head><body><a href="${target}">Przejdź do aktualnej strony</a></body></html>`);
+    fs.writeFileSync(path.join(oldFolder, 'index.html'), `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${siteOrigin+page.path}"><title>Strona przeniesiona | Delitech Automatyka</title><script>location.replace(${JSON.stringify(target)}+location.search+location.hash)</script><noscript><meta http-equiv="refresh" content="0;url=${target}"></noscript></head><body><a href="${target}">Przejdź do aktualnej strony</a></body></html>`);
   }
 }
 delete globalThis.__INTELISPACES__;
@@ -59,13 +59,13 @@ if (preview) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="refresh" content="0;url=${previewPlannerUrl}">
-<title>Logowanie do Projektanta KNX | InteliSpaces</title>
+<title>Logowanie do Projektanta KNX | Delitech Automatyka</title>
 </head><body><p><a href="${previewPlannerUrl}">Przejdź do logowania do testowego Projektanta KNX</a></p></body></html>\n`);
 }
 fs.writeFileSync(`${out}/robots.txt`, preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /\nSitemap: https://intelispaces.pl/sitemap.xml\n');
 const published = Object.entries(pages).filter(([key]) => !retiredPages[key]);
 fs.writeFileSync(`${out}/sitemap.xml`, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+published.map(([,page])=>`<url><loc>https://intelispaces.pl${page.path}</loc></url>`).join('')+'</urlset>');
-fs.writeFileSync(`${out}/404.html`, '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Nie znaleziono strony</title><h1>Nie znaleziono strony</h1><p><a href="'+base+'">Wróć do InteliSpaces</a></p></html>');
+fs.writeFileSync(`${out}/404.html`, '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Nie znaleziono strony</title><h1>Nie znaleziono strony</h1><p><a href="'+base+'">Wróć do Delitech Automatyka</a></p></html>');
 if (!preview) {
   const rules = [];
   for (const [,page] of published) {

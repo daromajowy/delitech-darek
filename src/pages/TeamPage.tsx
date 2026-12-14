@@ -10,7 +10,7 @@ interface TeamPageProps {
 
 export const TeamPage: React.FC<TeamPageProps> = ({ onOpenConsultation }) => (
   <div>
-    <ContentHero eyebrow="Ludzie InteliSpaces" title="Poznaj nasz zespół.">
+    <ContentHero eyebrow="Nasz zespół" title="Poznaj nasz zespół.">
       <p>Jan Jasek, Dariusz Maj i Marek Sakowski. Łączymy doradztwo projektowe, programowanie KNX i doświadczenie wykonawcze.</p>
     </ContentHero>
     <section className="py-12 sm:py-16 bg-surface" aria-labelledby="team-heading">

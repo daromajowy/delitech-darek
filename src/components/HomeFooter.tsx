@@ -20,7 +20,7 @@ export const HomeFooter: React.FC<HomeFooterProps> = ({ onOpenPrivacy }) => (
   <footer className="home-footer">
     <div className="home-footer__wrap">
       <div className="home-footer__top">
-        <a href={pageUrl('home')} className="home-footer__logo" aria-label="InteliSpaces — strona główna">
+        <a href={pageUrl('home')} className="home-footer__logo" aria-label="Delitech Automatyka — strona główna">
           <Logo variant="dark" size="lg" />
         </a>
         <nav aria-label="Nawigacja w stopce">
@@ -31,11 +31,11 @@ export const HomeFooter: React.FC<HomeFooterProps> = ({ onOpenPrivacy }) => (
         <address>
           <a href="tel:+48505260715"><Phone size={21} aria-hidden="true" />+48 505 260 715</a>
           <a href={'mailto:' + contactEmail}><Mail size={21} aria-hidden="true" />{contactEmail}</a>
-          <a href="https://intelispaces.pl/"><Globe size={21} aria-hidden="true" />intelispaces.pl</a>
+          <a href="https://delitech.pl/"><Globe size={21} aria-hidden="true" />delitech.pl</a>
         </address>
       </div>
       <div className="home-footer__legal">
-        <p>© {new Date().getFullYear()} InteliSpaces · Delitech Sp.j. · NIP 1132919580</p>
+        <p>© {new Date().getFullYear()} Delitech Automatyka · Delitech Sp.j. · NIP 1132919580</p>
         <div>
           <button type="button" onClick={() => onOpenPrivacy('privacy')}>Polityka prywatności</button>
           <button type="button" onClick={() => onOpenPrivacy('rodo')}>Klauzula RODO</button>

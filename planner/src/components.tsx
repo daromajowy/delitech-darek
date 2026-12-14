@@ -123,13 +123,13 @@ export function Brand() {
     <a
       className="brand"
       href={websiteUrl}
-      aria-label="InteliSpaces - strona główna"
+      aria-label="Delitech Automatyka - strona główna"
     >
       <img
-        src="brand/intelispaces-logo.svg"
-        alt="InteliSpaces"
-        width="946"
-        height="144"
+        src="brand/delitech-automatyka.svg"
+        alt="Delitech Automatyka"
+        width="1239"
+        height="270"
       />
     </a>
   );

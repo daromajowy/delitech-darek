@@ -69,13 +69,13 @@ export async function buildPdf(p: Project): Promise<Blob> {
   doc.setProperties({
     title: `Brief KNX - ${p.name}`,
     subject: "Założenia funkcjonalne automatyki",
-    author: "InteliSpaces",
+    author: "Delitech Automatyka",
     creator: "Projektant KNX",
   });
-  const logo = `data:image/png;base64,${await base64("brand/intelispaces-logo.png")}`;
+  const logo = `data:image/png;base64,${await base64("brand/delitech-automatyka.png")}`;
   let y = 20;
   const header = () => {
-    doc.addImage(logo, "PNG", 18, 9, 50, (50 * 365) / 2400, "intelispaces-logo", "FAST");
+    doc.addImage(logo, "PNG", 18, 7, 48, (48 * 270) / 1239, "delitech-automatyka", "FAST");
     doc.setFont("Noto", "normal");
     doc.setFontSize(7);
     doc.setTextColor("#71818a");
@@ -338,7 +338,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     doc.line(18, 282, 192, 282);
     doc.setFontSize(7);
     doc.text(
-      `InteliSpaces · ${new Date().toLocaleDateString("pl-PL")}`,
+      `Delitech Automatyka · ${new Date().toLocaleDateString("pl-PL")}`,
       18,
       288,
     );
@@ -350,7 +350,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
 export async function buildXlsx(p: Project): Promise<Blob> {
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
-  book.creator = "InteliSpaces";
+  book.creator = "Delitech Automatyka";
   book.created = new Date();
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   const sheet = (

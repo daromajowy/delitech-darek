@@ -22,16 +22,16 @@ export const Logo: React.FC<LogoProps> = ({
   const file = markOnly
     ? 'favicon.svg'
     : variant === 'dark'
-      ? 'intelispaces-logo-poziome-negatyw.svg'
-      : 'intelispaces-logo-poziome.svg';
+      ? 'delitech-automatyka-negatyw.svg'
+      : 'delitech-automatyka.svg';
 
   return (
     <span className={`inline-flex shrink-0 items-center select-none ${className}`}>
       <img
         src={`${base}assets/brand/${file}`}
-        alt="InteliSpaces – Technologia inteligentnych przestrzeni"
-        width={markOnly ? 32 : 845}
-        height={markOnly ? 32 : 140}
+        alt="Delitech Automatyka"
+        width={markOnly ? 32 : 1239}
+        height={markOnly ? 32 : 270}
         className={`${sizes[size]} block h-auto max-w-full`}
       />
     </span>

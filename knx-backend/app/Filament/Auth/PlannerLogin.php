@@ -18,6 +18,6 @@ class PlannerLogin extends Login
     {
         return filled($this->userUndertakingMultiFactorAuthentication)
             ? parent::getSubheading()
-            : 'Wpisz adres e-mail i hasło do swojego konta. Dostęp nadaje administrator InteliSpaces.';
+            : 'Wpisz adres e-mail i hasło do swojego konta. Dostęp nadaje administrator Delitech Automatyka.';
     }
 }

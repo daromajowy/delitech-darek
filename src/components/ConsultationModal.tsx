@@ -85,7 +85,7 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <h3 id="consultation-title" className="text-xl font-bold font-display text-ink">{"Zgłoszenie konsultacji zostało zapisane"}</h3>
-            <p className="text-sm text-ink/75 max-w-md mx-auto">{"Dziękujemy. Zgłoszenie trafiło do zespołu InteliSpaces. Skontaktujemy się, aby uzgodnić termin i sposób spotkania."}</p>
+            <p className="text-sm text-ink/75 max-w-md mx-auto">{"Dziękujemy. Zgłoszenie trafiło do zespołu Delitech Automatyka. Skontaktujemy się, aby uzgodnić termin i sposób spotkania."}</p>
             <div className="pt-4">
               <button
                 onClick={() => {

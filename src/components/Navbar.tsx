@@ -87,7 +87,7 @@ export function Navbar({ currentPage }: { currentPage: PageId }) {
           <a
             href={pageUrl('home')}
             className="primary-header__logo"
-            aria-label="InteliSpaces — strona główna"
+            aria-label="Delitech Automatyka — strona główna"
           >
             <Logo />
           </a>

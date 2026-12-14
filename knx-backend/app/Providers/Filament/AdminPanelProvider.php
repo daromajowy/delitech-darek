@@ -32,7 +32,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(PlannerLogin::class)
-            ->brandName(app()->environment('staging') ? 'InteliSpaces Staging · Projekty KNX' : 'InteliSpaces · Projekty KNX')
+            ->brandName(app()->environment('staging') ? 'InteliSpaces Staging · Projekty KNX' : 'Delitech Automatyka · Projekty KNX')
             ->brandLogo(fn () => view('brand'))
             ->brandLogoHeight('3rem')
             ->favicon(asset('planner/brand/favicon.svg'))
@@ -41,7 +41,7 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->navigationItems([
                 NavigationItem::make('Otwórz konfigurator')->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),
-                NavigationItem::make('Strona InteliSpaces')->url(fn () => config('app.website_url'))->icon('heroicon-o-home')->sort(100),
+                NavigationItem::make('Strona Delitech Automatyka')->url(fn () => config('app.website_url'))->icon('heroicon-o-home')->sort(100),
             ])
             ->colors([
                 'primary' => Color::Teal,
