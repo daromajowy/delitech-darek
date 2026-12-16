@@ -1,6 +1,5 @@
 import React from 'react';
 import { Blueprint, ChatCircleText, Handshake, SlidersHorizontal } from '@phosphor-icons/react';
-import { pageUrl } from '../site';
 import './HomeWorkflow.css';
 
 const steps = [
@@ -66,9 +65,6 @@ export function HomeWorkflow() {
             </li>
           ))}
         </ol>
-        <div className="home-workflow__contact">
-          <a href={pageUrl('contact')} className="home-workflow__cta">Porozmawiajmy o Twoim domu</a>
-        </div>
       </div>
     </section>
   );

@@ -58,10 +58,6 @@
 .home-workflow__details li { font-size: .9375rem; line-height: 1.55; text-wrap: pretty; }
 .home-workflow__details li + li { margin-top: 5px; }
 .home-workflow__details li::before { content: ''; display: inline-block; vertical-align: .18em; width: 4px; height: 4px; margin-right: .55em; border-radius: 50%; background: var(--workflow-olive); }
-.home-workflow__contact { margin-top: clamp(32px, 4vw, 56px); text-align: center; }
-.home-workflow__cta { display: inline-block; padding: 14px 22px; background: var(--color-accent); border-radius: 4px; color: var(--color-ink); font-weight: 700; text-decoration: none; }
-.home-workflow__cta:hover { background: var(--color-accent-hover); }
-.home-workflow__cta:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 
 @media (max-width: 760px) {
   .home-workflow__timeline { --axis: 6px; max-width: 490px; }
