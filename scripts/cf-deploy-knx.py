@@ -68,13 +68,12 @@ def validate_archive(path, commit):
 
 
 def health():
-    with urllib.request.urlopen(URL + '/admin/login', timeout=30) as response:
+    with common.health_request(URL + '/admin/login', timeout=30) as response:
         body = response.read(1024 * 1024).decode('utf-8', 'replace')
         if response.status != 200 or 'password' not in body or 'livewire' not in body:
             raise ValueError('KNX login health check failed')
-    request = urllib.request.Request(URL + '/api?api=projects', headers={'Accept': 'application/json'})
     try:
-        urllib.request.urlopen(request, timeout=20)
+        common.health_request(URL + '/api?api=projects', timeout=20, headers={'Accept': 'application/json'}).close()
     except urllib.error.HTTPError as error:
         if error.code == 401:
             return

@@ -81,6 +81,16 @@ class DeploymentTargetTests(unittest.TestCase):
         with patch.object(deploy.urllib.request, 'urlopen') as request:
             request.return_value.__enter__.return_value = response
             deploy.verify_http_health(config)
+            self.assertEqual(request.call_args.args[0].get_header('User-agent'), 'Delitech-Release-Health/1.0')
+
+    def test_only_dns_failures_are_retried(self):
+        dns = deploy.urllib.error.URLError(deploy.socket.gaierror())
+        denied = deploy.urllib.error.HTTPError('https://knx.delitech.pl/', 403, 'Denied', {}, None)
+        with patch.object(deploy.time, 'sleep'), patch.object(
+                deploy.urllib.request, 'urlopen', side_effect=[dns, denied]) as request:
+            with self.assertRaises(deploy.urllib.error.HTTPError):
+                deploy.health_request('https://knx.delitech.pl/', 5)
+            self.assertEqual(request.call_count, 2)
 
 class ReleaseSafetyTests(unittest.TestCase):
     def archive(self, extra=None, change=None, commit=SHA):

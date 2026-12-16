@@ -7,7 +7,7 @@ import urllib.request
 
 
 def read(url):
-    request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache'})
+    request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'Delitech-Release-Health/1.0'})
     with urllib.request.urlopen(request, timeout=15) as response:
         return json.load(response)
 

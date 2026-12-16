@@ -5,9 +5,11 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import socket
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -144,10 +146,23 @@ def unpack(path, destination):
             output.chmod(0o644)
 
 
+def health_request(url, timeout, headers=None):
+    """Identify release checks and retry only DNS lookups during propagation."""
+    request = urllib.request.Request(url, headers={
+        'User-Agent': 'Delitech-Release-Health/1.0', 'Cache-Control': 'no-cache', **(headers or {})})
+    for attempt in range(8):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.URLError as error:
+            if not isinstance(error.reason, socket.gaierror) or attempt == 7:
+                raise
+            time.sleep(1)
+
+
 def verify_http_health(config):
     deployment_target(config)
     url = config['url']
-    with urllib.request.urlopen(url, timeout=30) as response:
+    with health_request(url, timeout=30) as response:
         body = response.read(1024 * 1024).decode('utf-8', 'replace')
         if (response.status != 200 or response.url.rstrip('/') != url.rstrip('/')
                 or '__INTELISPACES__' not in body or 'id="root"' not in body or '/wp-content/' in body):
