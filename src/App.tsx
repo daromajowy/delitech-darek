@@ -137,7 +137,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-ink">
-      {siteConfig()?.preview && <div role="status" className="bg-ink text-white text-center text-xs py-2 px-4">Podgląd roboczy · formularze nie wysyłają danych. <a className="underline" href="https://intelispaces.pl/">Otwórz stronę produkcyjną</a></div>}
+      {siteConfig()?.preview && <div role="status" className="bg-ink text-white text-center text-xs py-2 px-4">Podgląd roboczy · formularze nie wysyłają danych. <a className="underline" href="https://automatyka.delitech.pl/">Otwórz stronę produkcyjną</a></div>}
       {/* Sticky Header & Navigation */}
       <Navbar
         currentPage={currentPage}

@@ -63,7 +63,7 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
       for (const [id,page] of Object.entries(pages)) {
         const html = fs.readFileSync(path.join(fixture,'dist',page.path,'index.html'),'utf8');
         if (retiredPages[id]) {
-          assert.ok(!sitemap.includes(`<loc>https://intelispaces.pl${page.path}</loc>`));
+          assert.ok(!sitemap.includes(`<loc>https://automatyka.delitech.pl${page.path}</loc>`));
           assert.match(html, /name="robots" content="noindex"/);
           assert.ok(!html.includes('id="root"'), 'A retired category must not publish its content');
           continue;
@@ -72,14 +72,14 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
           if (href.startsWith(base)) assert.doesNotMatch(href.slice(base.length), /^(?:homes|offices)(?:\/|#|$)/);
         }
         assert.ok(html.includes(`<title>${page.title}</title>`));
-        const canonical = 'https://intelispaces.pl' + page.path;
+        const canonical = 'https://automatyka.delitech.pl' + page.path;
         assert.ok(html.includes(`rel="canonical" href="${canonical}"`));
         assert.ok(html.includes(`property="og:url" content="${canonical}"`));
         assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, page.path);
         const entity = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
         assert.ok(entity['@graph'].some(item => item.url === canonical));
         if (page.previousPath) {
-          assert.ok(!sitemap.includes(`<loc>https://intelispaces.pl${page.previousPath}</loc>`));
+          assert.ok(!sitemap.includes(`<loc>https://automatyka.delitech.pl${page.previousPath}</loc>`));
           const redirect = fs.readFileSync(path.join(fixture,'dist',page.previousPath,'index.html'),'utf8');
           let destination;
           runInNewContext(redirect.match(/<script>(.*?)<\/script>/s)[1],
@@ -89,10 +89,10 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
         assert.ok(!html.includes('/wp-content/') && !html.includes('STARY TEKST Z EKSPORTU'));
         const config = JSON.parse(html.match(/globalThis\.__INTELISPACES__=(.*?);<\/script>/)[1]);
         assert.equal(config.preview,preview);
-        assert.equal(config.endpoint,preview?undefined:'https://knx.intelispaces.pl/api/inquiries');
+        assert.equal(config.endpoint,preview?undefined:'https://knx.delitech.pl/api/inquiries');
         assert.ok(!Object.hasOwn(config,'values'));
         assert.equal(config.urls.team,base+'zespol/');
-        assert.equal(config.plannerUrl,preview?'https://knx-staging.intelispaces.pl/editor':'https://knx.intelispaces.pl/');
+        assert.equal(config.plannerUrl,preview?'https://knx-staging.intelispaces.pl/editor':'https://knx.delitech.pl/');
       }
       for (const [route, hash, target] of [
         ['homes','','co-moze-twoj-dom/#sceny'], ['homes','#rytm-dnia','co-moze-twoj-dom/#sceny'],

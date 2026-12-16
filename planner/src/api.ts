@@ -3,8 +3,8 @@ const meta = (name: string) => typeof document === 'undefined' ? undefined : doc
 let csrf = meta('csrf-token') || '';
 export const isDemo = import.meta.env?.VITE_KNX_DEMO === '1';
 const base = meta('knx-api') || '/api';
-export const panelUrl = meta('knx-panel') || (isDemo ? 'https://knx.intelispaces.pl/admin' : '/admin');
-export const websiteUrl = meta('knx-website') || 'https://intelispaces.pl/';
+export const panelUrl = meta('knx-panel') || (isDemo ? 'https://knx.delitech.pl/admin' : '/admin');
+export const websiteUrl = meta('knx-website') || 'https://automatyka.delitech.pl/';
 export async function apiFetch(endpoint: string, init: RequestInit = {}) {
   if (import.meta.env?.VITE_KNX_DEMO === '1') {
     const { demoFetch } = await import('./demo');

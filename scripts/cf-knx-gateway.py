@@ -11,7 +11,7 @@ def install(app, url):
     allowed = Path('/home/horcwnciix/domains/intelispaces.pl/public_html')
     if app not in {allowed / 'knx/app', allowed / 'knx-staging/app'}:
         raise ValueError('Unexpected application gateway target')
-    host = 'knx.intelispaces.pl' if app == allowed / 'knx/app' else 'knx-staging.intelispaces.pl'
+    host = 'knx.delitech.pl' if app == allowed / 'knx/app' else 'knx-staging.intelispaces.pl'
     if url != 'https://' + host or app.is_symlink():
         raise ValueError('Unexpected application gateway host')
     root = app.parent
@@ -20,16 +20,27 @@ def install(app, url):
     # The main site and the app share this directory on CF. Only the old
     # public guide URL should redirect; the app must still open its login.
     guide_redirect = ''
-    if host == 'knx.intelispaces.pl':
-        guide_redirect = ('RewriteCond %{HTTP_HOST} ^(?:www\\.)?intelispaces\\.pl$ [NC]\n'
-                          'RewriteRule ^(?:index\\.html)?$ https://intelispaces.pl/standard-knx/ [R=301,END]\n')
-    planner_hosts = (r'(?:knx\.|www\.)?intelispaces\.pl' if host == 'knx.intelispaces.pl' else re.escape(host))
+    if host == 'knx.delitech.pl':
+        guide_redirect = ('RewriteCond %{HTTP_HOST} ^(?:automatyka\\.delitech\\.pl|(?:www\\.)?intelispaces\\.pl)$ [NC]\n'
+                          'RewriteRule ^(?:index\\.html)?$ https://automatyka.delitech.pl/standard-knx/ [R=301,END]\n')
+    planner_hosts = (r'(?:(?:knx|automatyka)\.delitech\.pl|(?:knx\.|www\.)?intelispaces\.pl)' if host == 'knx.delitech.pl' else re.escape(host))
     contents = {
         'index.php': '<?php\n// ' + SIGNATURE + '\nrequire __DIR__.\'/app/public/index.php\';\n',
         '.htaccess': '# ' + SIGNATURE + '\nOptions -Indexes\nRewriteEngine On\n'
+        + 'RewriteRule ^(?:app|cgi-bin)(?:/|$) - [F,END,NC]\nRewriteRule (^|/)\\.(?!well-known/) - [F,END]\n'
         + guide_redirect
         + 'RewriteCond %{HTTP_HOST} ^' + planner_hosts + '$ [NC]\n'
         + 'RewriteRule ^planner(?:/index\\.html|/?)$ ' + url + '/editor [R=302,END]\n'
+        + ('RewriteCond %{HTTP_HOST} ^knx\\.intelispaces\\.pl$ [NC]\n'
+           'RewriteCond %{HTTPS} =on\n'
+           'RewriteRule ^api(?:/inquiries)?/?$ index.php [END]\n'
+           'RewriteCond %{HTTP_HOST} ^knx\\.intelispaces\\.pl$ [NC]\n'
+           'RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$\n'
+           'RewriteCond %{REQUEST_URI} !^/(?:api(?:/|$)|\\.well-known/|deployment\\.json$|release\\.json$)\n'
+           'RewriteRule ^ https://knx.delitech.pl%{REQUEST_URI} [R=302,END,NE]\n'
+           'RewriteCond %{HTTP_HOST} ^knx\\.intelispaces\\.pl$ [NC]\n'
+           'RewriteRule ^(?!(?:\\.well-known/|deployment\\.json$|release\\.json$)) - [F,END]\n'
+           if host == 'knx.delitech.pl' else '')
         + 'RewriteCond %{HTTP_HOST} !^' + re.escape(host) + '$ [NC]\nRewriteRule ^index\\.php$ - [F,END]\n'
         + 'RewriteCond %{HTTP_HOST} !^' + re.escape(host) + '$ [NC]\nRewriteRule ^ - '
         + ('[F,END]\n' if host.startswith('knx-staging.') else '[L]\n')

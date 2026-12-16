@@ -38,7 +38,7 @@ export async function demoFetch(endpoint:string, init:RequestInit = {}):Promise<
     project.attachments=project.attachments.filter(file=>file.id!==data.id); files.delete(data.id); project.revision++;
     return json({project:clone(project)});
   }
-  if(action==='submit') return json({error:'To podgląd. Przekazanie briefu wymaga zalogowania na knx.intelispaces.pl.'},422);
+  if(action==='submit') return json({error:'To podgląd. Przekazanie briefu wymaga zalogowania na knx.delitech.pl.'},422);
   if(action==='logout') return json({ok:true});
   return json({error:'Ta operacja jest dostępna po zalogowaniu do konfiguratora.'},422);
 }

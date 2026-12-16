@@ -46,10 +46,10 @@ class DeploymentTargetTests(unittest.TestCase):
     def test_staging_rewrites_forms_and_links_without_changing_production_package(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            html = '<head></head><body>https://knx.intelispaces.pl/api/inquiries https://intelispaces.pl/contact/</body>'
+            html = '<head></head><body>https://knx.delitech.pl/api/inquiries https://automatyka.delitech.pl/contact/</body>'
             (folder / 'index.html').write_text(html, encoding='utf-8')
-            (folder / 'sitemap.xml').write_text('https://intelispaces.pl/contact/')
-            (folder / '.htaccess').write_text('https://intelispaces.pl https://knx.intelispaces.pl intelispaces\\.pl')
+            (folder / 'sitemap.xml').write_text('https://automatyka.delitech.pl/contact/')
+            (folder / '.htaccess').write_text('https://automatyka.delitech.pl https://knx.delitech.pl intelispaces\\.pl')
             deploy.prepare_environment(folder, self.config('production'), SHA)
             self.assertEqual((folder / 'index.html').read_text(encoding='utf-8'), html)
             config = {**self.config('staging'), **deploy.TARGETS['staging']}
@@ -59,7 +59,7 @@ class DeploymentTargetTests(unittest.TestCase):
             self.assertIn('https://staging.intelispaces.pl/contact/', result)
             self.assertIn('data-staging-banner', result)
             self.assertIn('noindex,nofollow,noarchive', result)
-            self.assertNotIn('https://knx.intelispaces.pl', result)
+            self.assertNotIn('https://knx.delitech.pl', result)
             self.assertEqual((folder / 'robots.txt').read_text(), 'User-agent: *\nDisallow: /\n')
 
     def test_production_rejects_login_redirect_and_empty_page(self):

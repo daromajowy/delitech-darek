@@ -18,7 +18,7 @@ def main():
     if not re.fullmatch(r'[a-f0-9]{40}', commit) or environment not in {'staging', 'production'}:
         raise ValueError('Invalid release identity or environment')
     urls = (['https://staging.intelispaces.pl', 'https://knx-staging.intelispaces.pl'] if environment == 'staging'
-            else ['https://intelispaces.pl', 'https://knx.intelispaces.pl'])
+            else ['https://automatyka.delitech.pl', 'https://knx.delitech.pl'])
     request_id = int(os.environ['DEPLOYMENT_ID']) if os.environ.get('DEPLOYMENT_ID') else None
     for attempt in range(36):
         try:

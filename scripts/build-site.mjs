@@ -62,9 +62,9 @@ if (preview) {
 <title>Logowanie do Projektanta KNX | Delitech Automatyka</title>
 </head><body><p><a href="${previewPlannerUrl}">Przejdź do logowania do testowego Projektanta KNX</a></p></body></html>\n`);
 }
-fs.writeFileSync(`${out}/robots.txt`, preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /\nSitemap: https://intelispaces.pl/sitemap.xml\n');
+fs.writeFileSync(`${out}/robots.txt`, preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /\nSitemap: https://automatyka.delitech.pl/sitemap.xml\n');
 const published = Object.entries(pages).filter(([key]) => !retiredPages[key]);
-fs.writeFileSync(`${out}/sitemap.xml`, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+published.map(([,page])=>`<url><loc>https://intelispaces.pl${page.path}</loc></url>`).join('')+'</urlset>');
+fs.writeFileSync(`${out}/sitemap.xml`, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+published.map(([,page])=>`<url><loc>https://automatyka.delitech.pl${page.path}</loc></url>`).join('')+'</urlset>');
 fs.writeFileSync(`${out}/404.html`, '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Nie znaleziono strony</title><h1>Nie znaleziono strony</h1><p><a href="'+base+'">Wróć do Delitech Automatyka</a></p></html>');
 if (!preview) {
   const rules = [];

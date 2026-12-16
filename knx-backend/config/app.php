@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'website_url' => env('WEBSITE_URL', 'https://intelispaces.pl/'),
+    'website_url' => env('WEBSITE_URL', 'https://automatyka.delitech.pl/'),
 
     /*
     |--------------------------------------------------------------------------

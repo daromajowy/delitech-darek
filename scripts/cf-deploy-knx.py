@@ -22,7 +22,7 @@ spec.loader.exec_module(gateway)
 PHP = '/opt/alt/php84/usr/bin/php'
 WEB = Path('/home/horcwnciix/domains/intelispaces.pl/public_html')
 APP = WEB / 'knx/app'
-URL = 'https://knx.intelispaces.pl'
+URL = 'https://knx.delitech.pl'
 REQUIRED = {'artisan', 'composer.lock', 'vendor/autoload.php', 'public/planner/.vite/manifest.json',
             'app/Http/Controllers/PlannerController.php', 'resources/views/planner.blade.php'}
 

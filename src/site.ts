@@ -20,8 +20,8 @@ export function createSiteConfig(page: PageId, base: string, preview: boolean): 
   return {
     page,
     urls: Object.fromEntries(Object.entries(pages).map(([key, entry]) => [key, base + entry.path.slice(1)])) as Record<PageId, string>,
-    endpoint: preview ? undefined : 'https://knx.intelispaces.pl/api/inquiries',
-    plannerUrl: preview ? previewPlannerUrl : 'https://knx.intelispaces.pl/',
+    endpoint: preview ? undefined : 'https://knx.delitech.pl/api/inquiries',
+    plannerUrl: preview ? previewPlannerUrl : 'https://knx.delitech.pl/',
     preview,
   };
 }
@@ -33,7 +33,7 @@ export function pageFromPath(pathname: string, base = '/'): PageId {
 }
 
 export function plannerUrl(): string {
-  return siteConfig()?.plannerUrl || 'https://knx.intelispaces.pl/';
+  return siteConfig()?.plannerUrl || 'https://knx.delitech.pl/';
 }
 
 export function pageUrl(page: PageId, hash?: string): string {
@@ -42,7 +42,7 @@ export function pageUrl(page: PageId, hash?: string): string {
 
 export async function submitInquiry(values: Record<string, unknown>): Promise<string> {
   const config = siteConfig();
-  if (!config?.endpoint) throw new Error('To podgląd strony. Aby przesłać zgłoszenie, otwórz intelispaces.pl.');
+  if (!config?.endpoint) throw new Error('To podgląd strony. Aby przesłać zgłoszenie, otwórz automatyka.delitech.pl.');
   const body = new FormData();
   body.set('payload', JSON.stringify(values));
   const response = await fetch(config.endpoint, { method: 'POST', body, credentials: 'omit', headers: { Accept: 'application/json' } });

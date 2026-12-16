@@ -13,10 +13,10 @@ import urllib.request
 
 ROOT = Path('/home/horcwnciix/domains/intelispaces.pl/public_html')
 WORK = Path('/home/horcwnciix/intelispaces-deploy')
-URL = 'https://intelispaces.pl/'
+URL = 'https://automatyka.delitech.pl/'
 TARGETS = {
     'production': {'root': str(ROOT), 'url': URL, 'knx_root': str(ROOT / 'knx/app'),
-                   'knx_url': 'https://knx.intelispaces.pl', 'work': str(WORK),
+                   'knx_url': 'https://knx.delitech.pl', 'work': str(WORK),
                    'database': 'horcwnciix_knx', 'trigger': 'manual-promotion'},
     'staging': {'root': str(ROOT / 'staging'), 'url': 'https://staging.intelispaces.pl/',
                 'knx_root': str(ROOT / 'knx-staging/app'), 'knx_url': 'https://knx-staging.intelispaces.pl',
@@ -62,17 +62,20 @@ def prepare_environment(folder, config, commit):
         return
     for file in folder.rglob('*.html'):
         text = file.read_text(encoding='utf-8')
-        text = text.replace('https://knx.intelispaces.pl', config['knx_url'])
-        text = text.replace('https://intelispaces.pl', config['url'].rstrip('/'))
+        text = text.replace('https://knx.delitech.pl', config['knx_url'])
+        text = text.replace('https://automatyka.delitech.pl', config['url'].rstrip('/'))
         text = text.replace('</head>', '<meta name="robots" content="noindex,nofollow,noarchive"></head>')
         text = text.replace('</body>', staging_banner(commit) + '</body>')
         file.write_text(text, encoding='utf-8')
     (folder / 'robots.txt').write_text('User-agent: *\nDisallow: /\n')
     sitemap = folder / 'sitemap.xml'
-    sitemap.write_text(sitemap.read_text().replace('https://intelispaces.pl', config['url'].rstrip('/')))
+    sitemap.write_text(sitemap.read_text().replace('https://automatyka.delitech.pl', config['url'].rstrip('/')))
     htaccess = folder / '.htaccess'
-    text = htaccess.read_text(encoding='utf-8').replace('https://knx.intelispaces.pl', config['knx_url'])
-    text = text.replace('https://intelispaces.pl', config['url'].rstrip('/')).replace('intelispaces\\.pl', 'staging\\.intelispaces\\.pl')
+    text = htaccess.read_text(encoding='utf-8').replace('https://knx.delitech.pl', config['knx_url'])
+    text = text.replace('https://automatyka.delitech.pl', config['url'].rstrip('/')).replace('automatyka\\.delitech\\.pl', 'staging\\.intelispaces\\.pl')
+    if '# BEGIN legacy web' in text:
+        before, legacy = text.split('# BEGIN legacy web', 1)
+        text = before + legacy.split('# END legacy web', 1)[1]
     # CF also exposes subdomain directories beneath the main site's root.
     # Reject that alias in this directory, where its own rewrite rules apply.
     text = text.replace('RewriteRule ^ - [L]\n', 'RewriteRule ^ - [F,END]\n', 1)

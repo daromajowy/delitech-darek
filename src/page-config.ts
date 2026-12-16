@@ -1,7 +1,7 @@
 import type { PageId } from './types';
 
 // Adresy i metadane stron. Treści widoczne na stronie edytujemy w src/pages i src/components.
-export const siteOrigin = 'https://intelispaces.pl';
+export const siteOrigin = 'https://automatyka.delitech.pl';
 export const pages: Record<PageId, { path: string; previousPath?: string; title: string; description: string }> = {
   home: {
     path: '/',
