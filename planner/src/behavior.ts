@@ -97,7 +97,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
 
 export const sceneIdeas = [
   { name: 'Kino', icon: 'Clapperboard', description: 'Przygaszone światło i zamknięte osłony.' },
-  { name: 'Wieczór', icon: 'Sunrise', description: 'Nastrojowe oświetlenie i spokojny wieczór.' },
+  { name: 'Wieczór', icon: 'Sunset', description: 'Nastrojowe oświetlenie i spokojny wieczór.' },
   { name: 'Noc', icon: 'Moon', description: 'Delikatne światło na drogę i cisza.' },
   { name: 'Wyjście', icon: 'LogOut', description: 'Wyłączenie wybranych świateł.' },
   { name: 'Poranek', icon: 'Sunrise', description: 'Jasne wnętrze na początek dnia.' },

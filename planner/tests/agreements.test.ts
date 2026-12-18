@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectAgreements } from '../src/agreements';
+import { projectAgreements, sceneLaunchLabels } from '../src/agreements';
 import { addControlPoint, emptyRoom, newCircuit, newPoint, newProject, newScene, normalizeProject } from '../src/model';
 
 test('agreements describe the whole saved brief including other rooms, panel pages, sensor rules and source gestures', () => {
@@ -47,6 +47,10 @@ test('agreements describe the whole saved brief including other rooms, panel pag
   assert.match(text('scenes'),/Salon · Parter, Salon · Piętro/);
   assert.match(text('scenes'),/Salon · Piętro · Wnęka · 30%/);
   assert.match(text('scenes'),/Przytrzymanie/);
+  const launches = sceneLaunchLabels(project).get(cinema.id)!;
+  assert.match(launches, /P07 · Funkcja 1 · Światło · Przytrzymanie/);
+  assert.match(launches, /< 75 lx/);
+  assert.doesNotMatch(launches, /secret-|rule-id/);
   assert.match(text('scenes'),/Czujka przy wejściu/);
   assert.equal(section('integrations').entries.length,1);
   assert.match(text('integrations'),/Sceny głosowe/);
@@ -76,4 +80,29 @@ test('the register keeps unassigned legacy points, dangling links and explicit o
     assert.ok(text.includes(phrase),phrase);
   }
   assert.doesNotMatch(text,/lost-(file|room|target)-id/);
+});
+
+test('scene documentation combines declared triggers with real key assignments and leaves empty scenes unresolved', () => {
+  const p = newProject();
+  const salon = emptyRoom('Salon', 'Parter');
+  p.rooms.push(salon);
+  const scene = newScene(['Wieczór', 'Sunset', 'Dom']);
+  const other = newScene(['Poranek', 'Sunrise', 'Dom']);
+  p.scenes.push(scene, other);
+  const point = newPoint(salon.id);
+  point.code = 'P01';
+  point.bindings[0].target = scene.id;
+  point.bindings[0].action = 'Uruchom scenę';
+  point.bindings[1].target = other.id;
+  point.bindings[1].action = 'Do ustalenia';
+  p.points.push(point);
+  const label = 'P01 · Klawisz 1 · Naciśnięcie';
+  assert.equal(sceneLaunchLabels(p).get(scene.id), label);
+  assert.equal(sceneLaunchLabels(p).get(other.id), '');
+  const rows = projectAgreements(p).find(s => s.id === 'scenes')!.entries;
+  assert.equal(rows[1].fields.find(f => f.label === 'Uruchamianie')?.value, 'Do ustalenia');
+  scene.triggers.push('Harmonogram');
+  assert.equal(sceneLaunchLabels(p).get(scene.id), 'Harmonogram\n' + label);
+  point.bindings[0].target = '';
+  assert.equal(sceneLaunchLabels(p).get(scene.id), 'Harmonogram');
 });

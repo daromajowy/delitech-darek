@@ -8,6 +8,7 @@ import { issues, sensors, summary, targets, type Project } from "./model";
 import { circuitCodes } from './circuit-plan';
 import { pointPhoto } from "./documents";
 import { isLsTouch, touchPages, touchBindingLabel } from "./touch-pages";
+import { sceneLaunchLabels } from './agreements';
 import { sceneRoomsLabel } from './scene-rooms';
 
 async function base64(url: string) {
@@ -173,7 +174,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   table(
     ["Inwestycja", "Ustalenia"],
     [
-      ["Typ / powierzchnia", `${p.type} · ${p.area ?? "Do ustalenia"} m²`],
+      ["Typ / powierzchnia", `${p.type} · ${p.area == null ? "Do ustalenia" : p.area + " m²"}`],
       ["Etap / uruchomienie", `${p.stage} · ${p.date || "Do ustalenia"}`],
       [
         "Kontakt",
@@ -201,6 +202,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   );
   page();
   title("Przyciski, czujniki i punkty sterowania");
+  const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   for (const pt of p.points) {
     const rows = pt.bindings.reduce((n, b) => n + 1 + (b.hold ? 1 : 0) + Math.ceil((b.notes?.length ?? 0) / 95), 0);
@@ -283,7 +285,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   table(
     ["Scena / uruchamianie", "Działania, warunki i wyjątki"],
     p.scenes.map((s) => [
-      `${s.name} · ${s.area}\nPomieszczenia: ${sceneRoomsLabel(p, s)}\n${s.priority}\n${s.triggers.join(", ") || "Wyzwalanie do ustalenia"}`,
+      `${s.name} · ${s.area}\nPomieszczenia: ${sceneRoomsLabel(p, s)}\n${s.priority}\n${launches.get(s.id) || "Wyzwalanie do ustalenia"}`,
       [
         s.actions.length
           ? s.actions
@@ -355,6 +357,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   const book = new ExcelJS.Workbook();
   book.creator = "Delitech Automatyka";
   book.created = new Date();
+  const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   const sheet = (
     name: string,
@@ -501,7 +504,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         s.name,
         s.area,
         s.priority,
-        s.triggers.join(", ") || "Do ustalenia",
+        launches.get(s.id) || "Do ustalenia",
         lookup.get(b.target) ?? "Do ustalenia",
         b.action,
         s.exception ? "Tak" : "Nie",

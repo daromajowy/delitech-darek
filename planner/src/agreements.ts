@@ -69,6 +69,42 @@ function pointGroup(point: Point, file: (id: string) => string, describe: Descri
   return { title: join(point.code, point.name) || 'Punkt sterowania', fields, icon: point.detector ? pointIcon(point) : 'PanelTop' };
 }
 
+function assignedSceneSources(p: Project, describePoint: (point: Point) => string) {
+  const sceneSources = new Map<string, AgreementField[]>();
+  const addSource = (command: Command, label: string, value: string) => {
+    if (command.action !== 'Uruchom scenę') return;
+    const list = sceneSources.get(command.target) ?? [];
+    list.push({ label, value });
+    sceneSources.set(command.target, list);
+  };
+  for (const pt of p.points) {
+    const location = describePoint(pt);
+    pt.bindings.forEach((b, i) => {
+      const key = join(`${isLsTouch(pt) ? 'Funkcja' : 'Klawisz'} ${i + 1}`, b.label);
+      addSource(b, location, join(key, isLsTouch(pt) ? 'Dotknięcie' : 'Naciśnięcie'));
+      if (b.hold) addSource(b.hold, location, join(key, 'Przytrzymanie'));
+    });
+    for (const rule of pt.detector?.rules ?? []) {
+      for (const action of rule.actions) addSource(action, location, detectorRuleLabel(rule));
+    }
+  }
+  for (const scene of p.scenes) {
+    for (const action of scene.actions) addSource(action, 'Inna scena', scene.name);
+  }
+  return sceneSources;
+}
+
+// The scene table is a summary. Full assignments are listed on the devices' pages.
+export function sceneLaunchLabels(p: Project): Map<string, string> {
+  const sources = assignedSceneSources(p, pt => pt.code || pt.name || 'Punkt sterowania');
+  return new Map(p.scenes.map(scene => {
+    const links = sources.get(scene.id) ?? [];
+    const lines = links.slice(0, 4).map(({ label, value }) => join(label, value));
+    if (links.length > lines.length) lines.push('… (+' + (links.length - lines.length) + ')');
+    return [scene.id, [scene.triggers.join(', '), ...lines].filter(Boolean).join('\n')];
+  }));
+}
+
 export function projectAgreements(p: Project, issues = reviewItems(p)): AgreementSection[] {
   const codes = circuitCodes(p);
   const files = new Map(p.attachments.map(a => [a.id, a.name]));
@@ -106,27 +142,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   for (const room of p.rooms) {
     if (room.floor && !roomFloor(p, room) && !floors.some(f => f.name === room.floor)) floors.push({ id: room.floor, name: room.floor });
   }
-  const sceneSources = new Map<string, AgreementField[]>();
-  const addSource = (command: Command, label: string, value: string) => {
-    if (command.action !== 'Uruchom scenę') return;
-    const list = sceneSources.get(command.target) ?? [];
-    list.push({ label, value });
-    sceneSources.set(command.target, list);
-  };
-  for (const pt of p.points) {
-    const location = join(roomNames.get(pt.roomId), pt.code, pt.name);
-    pt.bindings.forEach((b, i) => {
-      const key = join(`${isLsTouch(pt) ? 'Funkcja' : 'Klawisz'} ${i + 1}`, b.label);
-      addSource(b, location, join(key, isLsTouch(pt) ? 'Dotknięcie' : 'Naciśnięcie'));
-      if (b.hold) addSource(b.hold, location, join(key, 'Przytrzymanie'));
-    });
-    for (const rule of pt.detector?.rules ?? []) {
-      for (const action of rule.actions) addSource(action, location, detectorRuleLabel(rule));
-    }
-  }
-  for (const scene of p.scenes) {
-    for (const action of scene.actions) addSource(action, 'Inna scena', scene.name);
-  }
+  const sceneSources = assignedSceneSources(p, pt => join(roomNames.get(pt.roomId), pt.code, pt.name));
   const documents: AgreementEntry[] = p.attachments.map(a => ({
     title: a.name, meta: join(a.mime, a.size < 1024 * 1024 ? measure(a.size / 1024, 'KB') : measure(a.size / (1024 * 1024), 'MB')), fields: [], groups: [],
   }));
@@ -162,7 +178,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
       const sources = sceneSources.get(s.id) ?? [];
       const groups = [{ title: 'Działania', icon: 'ListTree', fields: commandFields(s.actions, describe) }, { title: 'Przypisane wywołania', icon: 'MousePointer2', fields: sources }];
       return { title: s.name, meta: join(s.area, s.priority), groups: groups.filter(g => g.fields.length), fields: details(
-        ['Pomieszczenia', names.join(', ')], ['Uruchamianie', s.triggers.join(', ')],
+        ['Pomieszczenia', names.join(', ')], ['Uruchamianie', s.triggers.join(', ') || (sources.length ? undefined : pending)],
         ['Pierwszeństwo ręcznego sterowania', s.exception ? 'Tak' : 'Nie'], ['Uwagi i wyjątki', s.notes],
       ) };
     }) },
