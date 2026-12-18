@@ -105,6 +105,9 @@ class PlannerPasswordResetTest extends TestCase
         Mail::assertSent(PlannerPasswordLink::class, fn (PlannerPasswordLink $mail): bool => $mail->hasTo($user->email)
             && $mail->mailer === 'sendmail'
             && str_starts_with($mail->url, 'https://knx.delitech.pl/admin/password-reset/reset?'));
+        $message = Mail::sent(PlannerPasswordLink::class)->first();
+        $message->assertFrom('biuro@intelispaces.pl', 'Delitech Automatyka');
+        $this->assertTrue($message->hasReplyTo('automatyka@delitech.pl', 'Delitech Automatyka'));
         $this->assertSame('log', config('mail.default'));
     }
 

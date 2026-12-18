@@ -30,7 +30,8 @@ class PlannerPasswordLink extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            from: new Address('automatyka@delitech.pl', 'Delitech Automatyka'),
+            from: new Address('biuro@intelispaces.pl', 'Delitech Automatyka'),
+            replyTo: [new Address('automatyka@delitech.pl', 'Delitech Automatyka')],
             subject: 'Projektant KNX – ustaw nowe hasło',
         );
     }
