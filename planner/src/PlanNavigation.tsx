@@ -4,7 +4,8 @@ import { roomIcon, type Room } from './model';
 import { roomColorStyle } from './room-colors';
 import { useHorizontalWheel } from './useHorizontalWheel';
 
-export function RoomStrip({ rooms, current, select, inScene, showRooms }: {
+export function RoomStrip({ rooms, current, select, inScene, showRooms, hover }: {
+  hover?: string;
   rooms: Room[]; current?: string; select: (id: string) => void; inScene: string[]; showRooms: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,7 +23,7 @@ export function RoomStrip({ rooms, current, select, inScene, showRooms }: {
       const included = inScene.includes(room.id);
       const label = [room.name, room.area != null && room.area.toLocaleString('pl') + ' m²', included && 'W wybranej scenie'].filter(Boolean).join(' · ');
       return <button key={room.id} type="button" aria-label={label} title={label} style={roomColorStyle(room)}
-        aria-pressed={room.id === current} data-in-scene={included} onClick={() => select(room.id)}>
+        aria-pressed={room.id === current} data-drop-room={room.id} data-drop-active={room.id === hover} data-in-scene={included} onClick={() => select(room.id)}>
         <Icon name={roomIcon(room.name)} size={19}/><span>{room.name}</span>
       </button>;
     })}

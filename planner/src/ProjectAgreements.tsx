@@ -8,16 +8,18 @@ import { AgreementCover, AgreementEquipment } from './AgreementVisuals';
 import { roomColorStyle } from './room-colors';
 import './agreements.css';
 
-function Fields({ fields }: { fields: AgreementField[] }) {
+function Fields({ fields, resolve }: { fields: AgreementField[]; resolve?: (index: number) => void }) {
   if (!fields.length) return null;
   return <dl className="agreements-fields">{fields.map((field, index) =>
-    <div key={index}><dt>{field.label}</dt><dd>{field.value}</dd></div>
+    <div key={index}><dt>{field.label}</dt><dd>{field.issueIndex !== undefined && resolve
+      ? <button className="agreement-correction" type="button" onClick={() => resolve(field.issueIndex!)}>{field.value}<Icon name="ArrowRight" size={14}/></button>
+      : field.value}</dd></div>
   )}</dl>;
 }
 
-function EntryBody({ entry }: { entry: AgreementEntry }) {
+function EntryBody({ entry, resolve }: { entry: AgreementEntry; resolve: (index: number) => void }) {
   return <div className="agreements-entry-body">
-    <Fields fields={entry.fields}/>
+    <Fields fields={entry.fields} resolve={resolve}/>
     {entry.groups.map((group, index) => <section key={index} className="agreements-group">
       <h5>{group.icon && <Icon name={group.icon} size={15}/>} {group.title}</h5>
       <Fields fields={group.fields}/>
@@ -28,10 +30,11 @@ function EntryBody({ entry }: { entry: AgreementEntry }) {
 export function ProjectAgreements({ project, openHandoff, jump, openPlan, showScene }: {
   project: Project; openHandoff: () => void; jump: (item: ReviewItem) => void; openPlan: () => void; showScene: (id: string) => void;
 }) {
-  const sections = useMemo(() => projectAgreements(project), [project]);
+  const issues = useMemo(() => reviewItems(project), [project]);
+  const sections = useMemo(() => projectAgreements(project, issues), [project, issues]);
+  const resolve = (index: number) => jump(issues[index]);
   const rooms = sections.find(s => s.id === 'rooms')?.entries ?? [];
   const pendingCount = sections.find(s => s.id === 'pending')?.entries.reduce((sum, e) => sum + e.fields.length, 0) ?? 0;
-  const issues = useMemo(() => reviewItems(project), [project]);
   const prefix = useId();
   const documentRef = useRef<HTMLDivElement>(null);
   const navRef = useSidebarViewport(781);
@@ -108,7 +111,7 @@ export function ProjectAgreements({ project, openHandoff, jump, openPlan, showSc
         {project.scenes.slice(0, 3).map(scene => <button key={scene.id} onClick={() => showScene(scene.id)}>
           <Icon name={scene.icon}/><span>{scene.name}<small>Liczba działań · {scene.actions.length}</small></span><Icon name="ArrowRight" size={15}/>
         </button>)}
-        {!project.scenes.length && <button onClick={() => jump({ step: 1, label: 'Sceny' })}>Dodaj pierwszą scenę</button>}
+        {!project.scenes.length && <button onClick={() => jump({ step: 1, label: 'Sceny', openScenes: true })}>Dodaj pierwszą scenę</button>}
         {project.scenes.length > 3 && <button onClick={() => navigate('scenes')}>Wszystkie sceny ({project.scenes.length})</button>}
       </section>
       <section><h3><Icon name="TriangleAlert"/>Do ustalenia</h3>
@@ -170,11 +173,11 @@ export function ProjectAgreements({ project, openHandoff, jump, openPlan, showSc
                 </span>}
                 {scene && <small className="agreement-action-count" title="Liczba działań">{scene.actions.length}<Icon name="ListTree" size={13}/></small>}</>;
               if (foldEntries && hasBody) return <details id={id} key={index} data-agreement-entry="" onToggle={syncExpansion}>
-                <summary>{title}<Icon name="ChevronDown" size={15}/></summary><EntryBody entry={entry}/>
+                <summary>{title}<Icon name="ChevronDown" size={15}/></summary><EntryBody entry={entry} resolve={resolve}/>
               </details>;
               return <article id={id} key={index} data-agreement-entry="">
                 <h4 tabIndex={-1}>{title}</h4>
-                {hasBody && <EntryBody entry={entry}/>}
+                {hasBody && <EntryBody entry={entry} resolve={resolve}/>}
               </article>;
             })}</div>
           </section>;

@@ -53,6 +53,10 @@ export function initialStateOptions(c: Circuit): string[] {
 export function actionOptions(p: Project, target: string, scene = false, detector = false): string[] {
   if (p.scenes.some(s => s.id === target)) return ['Uruchom scenę', 'Do ustalenia'];
   const c = findCircuit(p, target);
+  return circuitActions(c, scene, detector);
+}
+
+function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolean): string[] {
   if (!c || c.control === 'Do ustalenia') return ['Do ustalenia'];
   let values: string[] = [];
   if (c.kind === 'Oświetlenie' || (c.kind === 'Pozostałe' && c.control === 'Gniazdo sterowane')) {
@@ -60,14 +64,25 @@ export function actionOptions(p: Project, target: string, scene = false, detecto
     if (!scene && !detector) values.unshift('Włącz / wyłącz');
     if (isDimmable(c)) values.push(...Array.from({ length: 11 }, (_, i) => `${i * 10}%`), ...(!scene && !detector ? ['Rozjaśnij', 'Przyciemnij', 'Ściemnianie'] : []));
   } else if (c.kind === 'Osłony') values = [...(!scene && !detector ? ['Otwórz / zamknij'] : []), 'Otwórz', 'Zamknij', 'Stop'];
-  else if (c.kind === 'Klimat') values = ['Komfort', 'Eco', ...Array.from({ length: 21 }, (_, i) => `${i + 10}°C`)];
+  else if (c.kind === 'Klimat') {
+    values = ['Komfort', 'Eco'];
+    if (c.control !== 'Wentylacja') values.push(...Array.from({ length: 21 }, (_, i) => `${i + 10}°C`));
+  }
   else values = integrationCommands(c);
   if (detector && c.kind === 'Klimat' && c.control !== 'Wentylacja') values.push(pauseClimate, restoreClimate);
   if (detector && c.kind === 'Osłony') values.push(lockShades, unlockShades);
   return [...values, 'Do ustalenia'];
 }
 
-export function actionProblem(p: Project, command: Command, detector = false): string | undefined {
+export const MAX_SCENE_ACTIONS = 100;
+export const canReceiveScene = (c: Circuit) => circuitActions(c, true, false).length > 1;
+
+export function availableSceneCircuits(room: Room, scene: Scene) {
+  const used = new Set(scene.actions.map(a => a.target));
+  return room.circuits.filter(c => !used.has(c.id) && canReceiveScene(c));
+}
+
+export function actionProblem(p: Project, command: Command, detector = false, scene = false): string | undefined {
   if (!command.target) return 'Wybierz obwód lub scenę';
   if (p.scenes.some(s => s.id === command.target)) return command.action === 'Uruchom scenę' ? undefined : 'Scena wymaga polecenia „Uruchom scenę”';
   const c = findCircuit(p, command.target);
@@ -76,8 +91,8 @@ export function actionProblem(p: Project, command: Command, detector = false): s
   if (c.control === 'Do ustalenia') return 'Ustal rodzaj sterowania obwodem';
   if (isDimmable(c) && percentage.test(command.action)) return;
   const t = command.action.match(temperature);
-  if (c.kind === 'Klimat' && t && Number(t[1]) >= 10 && Number(t[1]) <= 30) return;
-  if (!actionOptions(p, command.target, false, detector).includes(command.action)) return 'Działanie nie pasuje do rodzaju obwodu';
+  if (c.kind === 'Klimat' && c.control !== 'Wentylacja' && t && Number(t[1]) >= 10 && Number(t[1]) <= 30) return;
+  if (!circuitActions(c, scene, detector).includes(command.action)) return 'Działanie nie pasuje do rodzaju obwodu';
 }
 
 export const sceneIdeas = [
@@ -103,6 +118,7 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
   const known = sceneIdeas.some(idea => idea.name === preset);
   const includeShades = ['Kino', 'Wieczór', 'Noc', 'Poranek', 'Relax'].includes(preset);
   const lightsOff = ['Wyjście', 'Wakacje'].includes(preset);
+  const needsLightChoice = ['Wieczór', 'Noc', 'Relax'].includes(preset) && !room.circuits.some(isDimmable);
   const actions = room.circuits.filter(c => known && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && includeShades))).map(c => {
     let action = 'Do ustalenia';
     if (c.control !== 'Do ustalenia') {
@@ -112,7 +128,7 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
         else if (preset === 'Poranek' || preset === 'Powrót') action = 'Włącz';
         else if (preset === 'Sprzątanie') action = isDimmable(c) ? '100%' : 'Włącz';
         else if (isDimmable(c)) action = preset === 'Noc' ? '10%' : preset === 'Kino' ? '20%' : preset === 'Goście' ? '80%' : '50%';
-        else action = ['Goście', 'Kolacja'].includes(preset) ? 'Włącz' : 'Wyłącz';
+        else if (!needsLightChoice) action = ['Goście', 'Kolacja'].includes(preset) ? 'Włącz' : 'Wyłącz';
       }
     }
     return { id: crypto.randomUUID(), target: c.id, action };
@@ -128,7 +144,7 @@ export function simulate(p: Project, command: Command, previous: SimState = {}):
   let remaining = 1000;
   const apply = (cmd: Command, path: Set<string>) => {
     if (--remaining < 0) { if (remaining === -1) result.warnings.push('Przekroczono limit złożoności sceny'); return; }
-    const problem = actionProblem(p, cmd);
+    const problem = actionProblem(p, cmd, false, path.size > 0);
     if (problem) { result.warnings.push(problem); return; }
     const scene = p.scenes.find(s => s.id === cmd.target);
     if (scene) {
@@ -172,7 +188,7 @@ export function simulate(p: Project, command: Command, previous: SimState = {}):
   return result;
 }
 
-export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string }
+export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; openScenes?: boolean }
 export function reviewItems(p: Project): ReviewItem[] {
   const rows: ReviewItem[] = [];
   const add = (label: string, step: number, context: Partial<ReviewItem> = {}) => rows.push({ label, step, ...context });
@@ -182,7 +198,14 @@ export function reviewItems(p: Project): ReviewItem[] {
   p.rooms.forEach(r => {
     if (r.area === null) add(`${r.name}: powierzchnia`, 0, { roomId: r.id });
     if (!r.circuits.length) add(`${r.name}: zakres funkcji`, 1, { roomId: r.id });
-    r.circuits.filter(c => !c.spec.trim() || c.control === 'Do ustalenia').forEach(c => add(`${r.name}: ${c.name} — parametry / model`, 1, { roomId: r.id }));
+    const names = new Set<string>();
+    r.circuits.forEach(c => {
+      const name = c.name.trim().toLocaleLowerCase('pl');
+      const link = { roomId: r.id, circuitId: c.id };
+      if (!name || names.has(name)) add(`${r.name}: ${c.name || c.kind} — nadaj unikalną nazwę`, 1, link);
+      names.add(name);
+      if (!c.spec.trim() || c.control === 'Do ustalenia') add(`${r.name}: ${c.name} — parametry / model`, 1, link);
+    });
   });
   p.points.forEach(pt => {
     if (pt.height === null) add(`${pt.code}: wysokość montażu`, 2, { pointId: pt.id });
@@ -204,12 +227,20 @@ export function reviewItems(p: Project): ReviewItem[] {
   });
   p.scenes.forEach(s => {
     const context = { sceneId: s.id, roomId: sceneRoomIds(p, s)[0] };
-    if (!s.actions.length || s.actions.some(a => actionProblem(p, a))) add(`${s.name}: uzupełnij działania`, 1, context);
+    const invalid = s.actions.find(a => actionProblem(p, a, false, true));
+    if ((!s.actions.length && !s.roomIds?.length) || invalid) add(`${s.name}: uzupełnij działania`, 1, {
+      ...context, roomId: p.rooms.find(r => r.circuits.some(c => c.id === invalid?.target))?.id ?? context.roomId,
+    });
+    const repeated = s.actions.find((a, i) => a.target && s.actions.findIndex(b => b.target === a.target) !== i);
+    if (repeated) add(`${s.name}: ten sam cel ma kilka działań`, 1, {
+      ...context, roomId: p.rooms.find(r => r.circuits.some(c => c.id === repeated.target))?.id ?? context.roomId,
+    });
     const actionTargets = new Set(s.actions.map(a => a.target));
     p.rooms.filter(r => s.roomIds?.includes(r.id) && !r.circuits.some(c => actionTargets.has(c.id)))
       .forEach(r => add(`${s.name}: ${r.name} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
-    const assigned = p.points.some(pt => pt.bindings.some(b => b.target === s.id || b.hold?.target === s.id)
-      || pt.detector?.rules.some(rule => rule.actions.some(a => a.target === s.id)));
+    const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
+    const assigned = p.points.some(pt => pt.bindings.some(b => launches(b) || launches(b.hold))
+      || pt.detector?.rules.some(rule => rule.actions.some(launches)));
     if (!s.triggers.length && !assigned) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
     const warnings = simulate(p, { target: s.id, action: 'Uruchom scenę' }).warnings;
     if (warnings.some(w => w.startsWith('Zapętlenie'))) add(`${s.name}: zapętlenie scen`, 1, context);

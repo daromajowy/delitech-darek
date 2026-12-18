@@ -138,18 +138,18 @@ function receiverCommands(project: Project, roots: Command[]) {
   const scenes = new Map(project.scenes.map(s => [s.id, s]));
   const visited = new Set<string>();
   const actions = new Map<string, Set<string>>();
-  const pending = [...roots].reverse();
+  const pending = roots.map(command => ({ command, inScene: false })).reverse();
   while (pending.length) {
-    const command = pending.pop()!;
+    const { command, inScene } = pending.pop()!;
     const scene = scenes.get(command.target);
     if (scene) {
       if (command.action === startScene && !visited.has(scene.id)) {
         visited.add(scene.id);
-        for (let i = scene.actions.length - 1; i >= 0; i--) pending.push(scene.actions[i]);
+        for (let i = scene.actions.length - 1; i >= 0; i--) pending.push({ command: scene.actions[i], inScene: true });
       }
     } else {
       const commands = actions.get(command.target) ?? new Set<string>();
-      commands.add(command.action);
+      commands.add(inScene && actionProblem(project, command, false, true) ? 'Do ustalenia' : command.action);
       actions.set(command.target, commands);
     }
   }

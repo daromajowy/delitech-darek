@@ -1,4 +1,5 @@
 import { reviewItems, type Command } from './behavior';
+import { circuitCodes } from './circuit-plan';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { roomFloor } from './floors';
 import { categoryIcon, type Binding, type Category, type FloorPlan, type Point, type Project, type Room } from './model';
@@ -7,7 +8,7 @@ import { roomPalette } from './room-colors';
 import { sceneRoomIds } from './scene-rooms';
 import { isLsTouch, touchPages } from './touch-pages';
 
-export interface AgreementField { label: string; value: string }
+export interface AgreementField { label: string; value: string; issueIndex?: number }
 export interface AgreementGroup { title: string; fields: AgreementField[]; icon?: string }
 export interface AgreementEntry extends AgreementGroup { meta?: string; groups: AgreementGroup[] }
 export interface AgreementSection { id: string; title: string; icon: string; empty: string; entries: AgreementEntry[] }
@@ -68,7 +69,8 @@ function pointGroup(point: Point, file: (id: string) => string, describe: Descri
   return { title: join(point.code, point.name) || 'Punkt sterowania', fields, icon: point.detector ? pointIcon(point) : 'PanelTop' };
 }
 
-export function projectAgreements(p: Project): AgreementSection[] {
+export function projectAgreements(p: Project, issues = reviewItems(p)): AgreementSection[] {
+  const codes = circuitCodes(p);
   const files = new Map(p.attachments.map(a => [a.id, a.name]));
   const file = (id: string) => files.get(id) || 'Brak przypisanego pliku w projekcie';
   const plan = (value?: FloorPlan) => value && `${file(value.documentId)} · str. ${value.page}`;
@@ -84,7 +86,7 @@ export function projectAgreements(p: Project): AgreementSection[] {
     const circuitsByKind = new Map<Category, AgreementField[]>();
     for (const circuit of room.circuits) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
-      list.push({ label: circuit.name, value: join(circuit.control, circuit.priority, circuit.spec) || pending });
+      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.priority, circuit.spec, plan(circuit.placement)) || pending });
       circuitsByKind.set(circuit.kind, list);
     }
     return {
@@ -134,11 +136,11 @@ export function projectAgreements(p: Project): AgreementSection[] {
       return { label: `Wersja ${s.revision}`, value: Number.isNaN(date.getTime()) ? 'Data przekazania do ustalenia' : date.toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' }) };
     }) });
   }
-  const openItems = new Map<string, Set<string>>();
-  for (const item of reviewItems(p)) {
+  const openItems = new Map<string, AgreementField[]>();
+  for (const [issueIndex, item] of issues.entries()) {
     const title = ['Przestrzeń', 'Funkcje i sceny', 'Sterowanie'][item.step] ?? 'Projekt';
-    const list = openItems.get(title) ?? new Set<string>();
-    list.add(item.label);
+    const list = openItems.get(title) ?? [];
+    list.push({ label: `Pozycja ${list.length + 1}`, value: item.label, issueIndex });
     openItems.set(title, list);
   }
 
@@ -169,6 +171,6 @@ export function projectAgreements(p: Project): AgreementSection[] {
         fields: details(['Model lub interfejs', i.model], ['Zakres i uwagi', i.notes]), groups: [] })) },
     { id: 'documents', title: 'Pliki i przekazania', icon: 'FolderOpen', empty: 'Brak załączników i przekazanych wersji.', entries: documents },
     { id: 'pending', title: 'Do ustalenia', icon: 'ListTree', empty: 'Brak otwartych pozycji na liście projektu.', entries: Array.from(openItems,
-      ([title, items]) => ({ title, fields: [...items].map((value, i) => ({ label: `Pozycja ${i + 1}`, value })), groups: [] })) },
+      ([title, fields]) => ({ title, fields, groups: [] })) },
   ];
 }

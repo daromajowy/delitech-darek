@@ -28,6 +28,9 @@ final class ProjectPayload
             'floors.*.plan' => ['sometimes', 'array'],
             'rooms.*.floorId' => ['sometimes', 'string'],
             'rooms.*' => ['array'], 'rooms.*.circuits.*' => ['array'],
+            'rooms.*.circuits.*.placement' => ['sometimes', 'array'],
+            'rooms.*.circuits.*.planNumber' => ['sometimes', 'integer:strict', 'between:1,999999', 'distinct'],
+            'nextCircuitNumber' => ['sometimes', 'integer:strict', 'between:1,1000000'],
             'rooms.*.planArea' => ['sometimes', 'array'],
             'scenes.*.roomId' => ['sometimes', 'string'],
             'scenes.*.roomIds' => ['sometimes', 'array'],
@@ -190,6 +193,11 @@ final class ProjectPayload
             $position($p['planView'], true);
         }
         foreach ($p['rooms'] as $room) {
+            foreach ($room['circuits'] as $circuit) {
+                if (isset($circuit['placement'])) {
+                    $position($circuit['placement']);
+                }
+            }
             if (isset($room['planArea'])) {
                 $area = $room['planArea'];
                 $position($area);

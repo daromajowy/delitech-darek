@@ -15,6 +15,8 @@ export interface Circuit {
   control: string;
   priority: Priority;
   spec: string;
+  placement?: Placement;
+  planNumber?: number;
 }
 export interface Room {
   id: string;
@@ -147,6 +149,7 @@ export interface Project {
   attachments: Attachment[];
   submissions: { id: string; revision: number; createdAt: string }[];
   nextPointNumber?: number;
+  nextCircuitNumber?: number;
   planView?: PlanView;
 }
 export const categoryIcon: Record<Category, string> = { Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'Ellipsis' };
@@ -450,6 +453,8 @@ export function duplicateRoom(p: Project, roomId: string): Project {
     const id = uid();
     ids.set(c.id, id);
     c.id = id;
+    delete c.placement;
+    delete c.planNumber;
   });
   copy.rooms.push(room);
   copy.points.push(
@@ -513,10 +518,26 @@ export const attachmentUrl = (project: string, id: string) =>
 export const deviceTypes = ["Sensor KNX", "Przycisk", "Panel dotykowy", "Czujnik", "Inne"];
 export const keyActions = ["Włącz / wyłącz", "Włącz", "Wyłącz", "Ściemnianie", "Rozjaśnij", "Przyciemnij", "Otwórz / zamknij", "Otwórz", "Zamknij", "Stop", "Temperatura", "Uruchom scenę", "Inna funkcja", "Do ustalenia"];
 
+// Assign once, so placing another circuit in an earlier room never changes a printed reference.
+export function numberPlacedCircuits(p: Project) {
+  const circuits = p.rooms.flatMap(r => r.circuits);
+  const used = new Set<number>();
+  let next = Number.isSafeInteger(p.nextCircuitNumber) && p.nextCircuitNumber! > 0 ? p.nextCircuitNumber! : 1;
+  for (const c of circuits) {
+    if (c.planNumber && Number.isSafeInteger(c.planNumber) && c.planNumber > 0 && !used.has(c.planNumber)) {
+      used.add(c.planNumber);
+      next = Math.max(next, c.planNumber + 1);
+    } else delete c.planNumber;
+  }
+  for (const c of circuits) if (c.placement && !c.planNumber) c.planNumber = next++;
+  if (next > 1) p.nextCircuitNumber = next;
+}
+
 // Codes are persistent identities shared by the floor plan and the brief, not array indexes.
 export function normalizeProject(source: Project): Project {
   const p = structuredClone(source);
   normalizeFloors(p);
+  numberPlacedCircuits(p);
   assignRoomColors(p.rooms);
   let next = Math.max(1, p.nextPointNumber ?? 1, ...p.points.map(pt => Number(pt.code?.match(/^P(\d+)$/)?.[1] ?? 0) + 1));
   const seen = new Set<string>();
@@ -547,7 +568,10 @@ export function addControlPoint(p: Project, roomId: string, source?: Point, kind
 export function detachDocument(p: Project, id: string) {
   p.attachments = p.attachments.filter(a => a.id !== id);
   p.floors?.forEach(f => { if (f.plan?.documentId === id) delete f.plan; });
-  p.rooms.forEach(r => { if (r.planArea?.documentId === id) delete r.planArea; });
+  p.rooms.forEach(r => {
+    if (r.planArea?.documentId === id) delete r.planArea;
+    r.circuits.forEach(c => { if (c.placement?.documentId === id) delete c.placement; });
+  });
   p.points.forEach(pt => {
     if (pt.placement?.documentId === id) delete pt.placement;
     if (pt.photoId === id) delete pt.photoId;

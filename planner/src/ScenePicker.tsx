@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './components';
-import { sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
-import { addSceneRoom, sceneRoomIds } from './scene-rooms';
+import { MAX_SCENE_ACTIONS, canReceiveScene, sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
+import { addSceneRoom, sceneChoiceLabels, sceneRoomIds } from './scene-rooms';
 import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
 
 type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
@@ -15,7 +15,8 @@ function showCard(card: HTMLElement) {
   } else card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 
-export function ScenePicker({ project, room, sceneId, select, edit, renderEditor }: {
+export function ScenePicker({ project, room, configureRoom, sceneId, select, edit, renderEditor }: {
+  configureRoom: (roomId: string) => void;
   project: Project; room?: Room; sceneId: string; select: (id: string) => void;
   edit: (fn: (project: Project) => void) => void; renderEditor: (scene: Scene) => ReactNode;
 }) {
@@ -26,6 +27,14 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
   const [arriving, setArriving] = useState<string | null>(null);
   const [landed, setLanded] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [limit, setLimit] = useState('');
+  const labels = sceneChoiceLabels(project);
+  const ready = room?.circuits.some(canReceiveScene);
+  useLayoutEffect(() => { setLimit(''); }, [room?.id]);
+  useLayoutEffect(() => {
+    if (!sceneId) setPickerOpen(true);
+    if (expanded && !project.scenes.some(s => s.id === expanded)) setExpanded(sceneId || null);
+  }, [sceneId, expanded, project.scenes]);
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const pending = useRef(new Map<string, Scene>());
   const sequence = useRef(0);
@@ -33,6 +42,7 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
   useLayoutEffect(() => { pending.current.clear(); }, [project.scenes]);
 
   const activate = (scene: Scene, fresh: boolean, source?: HTMLElement) => {
+    setLimit('');
     select(scene.id);
     setLanded(null);
     setArriving(fresh ? scene.id : null);
@@ -40,12 +50,16 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
     setTransfer({ id: scene.id, name: scene.name, icon: scene.icon, fresh, origin: source?.getBoundingClientRect(), sequence: ++sequence.current });
   };
   const add = (name: string, icon: string, source?: HTMLElement, custom = false) => {
-    if (!room) return;
+    if (!room || !ready) return;
     const key = `${room.id}:${custom ? 'custom' : sceneIdeaName(name)}`;
     const existing = (!custom && project.scenes.find(s => sceneIdeaName(s.name) === sceneIdeaName(name) && sceneRoomIds(project, s).includes(room.id))) || pending.current.get(key);
     if (existing) { activate(existing, false); return; }
     if (project.scenes.length >= 100) return;
     const scene = custom ? newScene(['Nowa scena', 'Sparkles', 'Dom']) : suggestedScene(room, name, icon);
+    if (scene.actions.length > MAX_SCENE_ACTIONS) {
+      setLimit(`Szablon „${name}” wymaga ${scene.actions.length} działań. Limit wynosi ${MAX_SCENE_ACTIONS}. Wybierz „Własna” i wskaż potrzebne obwody.`);
+      return;
+    }
     if (custom) addSceneRoom(project, scene, room.id);
     pending.current.set(key, scene);
     edit(p => p.scenes.push(scene));
@@ -82,12 +96,17 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
 
   return <>
     {project.scenes.length > 0 && <div className="view-switch scene-shortcuts" role="group" aria-label="Sceny projektu">
-      {project.scenes.map(s => <button key={s.id} aria-pressed={s.id === expanded} onClick={() => activate(s, false)}><Icon name={s.icon} size={16}/>{s.name}</button>)}
+      {project.scenes.map(s => <button key={s.id} aria-pressed={s.id === expanded} onClick={() => activate(s, false)}><Icon name={s.icon} size={16}/>{labels.get(s.id)}</button>)}
     </div>}
-    <section className="scene-accordion-step scene-suggestions">
+    {room && !ready && <div className="scene-prerequisite">
+      <p>{room.circuits.length ? 'Aby dodać scenę, ustaw obwód, którym można sterować.' : 'Najpierw dodaj obwód w pomieszczeniu „' + room.name + '”.'}</p>
+      <button className="outline full" type="button" onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
+    </div>}
+    {ready && <section className="scene-accordion-step scene-suggestions">
       <h3><button type="button" className="scene-step-toggle" id={`${id}-choices-button`} aria-expanded={pickerOpen} aria-controls={`${id}-choices`} onClick={() => setPickerOpen(v => !v)}><Icon name="Plus" size={17}/><span>Dodaj scenę<small>{room ? `Dla pomieszczenia: ${room.name}` : 'Najpierw wybierz pomieszczenie'}</small></span><Icon name={pickerOpen ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
       <div id={`${id}-choices`} className="scene-step-body" role="region" aria-labelledby={`${id}-choices-button`} hidden={!pickerOpen}>
         <p className="scene-guide">Kliknij propozycję. Trafi do „Twoich scen” poniżej.</p>
+        {limit && <p className="field-warning" role="alert">{limit}</p>}
         {room && <>
           <div className="scene-ideas">{sceneIdeas.map(idea => {
             const existing = project.scenes.find(s => sceneIdeaName(s.name) === idea.name && sceneRoomIds(project, s).includes(room.id));
@@ -96,7 +115,7 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
           <div className="row scene-add"><select aria-label="Więcej scen" value="" disabled={project.scenes.length >= 100} onChange={e => { const template = sceneTemplates[Number(e.target.value)]; if (e.target.value && template) add(template[0], template[1], e.currentTarget); }}><option value="">Więcej scen…</option>{sceneTemplates.map((t, i) => <option key={t[0]} value={i}>{t[0]}</option>)}</select></div>
         </>}
       </div>
-    </section>
+    </section>}
     <section className="scene-collection" aria-label="Twoje sceny">
       {!expanded && <div className="scene-collection-heading"><h3>Twoje sceny <small>({project.scenes.length})</small></h3></div>}
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>

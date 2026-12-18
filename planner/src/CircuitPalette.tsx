@@ -1,0 +1,120 @@
+import { useLayoutEffect, useRef } from 'react';
+import { useDraggable } from '@dnd-kit/core';
+import { Field, Icon, Select, Tool } from './components';
+import { categoryLabels, circuitLimit, isIntegration } from './circuit-plan';
+import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
+import { roomFloor } from './floors';
+import type { CircuitTools } from './useCircuitTools';
+
+type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
+
+function Tile({ room, kind, item, tools }: Pick<Props, 'room' | 'tools'> & { kind: Category; item?: Circuit }) {
+  const source = { roomId: room.id, kind, circuitId: item?.id };
+  const drag = useDraggable({ id: item ? 'circuit-' + item.id : 'kind-' + kind, data: { circuit: source } });
+  const selected = tools.current?.kind === kind && (item ? tools.item?.id === item.id : !tools.item);
+  const count = room.circuits.filter(c => c.kind === kind).length;
+  const code = item && tools.codes.get(item.id);
+  const title = item ? `${item.name} · ${item.control} · ${code || 'Bez pozycji'}` : kind;
+  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
+    className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
+    aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
+    onClick={() => tools.select(selected ? undefined : source)}>
+    <Icon name="GripVertical" size={12}/>
+    <Icon name={categoryIcon[kind]} size={21}/>
+    <strong>{item ? item.name.trim() || 'Bez nazwy' : categoryLabels[kind]}</strong>
+    {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || 'Na rzut'}</small>
+      : <small>{count || <Icon name="Plus" size={12}/>}</small>}
+  </button>;
+}
+
+export function CircuitPalette({ project, room, edit, tools }: Props) {
+  const { current, item } = tools;
+  const kind = current?.kind;
+  const integrated = kind && isIntegration(kind);
+  const add = integrated ? 'Dodaj element' : kind === 'Klimat' ? 'Dodaj strefę' : 'Dodaj obwód';
+  const canPlace = !!(room.planArea || roomFloor(project, room)?.plan);
+  const editor = useRef<HTMLDivElement>(null);
+  const name = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!current) return;
+    if (current.rename) {
+      name.current?.focus({ preventScroll: true });
+      name.current?.select();
+    }
+    const field = current.parameters ? editor.current?.querySelector<HTMLInputElement>('details input') : undefined;
+    if (field) field.focus({ preventScroll: true });
+    (field || editor.current)?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+
+  function update(fn: (c: Circuit) => void) {
+    edit(p => {
+      const row = p.rooms.find(r => r.id === room.id)?.circuits.find(c => c.id === item?.id);
+      if (row) fn(row);
+    });
+  }
+
+  function remove() {
+    if (!item || !confirm(`Usunąć „${item.name}” wraz z oznaczeniem na rzucie? Powiązane sceny, klawisze i czujniki będą wymagać uzupełnienia.`)) return;
+    edit(p => {
+      const next = removeTargets(p, [item.id]);
+      const owner = next.rooms.find(r => r.id === room.id)!;
+      owner.circuits = owner.circuits.filter(c => c.id !== item.id);
+      Object.assign(p, next);
+    });
+    tools.select();
+  }
+
+  const placeButton = canPlace && <button className="quiet place-circuit" type="button" aria-pressed={tools.placing}
+    onClick={tools.placing ? tools.cancel : tools.startPlacing}>
+    <Icon name="MapPinPlus" size={15}/>{tools.placing ? 'Anuluj' : item?.placement ? 'Przesuń' : 'Wskaż na rzucie'}
+  </button>;
+
+  return <section className="function-overview" aria-label="Funkcje pomieszczenia">
+    <div className="section-heading functions-heading"><h2>Funkcje · {room.name}</h2>
+      <p className="muted">{canPlace ? 'Przeciągnij funkcję lub obwód na rzut. Kliknij kafelek, aby go skonfigurować.' : 'Kliknij funkcję lub przeciągnij ją na pokój.'}</p>
+    </div>
+    <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
+      {categories.map(kind => <Tile key={kind} kind={kind} room={room} tools={tools}/>)}
+    </div>
+    {kind && !item && <div className="circuit-editor circuit-add" ref={editor}>
+      <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia funkcji" onClick={() => tools.select()}/></div>
+      <div className="row">
+        <button type="button" className="outline" disabled={room.circuits.length >= circuitLimit}
+          onClick={() => tools.put({ roomId: room.id, kind }, room.id)}><Icon name="Plus" size={15}/>{add}</button>
+        {placeButton}
+      </div>
+    </div>}
+    <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{room.circuits.length}</span></h3>
+      {canPlace && room.circuits.length > 0 && <span>Na rzucie {room.circuits.filter(c => c.placement).length}/{room.circuits.length}</span>}
+    </div>
+    <div className="circuit-grid" role="group" aria-label="Obwody i urządzenia pomieszczenia">
+      {room.circuits.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
+    </div>
+    {!room.circuits.length && <p className="empty-inline">Zacznij od funkcji powyżej. Dodane obwody wykorzystasz w scenach.</p>}
+    {room.circuits.length >= circuitLimit && <p className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</p>}
+    {item && kind && <div className="circuit-editor" key={item.id} ref={editor}>
+      <div className="circuit-row" role="group" aria-label={`Ustawienia · ${item.name}`}>
+        <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia obwodu" onClick={() => tools.select()}/></div>
+        <div className="row circuit-heading">
+          <Field label={integrated ? 'Nazwa elementu' : 'Nazwa obwodu'}><input ref={name} value={item.name} placeholder="Nazwa" maxLength={150} onChange={e => update(c => { c.name = e.target.value; })}/></Field>
+          <Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
+        </div>
+        {(!item.name.trim() || room.circuits.some(c => c.id !== item.id && c.name.trim().toLocaleLowerCase('pl') === item.name.trim().toLocaleLowerCase('pl'))) &&
+          <small className="field-warning">Nadaj obwodowi unikalną nazwę w tym pomieszczeniu.</small>}
+        <Field label={integrated ? 'Urządzenie / funkcja' : 'Rodzaj sterowania'}>
+          <Select value={item.control} options={[...new Set([item.control, ...controls[kind]])]} onChange={v => update(c => { c.control = v; })}/>
+        </Field>
+        {integrated && <p className="small muted">Zakres sterowania zależy od wybranego modelu i sposobu połączenia.</p>}
+        <details className="flow-details compact" open={current.parameters || undefined}>
+          <summary>Parametry i priorytet<Icon name="ChevronDown" size={14}/></summary>
+          <Field label="Model / parametry"><input value={item.spec} placeholder="Do ustalenia" maxLength={3000} onChange={e => update(c => { c.spec = e.target.value; })}/></Field>
+          <Field label="Priorytet"><Select value={item.priority} options={['Konieczne', 'Opcjonalne']} onChange={v => update(c => { c.priority = v as Circuit['priority']; })}/></Field>
+        </details>
+        {canPlace && <div className="row circuit-location">{placeButton}
+          {item.placement && <button type="button" className="quiet" onClick={() => { tools.cancel(); update(c => { delete c.placement; }); }}><Icon name="MapPinOff" size={15}/>Zdejmij z rzutu</button>}
+        </div>}
+      </div>
+    </div>}
+    <p className="circuit-notice" role="status">{tools.notice}</p>
+  </section>;
+}

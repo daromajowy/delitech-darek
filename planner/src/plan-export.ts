@@ -1,10 +1,18 @@
 import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
+import { circuitCodes } from './circuit-plan';
 import type { Project } from "./model";
 
 export async function appendPlans(brief: Blob, project: Project): Promise<Blob> {
-  const documents = new Set(project.points.flatMap(p => p.placement ? [p.placement.documentId] : []));
+  const codes = circuitCodes(project);
+  const markers = [
+    ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
+      placement: c.placement, code: codes.get(c.id), color: rgb(0.27, 0.39, 0.06),
+    }))),
+    ...project.points.map(p => ({ placement: p.placement, code: p.code, color: p.detector ? rgb(0.37, 0.33, 0.58) : rgb(0.03, 0.5, 0.57) })),
+  ];
+  const documents = new Set(markers.flatMap(p => p.placement ? [p.placement.documentId] : []));
   project.rooms.forEach(room => { if (room.planArea) documents.add(room.planArea.documentId); });
   project.floors?.forEach(floor => { if (floor.plan) documents.add(floor.plan.documentId); });
   if (project.planView) documents.add(project.planView.documentId);
@@ -37,18 +45,18 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
         const page = await pdf.getPage(n + 1), view = page.getViewport({ scale: 1 });
         const rotation = copy.getRotation().angle;
         const angle = rotation * Math.PI / 180;
-        for (const point of project.points.filter(p => p.placement?.documentId === id && p.placement.page === n + 1)) {
+        for (const point of markers.filter(p => p.placement?.documentId === id && p.placement.page === n + 1)) {
           const pos = point.placement!, code = point.code || "P?";
           if (![pos.x, pos.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) throw new Error(`Nieprawidłowa pozycja ${code}.`);
           const [x, y] = view.convertToPdfPoint(pos.x * view.width, pos.y * view.height);
           const width = Math.max(29, font.widthOfTextAtSize(code, 8) + 12), height = 17;
           const bx = x - width / 2 * Math.cos(angle) + height / 2 * Math.sin(angle);
           const by = y - width / 2 * Math.sin(angle) - height / 2 * Math.cos(angle);
-          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: point.detector ? rgb(0.37, 0.33, 0.58) : rgb(0.03, 0.5, 0.57), borderColor: rgb(1, 1, 1), borderWidth: 1 });
+          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: point.color, borderColor: rgb(1, 1, 1), borderWidth: 1 });
           copy.drawText(code, { x: bx + 6 * Math.cos(angle) - 5 * Math.sin(angle), y: by + 6 * Math.sin(angle) + 5 * Math.cos(angle), size: 8, font, rotate: degrees(rotation), color: rgb(1, 1, 1) });
         }
       }
-      for (const p of project.points.filter(p => p.placement?.documentId === id)) if (p.placement!.page > pdf.numPages) throw new Error(`${p.code}: nieistniejąca strona PDF.`);
+      for (const p of markers.filter(p => p.placement?.documentId === id)) if (p.placement!.page > pdf.numPages) throw new Error(`${p.code}: nieistniejąca strona PDF.`);
     } finally { await loading.destroy(); }
   }
   return new Blob([new Uint8Array(await result.save())], { type: "application/pdf" });

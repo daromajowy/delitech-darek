@@ -2,7 +2,10 @@ import { RoomStrip } from './PlanNavigation';
 import { pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { DndContext } from '@dnd-kit/core';
+import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { CircuitPalette } from './CircuitPalette';
+import { CircuitOverlay } from './CircuitCanvas';
+import { useCircuitTools, type CircuitTools } from './useCircuitTools';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
 import { ControlWorkspace } from './ControlWorkspace';
@@ -16,8 +19,8 @@ import { FloorEditor } from './FloorEditor';
 import { useSidebarViewport } from './useSidebarViewport';
 import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, roomFloor } from './floors';
 import { assignRoomColors, roomColor, roomColorStyle, roomPalette } from './room-colors';
-import { actionProblem, type ReviewItem } from './behavior';
-import { categories, categoryIcon, controls, duplicateRoom, emptyRoom, newCircuit, removeTargets, roomIcon, uid, type Attachment, type Category, type Circuit, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
+import { availableSceneCircuits, MAX_SCENE_ACTIONS, type ReviewItem } from './behavior';
+import { duplicateRoom, emptyRoom, removeTargets, roomIcon, uid, type Attachment, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
 import { actionRoomId, addAllSceneRooms, addSceneRoom, forgetSceneRoom, removeSceneRoom, sceneRoomIds } from './scene-rooms';
 
 type Edit = (fn: (p: Project) => void) => void;
@@ -26,7 +29,6 @@ type FlowProps = {
   sceneId: string; setSceneId: (id: string) => void; edit: Edit; upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
   go: (step: number) => void; openDetails: () => void; openHandoff: () => void;
 };
-const integrationCategory = (kind: Category) => ['Muzyka i kino', 'Ochrona i dostęp', 'Energia i ładowanie', 'Ogród i woda'].includes(kind);
 
 export function RoomSidebar({ project, room, floor, selectFloor, select, edit, upload, busy, title = 'Pomieszczenia' }: {
   project: Project; room?: Room; floor?: Floor; selectFloor: (id: string) => void; select: (id: string) => void;
@@ -78,7 +80,7 @@ function RoomData({ project, room, edit, select }: { project: Project; room: Roo
         const floor = project.floors?.find(f => f.id === e.target.value);
         if (!floor || floor.id === roomFloor(project, room)?.id) return;
         const count = conflictingPlacements(project, [room.id], floor.plan);
-        if (count && !confirm(`Przeniesienie do „${floor.name}” usunie oznaczenie pokoju i jego punktów na poprzednim rzucie. Funkcje pozostaną. Kontynuować?`)) return;
+        if (count && !confirm(`Przeniesienie do „${floor.name}” usunie oznaczenie pokoju oraz jego obwodów i punktów na poprzednim rzucie. Funkcje pozostaną. Kontynuować?`)) return;
         edit(p => moveRoomToFloor(p, room.id, floor.id));
       }}>{project.floors?.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></Field>
       <Field label="Powierzchnia (m²)"><NumberInput value={room.area} onChange={v => update(r => { r.area = v; })}/></Field>
@@ -104,7 +106,14 @@ export function ProjectFlow(props: FlowProps) {
   const panel = step === 1 ? 'functions' : 'controls';
   const details = inspectors[panel];
   const setDetails = (open: boolean) => setInspectors(previous => ({ ...previous, [panel]: open }));
-  const [tools, setTools] = useState<'scenes' | 'functions'>(project.scenes.length ? 'scenes' : 'functions');
+  const [tools, setTools] = useState<'scenes' | 'functions'>('functions');
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  useLayoutEffect(() => {
+    if (step !== 1) {
+      setTools('functions');
+      setInspectors(previous => previous.functions ? previous : { ...previous, functions: true });
+    }
+  }, [step]);
   const currentScene = project.scenes.find(s => s.id === sceneId) ?? project.scenes[0];
   const editingScene = step === 1 && tools === 'scenes' ? currentScene : undefined;
   const chooseRoom = (id: string) => {
@@ -118,6 +127,9 @@ export function ProjectFlow(props: FlowProps) {
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
   };
   const showFunctions = () => { setTools('functions'); setDetails(true); };
+  const rooms = project.rooms.filter(r => roomFloor(project, r)?.id === floor?.id);
+  const circuits = useCircuitTools(project, rooms, room, edit, chooseRoom,
+    () => setInspectors(previous => ({ ...previous, functions: true })), step === 1 && tools === 'functions');
   const jump = (item: ReviewItem) => {
     if (item.step === 0 && !item.roomId && project.rooms.length) { props.openDetails(); return; }
     if (item.roomId) setRoomId(item.roomId);
@@ -127,7 +139,11 @@ export function ProjectFlow(props: FlowProps) {
     }
     setSceneId(item.sceneId ?? '');
     setInspectors({ functions: true, controls: true });
-    if (item.step === 1) setTools(item.sceneId ? 'scenes' : 'functions');
+    if (item.step === 1) {
+      setTools(item.sceneId || item.openScenes ? 'scenes' : 'functions');
+      const circuit = project.rooms.find(r => r.id === item.roomId)?.circuits.find(c => c.id === item.circuitId);
+      if (circuit && item.roomId) circuits.select({ roomId: item.roomId, kind: circuit.kind, circuitId: circuit.id, parameters: true });
+    }
     if (item.step === 0) { setProperties(true); if (!project.rooms.length) setRoomsOpen(true); }
     go(item.step);
   };
@@ -146,8 +162,8 @@ export function ProjectFlow(props: FlowProps) {
       <Icon name="Layers" size={16}/><span>{floor?.name || 'Pomieszczenia'}{step === 2 && room ? ' · ' + room.name : ''}</span><Icon name="ChevronDown" size={14}/>
     </button>
     {step === 1 && <div className="view-switch">
+      <button aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
       <button aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
-      <button aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Funkcje</button>
     </div>}
     {(step !== 0 || room) && <button className="quiet inspector-toggle" aria-expanded={asideOpen}
       onClick={() => step === 0 ? setProperties(!properties) : setDetails(!details)}>
@@ -158,13 +174,14 @@ export function ProjectFlow(props: FlowProps) {
   if (step === 2) return <ControlWorkspace project={project} pointId={pointId} roomId={room?.id} floorId={floor?.id} selectRoom={setRoomId}
     select={setPointId} edit={edit} upload={upload} busy={busy} goRooms={() => go(0)} roomNavigation={roomNavigation}
     tryScene={id => { setSceneId(id); go(3); }} header={header} showEditor={details} revealEditor={() => setDetails(true)}/>;
-  const rooms = project.rooms.filter(r => roomFloor(project, r)?.id === floor?.id);
-  return <DndContext><div className={`plan-stage flow-step-${step}`}>
+  return <DndContext sensors={sensors} autoScroll={{ threshold: { x: .04, y: .045 },
+    canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}`}>
     {header}
     {roomNavigation}
     <section className="stage-map">
       {step === 1 && room?.planArea && <button className="quiet room-closeup" aria-pressed={zoomRoom} onClick={() => setZoomRoom(!zoomRoom)}><Icon name="Scan" size={16}/>{zoomRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
-      <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={false}
+      <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag}
+        circuits={step === 1 && tools === 'functions' ? circuits : undefined}
         floorId={floor?.id} roomId={room?.id} selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
       {step === 0 && room && !properties && <button className="room-caption" title="Edytuj pomieszczenie" onClick={() => setProperties(true)}>
         <Icon name={roomIcon(room.name)} size={18}/><span>{room.name}</span>
@@ -174,68 +191,10 @@ export function ProjectFlow(props: FlowProps) {
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
     </aside>}
-    {step === 1 && <FunctionsStep {...props} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
-    <RoomStrip rooms={rooms} current={room?.id} select={chooseRoom} showRooms={() => setRoomsOpen(true)}
+    {step === 1 && <FunctionsStep {...props} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
+    <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} showRooms={() => setRoomsOpen(true)}
       inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>
-  </div></DndContext>;
-}
-
-function CircuitEditor({ project, room, kind, edit }: { project: Project; room: Room; kind: Category; edit: Edit }) {
-  const integrated = integrationCategory(kind);
-  const label = integrated ? 'Nazwa elementu' : 'Nazwa obwodu';
-  const update = (id: string, fn: (c: Circuit) => void) => edit(p => { const c = p.rooms.find(r => r.id === room.id)?.circuits.find(c => c.id === id); if (c) fn(c); });
-  return <div className="circuit-editor">
-    {room.circuits.filter(c => c.kind === kind).map((c, i) => <div key={c.id} className="circuit-row" role="group" aria-label={`${integrated ? 'Element' : 'Obwód'} ${i + 1}`}>
-      <div className="row circuit-heading"><b className="mono">{String(i + 1).padStart(2, '0')}</b><Field label={label}><input value={c.name} aria-label={`${label} ${i + 1}`} placeholder={label} maxLength={150} onChange={e => update(c.id, x => { x.name = e.target.value; })}/></Field><Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${c.name}`} onClick={() => {
-        if (confirm(`Usunąć ${c.name}? Przypisania zostaną oznaczone jako do ustalenia.`)) edit(p => { const next = removeTargets(p, [c.id]); next.rooms.find(r => r.id === room.id)!.circuits = next.rooms.find(r => r.id === room.id)!.circuits.filter(x => x.id !== c.id); Object.assign(p, next); });
-      }}/></div>
-      <Field label={integrated ? 'Urządzenie / funkcja' : 'Rodzaj sterowania'}><Select value={c.control} options={[...new Set([c.control, ...controls[kind]])]} onChange={v => update(c.id, x => { x.control = v; })}/></Field>
-      <details className="flow-details compact"><summary>Parametry i priorytet<Icon name="ChevronDown" size={14}/></summary><Field label="Model / parametry"><input value={c.spec} placeholder="Do ustalenia" maxLength={3000} onChange={e => update(c.id, x => { x.spec = e.target.value; })}/></Field><Field label="Priorytet"><Select value={c.priority} options={['Konieczne', 'Opcjonalne']} onChange={v => update(c.id, x => { x.priority = v as Circuit['priority']; })}/></Field></details>
-    </div>)}
-    {!room.circuits.some(c => c.kind === kind) && <p className="muted small">{integrated ? 'Dodaj urządzenia i funkcje, które chcesz uwzględnić.' : 'Zakres do ustalenia. Dodaj nazwane obwody, które chcesz uwzględnić.'}</p>}
-    {integrated && <p className="muted small">Zakres sterowania potwierdzimy dla wybranego modelu i sposobu połączenia.</p>}
-    <button className="outline" disabled={room.circuits.length >= 200} onClick={() => edit(p => { const c = newCircuit(kind); if (integrated) c.name = 'Nowy element'; p.rooms.find(r => r.id === room.id)!.circuits.push(c); })}><Icon name="Plus"/>Dodaj {integrated ? 'element' : kind === 'Klimat' ? 'strefę' : 'obwód'}</button>
-  </div>;
-}
-
-function RoomFunctionFields({ project, room, edit, focusRequest = 0 }: { project: Project; room: Room; edit: Edit; focusRequest?: number }) {
-  const id = useId();
-  const overview = useRef<HTMLElement>(null);
-  const [category, setCategory] = useState<Category | null>(null);
-  useLayoutEffect(() => { setCategory(null); }, [room.id]);
-  useLayoutEffect(() => {
-    if (!focusRequest) return;
-    setCategory('Oświetlenie');
-    const frame = requestAnimationFrame(() => {
-      const button = overview.current?.querySelector<HTMLButtonElement>('.function-summary');
-      button?.focus({ preventScroll: true });
-      button?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusRequest]);
-  return <section ref={overview} className={`function-overview ${category ? 'has-editor' : ''}`} aria-label="Funkcje pomieszczenia">
-    <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
-      {categories.map((kind, index) => {
-        const active = category === kind;
-        const count = room.circuits.filter(c => c.kind === kind).length;
-        const itemId = `${id}-${index}`;
-        return <button key={kind} id={`${itemId}-button`} type="button" className="function-summary" aria-expanded={active}
-            aria-controls={`${itemId}-editor`} onClick={() => setCategory(active ? null : kind)}>
-            <Icon name={categoryIcon[kind]} size={16}/>
-            <span>{kind === 'Oświetlenie' ? 'Światło' : kind}
-              <small>{count ? `${integrationCategory(kind) ? 'Elementy' : kind === 'Klimat' ? 'Strefy' : 'Obwody'}: ${count}` : 'Do ustalenia'}</small>
-            </span>
-            <Icon name={active ? 'ChevronUp' : 'ChevronDown'} size={14}/>
-          </button>;
-      })}
-    </div>
-    {categories.map((kind, index) => <div key={kind} id={`${id}-${index}-editor`} className="room-function-editor" hidden={category !== kind} role="region" aria-labelledby={`${id}-${index}-button`}>
-      {category === kind && <>
-        <div className="function-editor-heading"><h3>{kind === 'Oświetlenie' ? 'Światło' : kind}</h3><Tool icon="X" label="Zamknij ustawienia funkcji" onClick={() => setCategory(null)}/></div>
-        <div className="function-editor-scroll" role="region" aria-label={`Ustawienia: ${kind}`} tabIndex={0}><CircuitEditor project={project} room={room} kind={kind} edit={edit}/></div>
-      </>}
-    </div>)}
-  </section>;
+  </div>{step === 1 && tools === 'functions' && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
 }
 
 // Scroll only the scene sidebar on desktop, keeping the floor plan in place.
@@ -247,24 +206,26 @@ function revealSceneField(element: HTMLElement, fromTop = false) {
   } else element.scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 
-function FunctionsStep({ mode, showFunctions, project, room, edit, sceneId, setSceneId, setRoomId, setPointId, go }: FlowProps & { room?: Room; mode: "functions" | "scenes" | null; showFunctions: () => void }) {
+function FunctionsStep({ mode, showFunctions, project, room, edit, sceneId, setSceneId, setPointId, go, circuits }: FlowProps & { room?: Room; mode: "functions" | "scenes" | null; showFunctions: () => void; circuits: CircuitTools }) {
   const scenesSidebar = useSidebarViewport(1051);
-  const [functionRequest, setFunctionRequest] = useState({ roomId: '', count: 0 });
-  useEffect(() => {
-    if (functionRequest.roomId && functionRequest.roomId !== room?.id) setFunctionRequest(r => ({ ...r, roomId: '' }));
-  }, [room?.id, functionRequest.roomId]);
-  return <><section className="flow-main function-panel" hidden={mode !== "functions"}>
-    <div className="section-heading functions-heading"><h2>{room ? `Co ma robić ${room.name.toLocaleLowerCase('pl')}?` : 'Funkcje i sceny'}</h2><p className="muted">Wybierz funkcje i gotowe sceny.</p></div>
+  function configureRoom(roomId: string) {
+    showFunctions();
+    circuits.select({ roomId, kind: 'Oświetlenie' });
+  }
+  return <><section className="flow-main function-panel" hidden={mode !== "functions"} aria-label="Funkcje i obwody">
     {room ? <>
-      <RoomFunctionFields project={project} room={room} edit={edit} focusRequest={functionRequest.roomId === room.id ? functionRequest.count : 0}/>
+      <CircuitPalette project={project} room={room} edit={edit} tools={circuits}/>
       {project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
       <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
-    </> : <p className="empty-inline">Dodaj pomieszczenie przyciskiem „+” na liście kondygnacji.</p>}
+    </> : <><p className="empty-inline">Najpierw dodaj pomieszczenie na tej kondygnacji.</p>
+      <button className="outline full" onClick={() => go(0)}>Wróć do przestrzeni</button></>}
     <details className="flow-details"><summary>Integracje i urządzenia zewnętrzne<Icon name="ChevronDown" size={16}/></summary>{project.integrations.map(i => <div className="integration-config" key={i.id}><Check label={i.name} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>
   </section><aside hidden={mode !== "scenes"} ref={scenesSidebar} className="right-panel flow-context functions-scenes" aria-label="Sceny i ich działania">
     <div className="scenes-sidebar-heading"><h3>Sceny</h3>{sceneId && <button className="quiet" onClick={() => { setSceneId(sceneId); go(3); }}>Sprawdź działanie <Icon name="ArrowRight" size={15}/></button>}</div>
     <div className="scenes-sidebar-content" role="region" aria-label="Wybór i ustawienia scen" tabIndex={0}>
-      <ScenePicker project={project} room={room} sceneId={sceneId} select={setSceneId} edit={edit} renderEditor={scene => <SceneEditor project={project} scene={scene} edit={edit} preferredRoomId={room?.id} configureRoom={id => { showFunctions(); setRoomId(id); setFunctionRequest(r => ({ roomId: id, count: r.count + 1 })); }}/>}/>
+      {!room && <button className="outline full" onClick={showFunctions}>Najpierw wybierz pokój i obwody</button>}
+      <ScenePicker project={project} room={room} sceneId={sceneId} select={setSceneId} edit={edit} configureRoom={configureRoom}
+        renderEditor={scene => <SceneEditor project={project} scene={scene} edit={edit} preferredRoomId={room?.id} configureRoom={configureRoom}/>}/>
     </div>
   </aside></>;
 }
@@ -294,18 +255,19 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
   }, [roomFocusRequest]);
   const actionEditor = (action: Scene['actions'][number], roomId?: string) => {
     const number = scene.actions.indexOf(action) + 1;
-    return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => { Object.assign(s.actions.find(a => a.id === action.id)!, v); })}/></div>;
+    const usedTargets = new Set(scene.actions.filter(a => a.id !== action.id).map(a => a.target));
+    return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField usedTargets={usedTargets} project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => { Object.assign(s.actions.find(a => a.id === action.id)!, v); })}/></div>;
   };
   return <section ref={editor} className="scene-editor"><div className="row spread scene-title"><span className="small muted">{rooms.length ? `Pomieszczenia: ${rooms.length} · działania: ${scene.actions.length}` : 'Dodaj pomieszczenia do sceny'}</span><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
-    {!rooms.length && <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>Rozwiń pokój. Wybierz funkcję i ustaw, co ma się wydarzyć.</span></p>}
+    {!rooms.length && <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>Dodaj pokój do sceny, wybierz obwody i ustaw ich działanie.</span></p>}
     {remaining.filter(room => room.id === preferredRoomId).map(room => <button key={room.id} type="button" className="outline full add-selected-room"
       onClick={() => { update(s => addSceneRoom(project, s, room.id)); openRoom(room.id); }}>
       <Icon name="Plus" size={16}/>Dodaj do sceny · {room.name}
     </button>)}
     <details className="flow-details scene-scope" open={!rooms.length}><summary>Dodaj pokoje do sceny<Icon name="ChevronDown" size={15}/></summary><div className="scene-room-picker"><div className="scene-room-picker-controls"><Field label={`Pomieszczenia sceny (${rooms.length})`}><select aria-label="Dodaj pomieszczenie do sceny" value="" disabled={!remaining.length} onChange={e => { const roomId = e.target.value; if (roomId) { update(s => addSceneRoom(project, s, roomId)); openRoom(roomId); } }}><option value="">{remaining.length ? '+ Dodaj pokój…' : 'Wszystkie dodane'}</option>{[...new Set(remaining.map(r => r.floor))].map(floor => <optgroup label={floor} key={floor}>{remaining.filter(r => r.floor === floor).map(r => <option value={r.id} key={r.id}>{r.name}</option>)}</optgroup>)}</select></Field><button type="button" className="outline scene-whole-home" disabled={!remaining.length} title="Dodaj wszystkie pomieszczenia do tej sceny" onClick={() => { update(s => addAllSceneRooms(project, s)); if (remaining[0]) openRoom(remaining[0].id); }}><Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom</button></div><p className="small muted">„Cały dom” dodaje wszystkie pomieszczenia. Działania dla każdego pokoju ustalasz poniżej.</p></div></details>
-    {!rooms.length && !otherActions.length && <p className="inline-info">Dodaj pomieszczenie, a następnie wybierz jego obwody i działania.</p>}
     {[...rooms].sort((a, b) => Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId)).map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
+      const available = availableSceneCircuits(room, scene);
       const expanded = openRoomId === room.id;
       const panelId = `${id}-${room.id}`;
       return <section className={`scene-room-group ${expanded ? 'is-open' : ''}`} key={room.id} aria-label={`Działania w pomieszczeniu ${room.name} · ${room.floor}`}>
@@ -315,9 +277,13 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
         }}/></div>
         <div id={panelId} className="scene-room-body" role="region" aria-labelledby={`${panelId}-button`} hidden={!expanded}>
         <div className="scene-actions">{actions.map(a => actionEditor(a, room.id))}</div>
-        {!actions.length && <p className="small muted">{room.circuits.length ? 'Dodaj działanie i wybierz, co ma się zmienić w tym pokoju.' : 'Ten pokój nie ma jeszcze funkcji. Dodaj np. światło, a potem wróć do sceny.'}</p>}
-        {room.circuits.length ? <button className="outline full" aria-label={`Dodaj działanie: ${room.name} · ${room.floor}`} disabled={scene.actions.length >= 100} onClick={() => update(s => s.actions.push({ id: uid(), target: room.circuits[0].id, action: 'Do ustalenia' }))}><Icon name="Plus"/>Dodaj działanie</button>
-          : <button type="button" className="outline full" aria-label={`Dodaj funkcje: ${room.name} · ${room.floor}`} onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Dodaj funkcje tego pokoju</button>}
+        {scene.actions.length >= MAX_SCENE_ACTIONS ? <p className="field-warning">Scena ma już {MAX_SCENE_ACTIONS} działań. Utwórz kolejną scenę lub usuń wybrane działanie.</p>
+          : available.length ? <button className="outline full" aria-label={`Dodaj działanie: ${room.name} · ${room.floor}`}
+              onClick={() => update(s => s.actions.push({ id: uid(), target: available[0].id, action: 'Do ustalenia' }))}><Icon name="Plus"/>Dodaj działanie</button>
+          : <>
+            <p className="small muted">{actions.length ? 'Brak kolejnych obwodów do sterowania w tym pokoju.' : room.circuits.length ? 'Wybierz rodzaj sterowania. Sam pomiar nie jest działaniem sceny.' : 'Najpierw dodaj obwód w tym pokoju.'}</p>
+            <button type="button" className="outline full" aria-label={`Edytuj obwody: ${room.name} · ${room.floor}`} onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
+          </>}
         </div>
       </section>;
     })}

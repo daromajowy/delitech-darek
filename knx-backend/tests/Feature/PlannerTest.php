@@ -143,6 +143,9 @@ class PlannerTest extends TestCase
         $p = $this->createProject();
         $d = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'private/plan']);
         $p['points'][0]['placement'] = ['documentId' => $d->id, 'page' => 1, 'x' => 0.321, 'y' => 0.765];
+        $p['rooms'][0]['circuits'][0]['placement'] = ['documentId' => $d->id, 'page' => 1, 'x' => 0.25, 'y' => 0.4];
+        $p['rooms'][0]['circuits'][0]['planNumber'] = 1;
+        $p['nextCircuitNumber'] = 2;
         $p['points'][0]['bindings'][0]['hold'] = ['target' => $p['rooms'][0]['circuits'][0]['id'], 'action' => 'Ściemnianie'];
         $p['planView'] = ['documentId' => $d->id, 'page' => 1, 'zoom' => 2.5, 'centerX' => 0.6, 'centerY' => 0.3];
         $p['rooms'][0]['planArea'] = ['documentId' => $d->id, 'page' => 1, 'x' => 0.1, 'y' => 0.2, 'width' => 0.3, 'height' => 0.4];
@@ -151,6 +154,7 @@ class PlannerTest extends TestCase
         $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
         $this->assertSame($p['points'], $saved['points']);
         $this->assertSame($p['planView'], $saved['planView']);
+        $this->assertSame(2, $saved['nextCircuitNumber']);
         $this->assertSame($p['rooms'], $saved['rooms']);
         $this->assertSame($p['scenes'], $saved['scenes']);
         $this->assertSame(2, $saved['revision']);
@@ -459,6 +463,18 @@ class PlannerTest extends TestCase
         $this->save($p)->assertUnprocessable();
     }
 
+    public function test_a_circuit_outside_the_pdf_returns_422_without_a_new_revision(): void
+    {
+        $p = $this->createProject();
+        $d = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $p['rooms'][0]['circuits'][0]['placement'] = ['documentId' => $d->id, 'page' => 1, 'x' => -0.01, 'y' => 0.5];
+
+        $this->save($p)->assertUnprocessable()->assertJsonPath('error', 'Punkt poza rzutem.');
+
+        $this->assertDatabaseHas('projects', ['id' => $p['id'], 'revision' => 1]);
+        $this->assertDatabaseCount('project_revisions', 1);
+    }
+
     public function test_room_areas_and_scene_room_references_are_validated(): void
     {
         $p = $this->createProject();
@@ -485,6 +501,9 @@ class PlannerTest extends TestCase
         $p['points'][0]['placement'] = ['documentId' => $foreign, 'page' => 1, 'x' => 0.5, 'y' => 0.5];
         $this->save($p)->assertUnprocessable();
         unset($p['points'][0]['placement']);
+        $p['rooms'][0]['circuits'][0]['placement'] = ['documentId' => $foreign, 'page' => 1, 'x' => 0.5, 'y' => 0.5];
+        $this->save($p)->assertUnprocessable();
+        unset($p['rooms'][0]['circuits'][0]['placement']);
         $p['owner_id'] = $other->id;
         $this->save($p)->assertOk();
         $this->assertSame($this->owner->id, Project::find($p['id'])->owner_id);
@@ -529,12 +548,15 @@ class PlannerTest extends TestCase
         Storage::disk('local')->put('test.pdf', '%PDF-1.7 test');
         Document::create(['id' => $id, 'project_id' => $p['id'], 'name' => 'test.pdf', 'mime' => 'application/pdf', 'size' => 13, 'path' => 'test.pdf']);
         $p['points'][0]['placement'] = ['documentId' => $id, 'page' => 1, 'x' => 0.5, 'y' => 0.5];
+        $p['rooms'][0]['circuits'][0]['placement'] = ['documentId' => $id, 'page' => 1, 'x' => 0.3, 'y' => 0.4];
         $p['rooms'][0]['planArea'] = ['documentId' => $id, 'page' => 1, 'x' => 0.1, 'y' => 0.1, 'width' => 0.5, 'height' => 0.5];
         $p['floors'] = [['id' => (string) Str::uuid(), 'name' => 'Parter', 'plan' => ['documentId' => $id, 'page' => 1]]];
         $p = $this->save($p)->json('project');
         $p = $this->postJson('/api?api=submit', ['id' => $p['id'], 'revision' => $p['revision'], 'submissionId' => (string) Str::uuid(), 'consent' => true], ['X-CSRF-Token' => $this->token])->json('project');
         $r = $this->postJson('/api?api=remove-file', ['project' => $p['id'], 'revision' => $p['revision'], 'id' => $id], ['X-CSRF-Token' => $this->token])->assertOk();
         $this->assertArrayNotHasKey('placement', $r->json('project.points.0'));
+        $this->assertArrayNotHasKey('placement', $r->json('project.rooms.0.circuits.0'));
+        $r->assertJsonPath('project.rooms.0.circuits.0.id', $p['rooms'][0]['circuits'][0]['id']);
         $this->assertArrayNotHasKey('planArea', $r->json('project.rooms.0'));
         $this->assertArrayNotHasKey('plan', $r->json('project.floors.0'));
         $r->assertJsonPath('project.floors.0.name', 'Parter');
@@ -568,6 +590,9 @@ class PlannerTest extends TestCase
             'room is a string' => ['rooms.0', 'invalid'],
             'point is a string' => ['points.0', 'invalid'],
             'circuit is a number' => ['rooms.0.circuits.0', 42],
+            'circuit placement is not a map' => ['rooms.0.circuits.0.placement', 'invalid'],
+            'invalid circuit reference' => ['rooms.0.circuits.0.planNumber', -1],
+            'invalid circuit counter' => ['nextCircuitNumber', 2.5],
             'binding is a string' => ['points.0.bindings.0', 'invalid'],
             'document identifier is an array' => ['points.0.placement', ['documentId' => [], 'page' => 1, 'x' => 0.5, 'y' => 0.5]],
             'photo identifier is an array' => ['points.0.photoId', []],

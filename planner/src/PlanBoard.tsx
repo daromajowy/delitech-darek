@@ -8,9 +8,12 @@ import { documentBlob } from "./documents";
 import { normalizedDrop, type Attachment, type PlanVertex, type Point, type Project, type RoomPlanArea } from "./model";
 import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError, roomVertices } from './room-geometry';
 import { roomColorStyle } from './room-colors';
+import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
+import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
+import type { CircuitTools } from './useCircuitTools';
 import './review-plan.css';
 export type { PlanReviewFocus } from './review-camera';
 
@@ -45,7 +48,8 @@ function Marker({ point, selected, affected, scale, select, edit, readOnly }: { 
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+export function PlanBoard({ project, circuits, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+  circuits?: CircuitTools;
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; dragging: boolean;
   floorId?: string; roomId?: string; selectRoom?: (id: string) => void; roomMode?: boolean; previewScene?: Project['scenes'][number]; readOnly?: boolean; focusRoom?: boolean;
@@ -249,7 +253,8 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
-  const preview = new Map(previewScene?.actions.map(action => [action.target, action.action]));
+  const preview = new Map(previewScene?.actions.map(action => [action.target,
+    actionProblem(project, action, false, true) ? 'Do ustalenia' : action.action]));
   const litRooms = new Set(activeFocus?.roomIds ?? markedRooms.filter(r =>
     previewScene?.roomIds?.includes(r.id) || previewScene?.roomId === r.id || r.circuits.some(c => preview.has(c.id))
   ).map(r => r.id));
@@ -269,6 +274,10 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const initialX = size.width / 2 - pageWidth * initialScale * (savedView?.centerX ?? 0.5);
   const initialY = size.height / 2 - pageHeight * initialScale * (savedView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
+  const circuitRooms = circuits ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
+  const plan = { documentId: docId, page: pageNumber };
+  const assignedPage = samePlan(room?.planArea ?? floor?.plan, plan);
+  const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage);
   // A new execution recentres even when it repeats the same scene after a manual pan.
   const cameraKey = [docId, pageNumber, activeFocus?.revision ?? '', initialX, initialY, initialScale].join('|');
   useEffect(() => {
@@ -326,7 +335,10 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
         <button type="button" onClick={() => drawingMode('pan')} title="Anuluj rysowanie (Esc)"><Icon name="X" size={16}/>Anuluj</button>
       </div>}
     </div>}
-    <div className={`plan-canvas ${mode !== "pan" ? "placing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
+    <div className={`plan-canvas ${mode !== "pan" || circuits?.placing ? "placing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
+      if (circuits?.placing && e.target === container.current && e.key === 'Enter') {
+        e.preventDefault(); circuitDrop.placeByKeyboard(); return;
+      }
       if (!drawing || readOnly) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drawingMode('pan'); }
       if (mode === 'polygon' && e.target === container.current && e.key === 'Enter') { e.preventDefault(); finishPolygon(); }
@@ -336,14 +348,18 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
-        panning={{ disabled: dragging || mode !== "pan", excluded: ["plan-marker", "room-outline"], velocityDisabled: true }}
+        panning={{ disabled: dragging || circuits?.placing || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "room-outline"], velocityDisabled: true }}
         doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={persistView}
         onInit={ref => setScale(ref.state.scale)}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
-          <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
+          <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }}
+            onClickCapture={e => {
+              if (circuits?.placing) { e.stopPropagation(); circuitDrop.placeAt(e.clientX, e.clientY); }
+            }}
+            onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
             <canvas ref={canvas} data-plan-tone={sheetReady ? appearance.tone : undefined} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
-              {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
+              {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-drop-active={circuits?.hover === r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
                 onClick={e => { e.stopPropagation(); selectRoom?.(r.id); }} onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
               {draft.length > 1 && <polygon className={`room-draft ${drawingError ? 'invalid' : ''}`} points={svgPoints(draft)} vectorEffect="non-scaling-stroke"/>}
@@ -357,12 +373,23 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
               </span>;
             })}
             {!previewScene && markers.map(pt => <Marker key={pt.id} point={pt} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
+            {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
+              ? <CircuitPin key={c.id} circuit={{ ...c, placement: c.placement }} room={r} tools={circuits} scale={scale}/> : null))}
           </div>
         </TransformComponent>
       </TransformWrapper>}
-      {!docId && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Opcjonalnie · możesz od razu przejść dalej</small></>}</div>}
+      {!docId && circuits && room && <div className="plan-empty no-pdf-drop" data-drop-room={room.id} data-drop-active={circuits.hover === room.id}>
+        <Icon name="Layers" size={32}/><h3>{room.name}</h3>
+        <span>Upuść tutaj funkcję, aby dodać obwód.</span>
+        <small>Po dodaniu PDF-u w kroku 01 możesz wskazać pozycję.</small>
+      </div>}
+      {!docId && !(circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Opcjonalnie · możesz od razu przejść dalej</small></>}</div>}
       {(loading || (page && !sheetReady)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
       {failure && <div className="plan-message error" role="alert">{failure}</div>}
+      {circuits?.placing && <div className="circuit-place-hint" role="status">
+        <span>{assignedPage ? 'Wskaż miejsce na rzucie lub naciśnij Enter' : 'Wróć do strony przypisanej do pokoju.'}</span>
+        <button type="button" className="quiet" onClick={circuits.cancel}>Anuluj</button>
+      </div>}
       {page && <div className="plan-floating-tools">
         <button className={`tool ${mode === "pan" ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={mode === "pan"} onClick={() => drawingMode("pan")}><Icon name="Hand"/></button>
         {!readOnly && !roomMode && <button className={`tool ${mode === "place" ? "selected" : ""}`} disabled={!point} title="Wskaż pozycję wybranego punktu" aria-label="Wskaż pozycję wybranego punktu" aria-pressed={mode === "place"} onClick={() => setMode("place")}><Icon name="MapPinPlus"/></button>}

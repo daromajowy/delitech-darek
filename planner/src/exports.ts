@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { iconMap } from "./icons";
 import { issues, sensors, summary, targets, type Project } from "./model";
+import { circuitCodes } from './circuit-plan';
 import { pointPhoto } from "./documents";
 import { isLsTouch, touchPages, touchBindingLabel } from "./touch-pages";
 import { sceneRoomsLabel } from './scene-rooms';
@@ -164,6 +165,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   );
   y += 3;
   const s = summary(p);
+  const codes = circuitCodes(p);
   table(
     ["Pomieszczenia", "Obwody", "Punkty sterowania", "Sceny"],
     [[s.rooms, s.circuits, s.points, s.scenes]],
@@ -252,7 +254,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     table(
       ["Obwód", "Zakres / sterowanie", "Priorytet", "Parametry"],
       r.circuits.map((c) => [
-        c.name,
+        codes.has(c.id) ? `${codes.get(c.id)} · ${c.name}` : c.name,
         `${c.kind}\n${c.control}`,
         c.priority,
         c.spec || "Do ustalenia",
@@ -348,6 +350,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   return appendPlans(doc.output("blob"), p);
 }
 export async function buildXlsx(p: Project): Promise<Blob> {
+  const codes = circuitCodes(p);
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "Delitech Automatyka";
@@ -414,6 +417,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       "Sterowanie",
       "Priorytet",
       "Parametry",
+      ...(codes.size ? ['Kod na rzucie', 'Rzut PDF', 'Strona'] : []),
     ],
     p.rooms.flatMap((r) =>
       r.circuits.map((c) => [
@@ -423,6 +427,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         c.control,
         c.priority,
         c.spec || "Do ustalenia",
+        ...(codes.size ? [codes.get(c.id) ?? '', p.attachments.find(a => a.id === c.placement?.documentId)?.name ?? '', c.placement?.page ?? ''] : []),
       ]),
     ),
   );

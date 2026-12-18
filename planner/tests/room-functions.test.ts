@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { actionOptions, actionProblem, initialStateOptions, simulate, suggestedScene } from '../src/behavior';
+import { actionOptions, actionProblem, availableSceneCircuits, initialStateOptions, reviewItems, simulate, suggestedScene } from '../src/behavior';
 import { buildXlsx } from '../src/exports';
 import { addControlPoint, exampleProject, newCircuit, newScene, normalizeProject, targets, uid, type Category } from '../src/model';
 import { newDetectorRule } from '../src/detector-config';
@@ -13,6 +13,54 @@ const additions: [Category, string, string][] = [
   ['Energia i ładowanie', 'Ładowarka samochodu', 'Rozpocznij ładowanie'],
   ['Ogród i woda', 'Zawór wody', 'Zamknij'],
 ];
+
+test('scene editor skips measurements and used outputs and reports saved duplicate targets', () => {
+  const project = exampleProject(), room = project.rooms[0], scene = newScene();
+  const light = newCircuit('Oświetlenie'), dimmer = { ...newCircuit('Oświetlenie'), control: 'Ściemnianie' };
+  room.circuits = [{ ...newCircuit('Energia i ładowanie'), control: 'Pomiar energii' }, light, dimmer];
+  scene.actions = [{ id: uid(), target: light.id, action: 'Włącz' }];
+  project.scenes = [scene];
+  assert.deepEqual(availableSceneCircuits(room, scene), [dimmer]);
+  scene.actions.push({ id: uid(), target: dimmer.id, action: '25%' });
+  assert.deepEqual(availableSceneCircuits(room, scene), []);
+  scene.actions.push({ id: uid(), target: light.id, action: 'Wyłącz' });
+  assert.ok(reviewItems(project).some(item => item.roomId === room.id && item.sceneId === scene.id && /kilka działań/.test(item.label)));
+});
+
+test('ventilation is not a thermostat and toggle commands stay on buttons', () => {
+  const project = exampleProject(), room = project.rooms[0];
+  const fan = { ...newCircuit('Klimat'), control: 'Wentylacja' };
+  room.circuits.push(fan);
+  assert.ok(!actionOptions(project, fan.id, true).some(v => v.endsWith('°C')));
+  assert.ok(actionProblem(project, { target: fan.id, action: '22°C' }));
+  const toggle = { id: uid(), target: room.circuits[0].id, action: 'Włącz / wyłącz' };
+  assert.equal(actionProblem(project, toggle), undefined);
+  assert.ok(actionProblem(project, toggle, false, true));
+  const scene = newScene();
+  scene.actions = [toggle];
+  project.scenes.push(scene);
+  const result = simulate(project, { target: scene.id, action: 'Uruchom scenę' }, { [toggle.target]: 'Wyłączone' });
+  assert.deepEqual(result.changed, []);
+  assert.ok(result.warnings.length);
+});
+
+test('night and evening templates do not extinguish every light in a room without dimmers', () => {
+  const room = exampleProject().rooms[0];
+  room.circuits = [newCircuit('Oświetlenie'), newCircuit('Oświetlenie')];
+  for (const name of ['Wieczór', 'Noc', 'Relax']) {
+    const scene = suggestedScene(room, name, 'Moon');
+    assert.deepEqual(scene.actions.map(a => a.action), ['Do ustalenia', 'Do ustalenia']);
+  }
+  assert.deepEqual(suggestedScene(room, 'Wyjście', 'LogOut').actions.map(a => a.action), ['Wyłącz', 'Wyłącz']);
+});
+
+test('a review item identifies the exact circuit, even with repeated names', () => {
+  const project = exampleProject(), room = project.rooms[0];
+  room.circuits = [newCircuit('Osłony'), newCircuit('Osłony')];
+  const entries = reviewItems(project).filter(issue => issue.roomId === room.id);
+  for (const c of room.circuits) assert.ok(entries.some(i => i.circuitId === c.id && i.label.includes('parametry')));
+  assert.ok(entries.some(i => i.circuitId === room.circuits[1].id && i.label.includes('unikalną')));
+});
 
 function projectWithIntegrations() {
   const p = normalizeProject(exampleProject());

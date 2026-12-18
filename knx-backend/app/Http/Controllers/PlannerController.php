@@ -161,6 +161,12 @@ class PlannerController extends Controller
                 unset($floor);
             }
             foreach ($data['rooms'] as &$room) {
+                foreach ($room['circuits'] as &$circuit) {
+                    if (($circuit['placement']['documentId'] ?? null) === $d->id) {
+                        unset($circuit['placement']);
+                    }
+                }
+                unset($circuit);
                 if (($room['planArea']['documentId'] ?? null) === $d->id) {
                     unset($room['planArea']);
                 }

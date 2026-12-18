@@ -30,7 +30,7 @@ export function simulateDetector(project: Project, point: Point, event: Detector
   let remaining = 1000;
   const apply = (command: Command, path: Set<string>) => {
     if (--remaining < 0) { if (remaining === -1) result.warnings.push('Przekroczono limit złożoności sceny'); return; }
-    const problem = actionProblem(project, command, true);
+    const problem = actionProblem(project, command, path.size === 0, path.size > 0);
     if (problem) { result.warnings.push(problem); return; }
     const scene = project.scenes.find(s => s.id === command.target);
     if (scene) {
