@@ -5,7 +5,7 @@ import type { Project } from './model';
 import type { OrbitModel, OrbitSource } from './orbit-model';
 import './orbit-diagram.css';
 
-type Props = { project: Project; model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void; children: ReactNode };
+type Props = { project: Project; model: OrbitModel; activeSource: string | null; runId: number; onSource: (id: string) => void; onRoom: (id: string) => void; children: ReactNode };
 type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
@@ -62,7 +62,7 @@ function KeyGlyph({ source }: { source: OrbitSource }) {
 function InputNode({ project, source, direct, active, eventInHub, onSource }: {
   project: Project; source: OrbitSource; direct: boolean; active: boolean; eventInHub: boolean; onSource: Props['onSource'];
 }) {
-  const panelName = source.panel && (source.panel.model || source.panel.sensor || 'Panel dotykowy');
+  const panelName = source.device || source.panel && (source.panel.model || source.panel.sensor || 'Panel dotykowy');
   return <button type="button" className={'orb-input' + (active ? ' orb-active-input' : '')} data-source={source.id}
     aria-label={[source.icon ? 'Wypróbuj zdarzenie' : 'Uruchom', source.code, panelName, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
     <span className={source.panel ? 'orb-panel-face' : source.icon ? 'orb-sensor-face' : 'orb-key-face'} data-port={direct ? 'source' : undefined}>
@@ -81,16 +81,6 @@ function InputNode({ project, source, direct, active, eventInHub, onSource }: {
 function curve(start: Point, end: Point) {
   const bend = Math.min(88, Math.max(2, (end.x - start.x) * .52));
   return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`;
-}
-
-// The first room has a clear approach. Longer branches fan out above the room labels.
-function roomBranch(start: Point, end: Point, shoulder: Point, first: boolean) {
-  if (first) {
-    const handle = (end.x - start.x) * .56;
-    return `M ${start.x} ${start.y} C ${start.x + handle} ${start.y}, ${end.x} ${shoulder.y}, ${end.x} ${end.y}`;
-  }
-  const reach = (end.x - shoulder.x) * .32;
-  return curve(start, shoulder) + ` C ${shoulder.x + reach} ${shoulder.y}, ${end.x} ${shoulder.y}, ${end.x} ${end.y}`;
 }
 
 function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
@@ -117,21 +107,26 @@ function measureEdges(chart: HTMLDivElement, direct: boolean): Edge[] {
   const c = center(hub);
   const left = { x: c.x - hub.offsetWidth / 2, y: c.y };
   const right = { x: c.x + hub.offsetWidth / 2, y: c.y };
-  const rooms = chart.querySelector('.orb-rooms')!.getBoundingClientRect();
-  const branch = { x: (rooms.left - rect.left) / scale - 6, y: (rooms.top - rect.top) / scale + 2 };
+  const vertical = getComputedStyle(chart).getPropertyValue('--stacked').trim() === '1';
+  const branch = (p: Point, fromHub: boolean) => {
+    // At phone widths use the two outside gutters, clear of room content.
+    const a = fromHub ? left : right;
+    const x = fromHub ? 8 : rect.width / scale - 8;
+    return `M ${a.x} ${a.y} H ${x} V ${p.y} H ${p.x}`;
+  };
   return [
     ...sources.map(el => {
       const p = center(el);
-      return { side: 'in' as const, id: el.closest<HTMLElement>('[data-source]')!.dataset.source!, d: curve(p, left) };
+      return { side: 'in' as const, id: el.closest<HTMLElement>('[data-source]')!.dataset.source!, d: vertical ? branch(p, false) : curve(p, left) };
     }),
     ...targets.map((el, i) => {
       const p = center(el);
-      return { side: 'out' as const, id: String(i), d: roomBranch(right, p, branch, i === 0) };
+      return { side: 'out' as const, id: String(i), d: vertical ? branch(p, true) : curve(right, p) };
     }),
   ];
 }
 
-// Reflow the room columns at each scale so long lists can use the full field width.
+// Keep labels legible on larger projects. The canvas scrolls beyond the fit limit.
 function fitChart(chart: HTMLDivElement, field: HTMLElement, actualSize: boolean) {
   const width = field.clientWidth;
   const height = field.clientHeight;
@@ -145,19 +140,19 @@ function fitChart(chart: HTMLDivElement, field: HTMLElement, actualSize: boolean
   const full = layout(1);
   if (full.width <= width + .5 && full.height <= height + .5) return false;
   if (!actualSize) {
-    let low = 0, high = 1;
+    let low = .85, high = 1;
     for (let i = 0; i < 9; i++) {
       const scale = (low + high) / 2;
       const box = layout(scale);
       if (box.width <= width + .5 && box.height <= height + .5) low = scale;
       else high = scale;
     }
-    layout(low || Math.min(width / full.width, height / full.height));
+    layout(low);
   }
   return true;
 }
 
-export function OrbitDiagram({ project, model, activeSource, runId, onSource, children }: Props) {
+export function OrbitDiagram({ project, model, activeSource, runId, onSource, onRoom, children }: Props) {
   const chart = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [canEnlarge, setCanEnlarge] = useState(false);
@@ -245,10 +240,10 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, ch
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
-        <div className="orb-rooms">{rooms.map((room, i) =>
-          <div key={i} className="orb-room">
-            <div className="orb-room-title"><i className="orb-port" data-port="target" aria-hidden="true"/>
-              <Icon name={room.icon} size={18}/><strong>{room.name}</strong></div>
+        <div className="orb-rooms">{rooms.map(room =>
+          <div key={room.id} className="orb-room">
+            <button type="button" className="orb-room-title" aria-label={`Edytuj ustawienia · ${room.name}`} onClick={() => onRoom(room.id)}><i className="orb-port" data-port="target" aria-hidden="true"/>
+              <Icon name={room.icon} size={18}/><strong>{room.name}</strong><Icon name="ArrowRight" size={15}/></button>
             <RoomEffects room={room} multi={rooms.length > 1}/>
           </div>)}
           {!rooms.length && <span className="orb-empty">{isSensor ? 'Brak przypisanych urządzeń dla tego zdarzenia' : 'Brak przypisanych działań'}</span>}

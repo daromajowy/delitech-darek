@@ -1,42 +1,26 @@
 .orb-canvas {
-  --orb-paper: #f3f5f2;
-  --orb-ink: #182c3d;
-  --orb-line: #a9b8c2;
-  --orb-dim: #546776;
-  --orb-accent: #9fbf36;
-  --orb-accent-edge: color-mix(in srgb, var(--orb-accent) 48%, var(--orb-ink));
-  --orb-tint: color-mix(in srgb, var(--orb-accent) 13%, var(--orb-paper));
   --diagram-height: clamp(217.6px, 35.6dvh, 512px);
   container-type: inline-size;
   width: 100%;
   min-width: 0;
   height: var(--diagram-height);
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--orb-line) transparent;
-  color: var(--orb-ink);
-  background: white;
-  border-block: 1px solid var(--line);
+  color: var(--orb-ink, #182c3d);
+
 }
-.orb-canvas[data-actual-size="true"] { overflow: auto; }
 .orbit-content .orbit-intro { min-height: 24px; }
 .orbit-intro .orb-zoom { gap: 5px; min-height: 24px; padding: 2px 6px; margin-left: auto; font-size: 12px; }
-.orb-canvas:focus-visible, .orb-input:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: -2px; }
+.orb-canvas:focus-visible, .orb-input:focus-visible { outline: 2px solid var(--orb-ink, #182c3d); outline-offset: -2px; }
 .orb-canvas *, .orb-canvas *::before, .orb-canvas *::after { box-sizing: border-box; }
 @media (max-width: 720px) {
   .orb-canvas { --diagram-height: clamp(256px, 44.8dvh, 416px); }
 }
 .orb-chart {
   --space: calc(12px / (1 + var(--item-count) / 14));
-  --input-width: clamp(8.8rem, 18cqw, 10.5rem);
-  --hub-width: clamp(4.6rem, 10cqw, 6.25rem);
-  --stage-gap: clamp(calc(18px + var(--space)), calc(10cqw / var(--room-count) + 2 * var(--space)), calc(48px + 6 * var(--space)));
-  --stage-gaps: calc(2 * var(--stage-gap));
-  --room-gap: clamp(calc(5px + var(--space)), calc(3cqw / var(--room-count) + var(--space)), calc(10px + 2 * var(--space)));
-  --room-min: 6.8rem;
-  --pad: calc(4px + var(--space));
   display: grid;
   grid-template-columns: var(--input-width) var(--hub-width) minmax(0, 1fr);
   column-gap: var(--stage-gap);
@@ -45,15 +29,11 @@
   position: relative;
   isolation: isolate;
   width: 100%;
-  /* Keep every stage and room on the same row, including when the canvas scrolls. */
-  min-width: calc(2 * var(--pad) + var(--input-width) + var(--hub-width) + var(--stage-gaps) + var(--room-count) * (var(--room-min) + var(--room-gap)) - var(--room-gap));
   min-height: calc(var(--diagram-height) - 2px);
   padding: 8px var(--pad);
   overflow-wrap: anywhere;
 }
 .orb-no-inputs {
-  --input-width: 0px;
-  --stage-gaps: var(--stage-gap);
   grid-template-columns: var(--hub-width) minmax(0, 1fr);
 }
 .orb-wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
@@ -81,7 +61,6 @@
   padding: 3px;
   border: 1px solid transparent;
   border-radius: 6px;
-  background: white;
   text-align: left;
   color: inherit;
   font: inherit;
@@ -93,7 +72,7 @@
 .orb-panel-face { display: grid; place-items: center; flex: none; width: 46px; height: 46px; }
 .orb-panel-face img, .orb-panel-face .sensor-placeholder { width: 100%; height: 100%; object-fit: contain; }
 .orb-panel-face .sensor-placeholder svg { width: 32px; height: 32px; }
-.orb-panel-name { font-weight: 650; }
+.orb-panel-name { font-weight: 400; }
 .orb-panel-name + .orb-place { display: block; }
 .orb-sensor-face { width: 25px; height: 25px; border: 1px solid var(--orb-line); border-radius: 6px; background: var(--orb-tint); }
 .orb-sensor-face > svg { width: 17px; height: 17px; }
@@ -101,8 +80,8 @@
 .orb-key-cell { fill: var(--orb-paper); stroke: var(--orb-line); stroke-width: 3.7; }
 .orb-key-lit { fill: var(--orb-accent); stroke: var(--orb-accent-edge); stroke-width: 4; }
 .orb-input-copy { min-width: 0; font-size: .6875rem; line-height: 1.2; }
-.orb-code { margin-right: 3px; font-weight: 650; }
-.orb-place { font-size: .75rem; font-weight: 600; }
+.orb-code { margin-right: 3px; font-weight: 400; }
+.orb-place { font-size: .75rem; font-weight: 400; }
 .orb-gesture, .orb-empty, .orb-scene-link { display: block; font-size: .6875rem; line-height: 1.25; color: var(--orb-dim); }
 .orb-port { position: absolute; width: 6px; height: 6px; border: 1px solid var(--orb-dim); border-radius: 50%; background: var(--orb-paper); }
 .orb-input > .orb-port { right: -4px; top: calc(50% - 3px); }
@@ -126,25 +105,14 @@
 
 .orb-rooms {
   display: grid;
-  grid-template-columns: repeat(var(--room-count), minmax(0, 1fr));
   align-items: start;
   gap: var(--room-gap);
-  padding-top: clamp(24px, calc(3cqw + var(--space)), 52px);
 }
-.orb-room { min-width: 0; border-top: 1px solid var(--orb-line); }
+.orb-room { min-width:0; }
 .orb-room-title { position: relative; display: flex; align-items: center; gap: 4px; padding: 4px 0; }
 .orb-room-title > svg { flex: none; width: 17px; height: 17px; }
-.orb-room-title > .orb-port { top: -4px; left: clamp(10px, 10%, 28px); }
 .orb-categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); align-items: start; gap: calc(2px + var(--space)) var(--room-gap); }
 .orb-category { min-width: 0; }
-.orb-category-title {
-  display: block;
-  padding: 2px 4px;
-  border-left: 2px solid var(--orb-accent);
-  background: var(--orb-paper);
-  font-size: .6875rem;
-  line-height: 1.2;
-}
 .orb-effect {
   position: relative;
   padding-left: 14px;
@@ -153,7 +121,7 @@
   line-height: 1.2;
 }
 .orb-effect > svg { position: absolute; left: 0; top: 1px; width: 11px; height: 11px; }
-.orb-effect > b { font-weight: 650; }
+.orb-effect > b { font-weight: 400; }
 .orb-effect > b::before { content: ' · '; color: var(--orb-dim); font-weight: 400; }
 .orb-effect[data-executed="false"] > b { color: var(--orb-dim); }
 .orb-shared-state { margin: 3px 0 1px; font-size: .6875rem; line-height: 1.2; color: var(--orb-dim); }
@@ -167,3 +135,90 @@
 .orb-direct-device { min-width: 0; justify-self: end; max-width: 85%; margin-inline-end: 4cqw; }
 .orb-state { width: max-content; min-width: min(80px, 100%); max-width: 100%; min-height: 40px; }
 .orb-device-name { font-size: .6875rem; }
+/* Sources, scene and room effects use three lanes. Ports follow their measured cards. */
+.orb-canvas {
+  --orb-paper: var(--surface,#fff);
+  --orb-ink: var(--ink,#182c3d);
+  --orb-line: #919797;
+  --orb-dim: var(--muted);
+  --orb-accent: var(--accent);
+  --orb-accent-edge: var(--lime);
+  --orb-tint: #30342b;
+  background: transparent;
+  border: 0;
+}
+.orb-canvas *, .orb-canvas :is(strong,b) { font-weight:400; }
+.orb-chart {
+  --input-width:clamp(195px,22cqw,310px);
+  --hub-width:clamp(130px,16cqw,205px);
+  --stage-gap:clamp(32px,6.6cqw,95px);
+  --room-gap:clamp(12px,1.6cqw,25px);
+  --pad:9px;
+  min-width:0;
+  padding-block:15px;
+}
+.orb-chart.orb-no-inputs { grid-template-columns:var(--hub-width) minmax(0,1fr); padding-left:8cqw; }
+.orb-chart.orb-direct { padding-inline:10cqw; }
+.orb-wire-lit { stroke:var(--accent); }
+.orb-room,.orb-input,.orb-core {
+  background:var(--surface);
+  border:1px solid transparent;
+  border-radius:14px;
+  box-shadow:var(--lift);
+}
+.orb-inputs { gap:16px; }
+.orb-input { padding:clamp(8px,1.15cqw,20px); gap:12px; }
+.orb-key-glyph,.orb-panel-face { width:clamp(44px,5cqw,65px); height:auto; aspect-ratio:1; }
+.orb-key-case { fill:#1f2021; stroke:#56595c; }
+.orb-key-cell { fill:#4d5153; stroke:#222425; }
+.orb-input-copy { font-size:14px; line-height:1.55; }
+.orb-code { color:var(--accent); }
+.orb-place { display:block; font-size:14px; }
+.orb-gesture,.orb-empty,.orb-scene-link,.orb-device-name { font-size:13px; line-height:1.55; }
+.orb-port { background:var(--orb-line); border:0; width:6px; height:6px; }
+.orb-active-input .orb-port,.orb-room:has([data-executed=true]) .orb-port { background:var(--accent); }
+.orb-core { gap:5px; min-height:clamp(146px,15cqw,195px); padding:14px; border-color:var(--lime); }
+.orb-core > svg { width:56px; height:56px; border-radius:50%; padding:12px; color:var(--accent); background:var(--soft); }
+.orb-core > span { grid-row:2; text-transform:uppercase; letter-spacing:.15em; margin-top:9px; }
+.orb-core > strong { font-size:clamp(20px,2.4cqw,31px); letter-spacing:-.03em; }
+.orb-rooms { grid-template-columns:minmax(0,1fr); padding:0; }
+.orb-room { position:relative; padding:clamp(13px,1.7cqw,26px); }
+.orb-room-title { position:static; width:100%; gap:10px; text-align:left; padding:0; margin-bottom:16px; }
+.orb-room-title:hover { color:var(--accent); }
+.orb-room-title > strong { font-size:clamp(16px,1.55cqw,23px); }
+.orb-room-title > svg:last-child { margin-left:auto; color:var(--muted); transform:rotate(-45deg); }
+.orb-room-title > .orb-port { top:calc(50% - 3px); left:-4px; }
+.orb-categories { grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr)); gap:12px 0; }
+.orb-category { padding-right:8px; }
+.orb-category + .orb-category { border-left:1px solid var(--line); padding-left:clamp(6px,1.1cqw,18px); }
+.orb-category-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.orb-effect,.orb-shared-state { color:var(--muted); font-size:clamp(13px,1.1cqw,16px); line-height:1.4; }
+.orb-effect { margin:0; padding-left:22px; }
+.orb-effect + .orb-effect { margin-top:10px; }
+.orb-effect > b,.orb-shared-state b { display:block; color:var(--ink); margin-top:2px; font-size:clamp(15px,1.4cqw,21px); }
+.orb-effect > b::before { content:none; }
+.orb-effect > svg { top:2px; width:16px; height:16px; color:#acd5eb; }
+.orb-category[aria-label="Oświetlenie"] .orb-effect > :is(svg,b) { color:var(--accent); }
+.orb-category[aria-label="Osłony"] .orb-effect > svg { color:#e3c292; }
+.orb-effect[data-executed=false] { opacity:.78; }
+@container (max-width:820px) {
+  .orb-chart:not(.orb-direct) {
+    --stacked:1;
+    grid-template-columns:minmax(0,1fr);
+    gap:25px;
+    padding-inline:26px;
+  }
+  .orb-inputs { gap:10px; }
+  .orb-center { max-width:225px; justify-self:center; width:100%; }
+  .orb-core { min-height:110px; gap:3px; padding:10px; }
+  .orb-core > svg { width:38px; height:38px; padding:7px; }
+  .orb-core > span { margin-top:2px; }
+  .orb-room-title { margin-bottom:10px; }
+  .orb-direct { gap:15px; padding-inline:4px; }
+  .orb-direct .orb-inputs,.orb-direct-device { max-width:100%; margin:0; }
+  .orb-direct .orb-input { max-width:100%; }
+  .orb-state strong { font-size:16px; }
+  .orb-effect { padding-left:17px; }
+  .orb-effect > svg { width:14px; height:14px; }
+  .orb-categories { grid-template-columns:repeat(auto-fit,minmax(min(100%,89px),1fr)); }
+}

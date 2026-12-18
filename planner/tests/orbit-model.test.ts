@@ -25,6 +25,8 @@ test('scene sources reflect actual press and hold assignments across rooms; gene
   assert.equal(view.inputs.length,2);
   assert.ok(view.inputs.some(s => s.place.includes('Kuchnia') && s.gesture === 'Przytrzymanie'));
   assert.deepEqual(view.rooms.map(r => r.name),['Salon','Kuchnia']);
+  assert.deepEqual(view.rooms.map(r => r.id),[project.rooms[0].id,secondRoom.id]);
+  assert.equal(view.inputs.find(s => s.gesture === 'Przytrzymanie')?.device, point.sensor);
   const keyChoice = options.find(o => o.bindingId === 'two-gestures' && !o.hold)!;
   assert.ok(keyChoice.kind === 'key');
   assert.notEqual(keyChoice.id,options.find(o => o.bindingId === 'two-gestures' && o.hold)!.id);

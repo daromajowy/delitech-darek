@@ -1,3 +1,4 @@
+import { reviewItems, type ReviewItem } from './behavior';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from './components';
 import { projectAgreements, type AgreementEntry, type AgreementField } from './agreements';
@@ -24,10 +25,13 @@ function EntryBody({ entry }: { entry: AgreementEntry }) {
   </div>;
 }
 
-export function ProjectAgreements({ project, openHandoff }: { project: Project; openHandoff: () => void }) {
+export function ProjectAgreements({ project, openHandoff, jump, openPlan, showScene }: {
+  project: Project; openHandoff: () => void; jump: (item: ReviewItem) => void; openPlan: () => void; showScene: (id: string) => void;
+}) {
   const sections = useMemo(() => projectAgreements(project), [project]);
   const rooms = sections.find(s => s.id === 'rooms')?.entries ?? [];
   const pendingCount = sections.find(s => s.id === 'pending')?.entries.reduce((sum, e) => sum + e.fields.length, 0) ?? 0;
+  const issues = useMemo(() => reviewItems(project), [project]);
   const prefix = useId();
   const documentRef = useRef<HTMLDivElement>(null);
   const navRef = useSidebarViewport(781);
@@ -89,6 +93,8 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
   ];
 
   return <section className="project-agreements" aria-labelledby={sectionId('heading')}>
+    <div className="stage-toolbar"><button className="quiet" onClick={openPlan}><Icon name="Map" size={16}/>Otwórz rzut</button>
+      <button className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button></div>
     <header className="agreements-heading">
       <div className="agreement-cover-copy"><p>Spis ustaleń</p><h2 id={sectionId('heading')}>{project.name || 'Projekt KNX'}</h2>
         <dl className="agreements-counts">{counts.map(item => <div key={item.label}>
@@ -97,6 +103,22 @@ export function ProjectAgreements({ project, openHandoff }: { project: Project; 
       </div>
       <AgreementCover key={project.id} project={project}/>
     </header>
+    <div className="project-overview">
+      <section><h3><Icon name="Clapperboard"/>Sceny</h3>
+        {project.scenes.slice(0, 3).map(scene => <button key={scene.id} onClick={() => showScene(scene.id)}>
+          <Icon name={scene.icon}/><span>{scene.name}<small>Liczba działań · {scene.actions.length}</small></span><Icon name="ArrowRight" size={15}/>
+        </button>)}
+        {!project.scenes.length && <button onClick={() => jump({ step: 1, label: 'Sceny' })}>Dodaj pierwszą scenę</button>}
+        {project.scenes.length > 3 && <button onClick={() => navigate('scenes')}>Wszystkie sceny ({project.scenes.length})</button>}
+      </section>
+      <section><h3><Icon name="TriangleAlert"/>Do ustalenia</h3>
+        {issues.slice(0, 3).map((item, index) => <button key={index} onClick={() => jump(item)}>
+          <Icon name={['Layers', 'Settings2', 'PanelTop'][item.step]}/><span>{item.label}<small>{['Przestrzeń', 'Funkcje i sceny', 'Sterowanie'][item.step]}</small></span><Icon name="ArrowRight" size={15}/>
+        </button>)}
+        {!issues.length && <p className="muted">Brak otwartych ustaleń.</p>}
+        {issues.length > 3 && <button onClick={() => navigate('pending')}>Zobacz wszystkie ({pendingCount})</button>}
+      </section>
+    </div>
     <div className="flow-layout agreements-layout">
       <nav ref={navRef} className="agreements-nav" aria-label="Spis treści ustaleń">
         <h3>Spis treści</h3>

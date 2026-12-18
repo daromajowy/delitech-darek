@@ -152,6 +152,8 @@ export interface Project {
 export const categoryIcon: Record<Category, string> = { Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'Ellipsis' };
 export function roomIcon(name: string) {
   if (/salon/i.test(name)) return 'Sofa';
+  if (/jadal/i.test(name)) return 'Utensils';
+  if (/gabinet|biuro/i.test(name)) return 'BriefcaseBusiness';
   if (/kuchni/i.test(name)) return 'CookingPot';
   if (/łazien/i.test(name)) return 'Bath';
   if (/sypial/i.test(name)) return 'Moon';

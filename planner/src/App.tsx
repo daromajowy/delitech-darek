@@ -1,3 +1,4 @@
+import { Layers, SunMoon, SlidersHorizontal, Waypoints, FileText } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
@@ -14,6 +15,7 @@ import { ProjectFlow } from './ProjectFlow';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 
+const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Działanie domu", "Podsumowanie"];
 type ProjectRow = Pick<
   Project,
@@ -410,6 +412,37 @@ export function App() {
             }}
           />
         </div>
+        {project && (
+          <div className="workflow-navigation-actions" role="group" aria-label="Nawigacja między etapami">
+            <button
+              className="quiet"
+              aria-label="Wstecz"
+              title="Wstecz"
+              disabled={step === 0}
+              onClick={() => go(step - 1)}
+            >
+              <Icon name="ArrowLeft" />
+              <span>Wstecz</span>
+            </button>
+            {step < steps.length - 1 ? (
+              <button className="primary" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
+                <span>Dalej</span>
+                <Icon name="ArrowRight" />
+              </button>
+            ) : (
+              <button
+                className="primary"
+                aria-label="Przekaż do konsultacji"
+                title="Przekaż do konsultacji"
+                onClick={() => setShowHandoff(true)}
+                disabled={busy}
+              >
+                <Icon name="FolderOpen" />
+                <span>Dokumentacja</span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
       {error && (
         <div className="alert" role="alert">
@@ -475,54 +508,29 @@ export function App() {
         <>
           <div className="workflow-navigation">
           <nav className="steps" aria-label="Etapy projektu">
-            {steps.map((s, i) => (
+            {steps.map((s, i) => {
+              const StageIcon = stageIcons[i];
+              return (
               <button
-                key={s}
+                key={s} aria-label={`${i + 1}. ${s}`} title={s}
                 aria-current={step === i ? "step" : undefined}
                 className={`${step === i ? "active" : ""} ${step > i ? "previous" : ""}`}
                 onClick={() => go(i)}
               >
-                <span className="step-number">
-                  {step > i ? <Icon name="Check" size={16} /> : i + 1}
-                </span>
-                <span>{s}</span>
+                <StageIcon size={20} aria-hidden="true"/>
+                <span className="step-number">0{i + 1}</span>
+                <span className="stage-label">{s}</span>
               </button>
-            ))}
+              );
+            })}
           </nav>
-          <div className="workflow-navigation-actions" role="group" aria-label="Nawigacja między etapami">
-            <button
-              className="quiet"
-              aria-label="Wstecz"
-              title="Wstecz"
-              disabled={step === 0}
-              onClick={() => go(step - 1)}
-            >
-              <Icon name="ArrowLeft" />
-              <span>Wstecz</span>
-            </button>
-            {step < steps.length - 1 ? (
-              <button className="primary" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
-                <span>Dalej</span>
-                <Icon name="ArrowRight" />
-              </button>
-            ) : (
-              <button
-                className="primary"
-                aria-label="Przekaż do konsultacji"
-                title="Przekaż do konsultacji"
-                onClick={() => setShowHandoff(true)}
-                disabled={busy}
-              >
-                <Icon name="Send" />
-                <span>Przekaż</span>
-              </button>
-            )}
-          </div>
+
           </div>
           <main className={`workspace step-${step} unified-workspace`}>
+            <div className="stage-heading"><span>0{step + 1}</span><h2>{steps[step]}</h2></div>
             <ProjectFlow key={project.id} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
               pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
-              edit={edit} upload={upload} busy={busy} go={go} openHandoff={() => setShowHandoff(true)}/>
+              edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={() => setShowHandoff(true)}/>
           </main>
         </>
       )}

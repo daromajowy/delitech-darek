@@ -9,6 +9,7 @@ import { sceneChoiceLabels } from './scene-rooms';
 export interface OrbitSource {
   id: string;
   code: string;
+  device?: string;
   place: string;
   key: string;
   gesture: string;
@@ -42,7 +43,7 @@ export interface OrbitModel {
   via: string | null;
   icon: string;
   inputs: OrbitSource[];
-  rooms: { name: string; icon: string; effects: { label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean }[] }[];
+  rooms: { id: string; name: string; icon: string; effects: { label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean }[] }[];
 }
 
 const startScene = 'Uruchom scenę';
@@ -111,7 +112,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
         const target = sceneLabels.get(command.target) || circuits.get(command.target)?.name || 'Odbiornik do ustalenia';
         const id = `key:${encodeURIComponent(point.id)}/${encodeURIComponent(binding.id)}/${hold ? 'hold' : 'press'}`;
         const gesture = hold ? 'Przytrzymanie' : slot.touch ? 'Dotknięcie' : 'Naciśnięcie';
-        const source = { ...slot, id, code: point.code || '', place, gesture };
+        const source = { ...slot, id, device: point.model || point.sensor, code: point.code || '', place, gesture };
         const detail = [source.code, source.panel && (point.model || point.sensor), source.key, gesture, place, binding.label].filter(Boolean).join(' · ');
         devices.push({ id, kind: 'key', title: target, detail, icon: touchBindingIcon(project, { ...binding, ...command }),
           command: { target: command.target, action: command.action }, pointId: point.id, bindingId: binding.id, hold, source });
@@ -184,7 +185,7 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
         ...(result ? {executed: result.changed.includes(circuit.id) || (sensor && !!result.controlEffects?.[circuit.id])} : {}),
         icon: touchBindingIcon(project, { id: '', target: circuit.id, action: '' }) }];
     });
-    return effects.length ? [{ name: roomName(project, room), icon: roomIcon(room.name), effects }] : [];
+    return effects.length ? [{ id: room.id, name: roomName(project, room), icon: roomIcon(room.name), effects }] : [];
   });
   return { kind: selected.kind, title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
     icon: selected.icon, inputs: sources.flatMap(option => option.source ?? []), rooms };

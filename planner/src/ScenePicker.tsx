@@ -20,7 +20,7 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
   edit: (fn: (project: Project) => void) => void; renderEditor: (scene: Scene) => ReactNode;
 }) {
   const id = useId();
-  const [pickerOpen, setPickerOpen] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(!project.scenes.length);
   const [expanded, setExpanded] = useState<string | null>(sceneId || null);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [arriving, setArriving] = useState<string | null>(null);
@@ -81,6 +81,9 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
   }, [transfer]);
 
   return <>
+    {project.scenes.length > 0 && <div className="view-switch scene-shortcuts" role="group" aria-label="Sceny projektu">
+      {project.scenes.map(s => <button key={s.id} aria-pressed={s.id === expanded} onClick={() => activate(s, false)}><Icon name={s.icon} size={16}/>{s.name}</button>)}
+    </div>}
     <section className="scene-accordion-step scene-suggestions">
       <h3><button type="button" className="scene-step-toggle" id={`${id}-choices-button`} aria-expanded={pickerOpen} aria-controls={`${id}-choices`} onClick={() => setPickerOpen(v => !v)}><Icon name="Plus" size={17}/><span>Dodaj scenę<small>{room ? `Dla pomieszczenia: ${room.name}` : 'Najpierw wybierz pomieszczenie'}</small></span><Icon name={pickerOpen ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
       <div id={`${id}-choices`} className="scene-step-body" role="region" aria-labelledby={`${id}-choices-button`} hidden={!pickerOpen}>
@@ -95,10 +98,10 @@ export function ScenePicker({ project, room, sceneId, select, edit, renderEditor
       </div>
     </section>
     <section className="scene-collection" aria-label="Twoje sceny">
-      <div className="scene-collection-heading"><h3>Twoje sceny <small>({project.scenes.length})</small></h3><span>Wybierz bloczek, by ustawić funkcje</span></div>
+      {!expanded && <div className="scene-collection-heading"><h3>Twoje sceny <small>({project.scenes.length})</small></h3></div>}
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {!project.scenes.length && <div className="scene-collection-empty"><Icon name="Layers" size={24}/><p>Tutaj pojawią się dodane sceny.</p></div>}
-      {[...project.scenes].reverse().map(scene => {
+      {[...project.scenes].reverse().sort((a, b) => Number(b.id === expanded) - Number(a.id === expanded)).map(scene => {
         const roomIds = sceneRoomIds(project, scene);
         const scope = roomIds.length === 1 ? project.rooms.find(r => r.id === roomIds[0])?.name : roomIds.length ? `Pomieszczenia: ${roomIds.length}` : 'Wybierz pomieszczenia';
         const open = expanded === scene.id;

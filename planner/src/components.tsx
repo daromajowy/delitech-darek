@@ -126,7 +126,7 @@ export function Brand() {
       aria-label="Delitech Automatyka - strona główna"
     >
       <img
-        src="brand/delitech-automatyka.svg"
+        src="brand/delitech-automatyka-negatyw.svg"
         alt="Delitech Automatyka"
         width="1239"
         height="270"
