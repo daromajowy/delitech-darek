@@ -77,7 +77,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const options = useMemo(() => orbitOptions(project), [project]);
   const [picked, setPicked] = useState(sceneId);
   const [plan, setPlan] = useState(false);
-  const [devicesOpen, setDevicesOpen] = useState(!project.scenes.length);
+  const [devicesOpen, setDevicesOpen] = useState(true);
   const [resultsOpen, setResultsOpen] = useState(false);
   const [inspected, setInspected] = useState('');
   const [panelNotice, setPanelNotice] = useState('');
