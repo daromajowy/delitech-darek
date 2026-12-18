@@ -118,7 +118,7 @@ export function Stat({
     </div>
   );
 }
-export function Brand() {
+export function Brand({ negative = false }: { negative?: boolean }) {
   return (
     <a
       className="brand"
@@ -126,7 +126,7 @@ export function Brand() {
       aria-label="Delitech Automatyka - strona główna"
     >
       <img
-        src="brand/delitech-automatyka-negatyw.svg"
+        src={negative ? 'brand/delitech-automatyka-negatyw.svg' : 'brand/delitech-automatyka.svg'}
         alt="Delitech Automatyka"
         width="1239"
         height="270"

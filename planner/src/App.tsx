@@ -14,6 +14,7 @@ import { normalizeProject, detachDocument, exampleProject, newProject, issues, u
 import { ProjectFlow } from './ProjectFlow';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
+import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Działanie domu", "Podsumowanie"];
@@ -35,6 +36,7 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 export function App() {
+  const appearance = usePlannerTheme();
   const [project, setProject] = useState<Project | null>(null),
     [ready, setReady] = useState(false),
     [step, setStep] = useState(0);
@@ -343,7 +345,7 @@ export function App() {
   return (
     <div className="app">
       <header className={`topbar${project ? " has-project" : ""}`}>
-        <Brand />
+        <Brand negative={appearance.theme === 'dark'} />
         <div className="app-name">
           <strong>Projektant KNX</strong>
           <span>PRZESTRZEŃ DLA ARCHITEKTÓW</span>
@@ -382,6 +384,7 @@ export function App() {
           </>
         )}
         <div className="top-actions">
+          <ThemeSwitch {...appearance}/>
           <button
             className="quiet"
             aria-label="Projekty zespołu"
@@ -560,6 +563,7 @@ export function App() {
       {showProjects && ready && !newProjectDraft && (
         <Modal title="Projekty zespołu" onClose={() => setShowProjects(false)}>
           <div className="row project-actions">
+            <ThemeSwitch {...appearance}/>
             <button
               className="primary"
               onClick={startProject}
