@@ -39,7 +39,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn () => view('auth-background'), [
                 PlannerLogin::class, PlannerRequestPasswordReset::class, PlannerResetPassword::class,
             ])
-            ->brandName(app()->environment('staging') ? 'InteliSpaces Staging · Projekty KNX' : 'Delitech Automatyka · Projekty KNX')
+            ->brandName(fn () => (app()->environment('staging') ? 'InteliSpaces Staging' : 'Delitech Automatyka')
+                .(auth()->guest() ? '' : ' · Projekty KNX'))
             ->brandLogo(fn () => view('brand'))
             ->brandLogoHeight('3rem')
             ->favicon(asset('planner/brand/favicon.svg'))

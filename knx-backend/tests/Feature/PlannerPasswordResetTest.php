@@ -30,9 +30,11 @@ class PlannerPasswordResetTest extends TestCase
     public function test_login_links_to_the_public_recovery_form_without_opening_registration(): void
     {
         $this->get('/admin/login')->assertOk()->assertSee('Nie pamiętam hasła')
-            ->assertSee('/admin/password-reset/request')->assertSee('knx-login-scene')->assertDontSee('/admin/register');
+            ->assertSee('/admin/password-reset/request')->assertSee('knx-login-scene')->assertDontSee('/admin/register')
+            ->assertSee('delitech-automatyka-negatyw.svg')->assertDontSee('Projekty KNX');
         $this->get('/admin/password-reset/request')->assertOk()->assertSee('Projektancie KNX')
-            ->assertSee('Wyślij link do zmiany hasła')->assertSee('/admin/login');
+            ->assertSee('Wyślij link do zmiany hasła')->assertSee('/admin/login')
+            ->assertSee('delitech-automatyka-negatyw.svg')->assertDontSee('Projekty KNX');
         $this->get('/admin/password-reset/reset')->assertForbidden();
     }
 
