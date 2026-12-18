@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\PlannerLogin;
+use App\Filament\Auth\PlannerRequestPasswordReset;
+use App\Filament\Auth\PlannerResetPassword;
 use App\Http\Middleware\RequireBackofficePassword;
 use App\Http\Middleware\WorkspaceAccess;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -15,6 +17,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -32,6 +35,10 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(PlannerLogin::class)
+            ->passwordReset(PlannerRequestPasswordReset::class, PlannerResetPassword::class)
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn () => view('auth-background'), [
+                PlannerLogin::class, PlannerRequestPasswordReset::class, PlannerResetPassword::class,
+            ])
             ->brandName(app()->environment('staging') ? 'InteliSpaces Staging · Projekty KNX' : 'Delitech Automatyka · Projekty KNX')
             ->brandLogo(fn () => view('brand'))
             ->brandLogoHeight('3rem')

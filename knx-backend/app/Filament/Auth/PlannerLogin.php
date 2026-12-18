@@ -3,10 +3,16 @@
 namespace App\Filament\Auth;
 
 use Filament\Auth\Pages\Login;
+use Filament\Schemas\Components\Component;
 use Illuminate\Contracts\Support\Htmlable;
 
 class PlannerLogin extends Login
 {
+    protected function getPasswordFormComponent(): Component
+    {
+        return parent::getPasswordFormComponent()->hint(view('password-reset-link'));
+    }
+
     public function getHeading(): string|Htmlable|null
     {
         return filled($this->userUndertakingMultiFactorAuthentication)
