@@ -10,6 +10,7 @@ import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError
 import { roomColorStyle } from './room-colors';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
+import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
 import './review-plan.css';
 export type { PlanReviewFocus } from './review-camera';
 
@@ -56,6 +57,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
   const preferredPlan = reviewFocus ?? (focusRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
   const [docId, setDocId] = useState(preferredPlan?.documentId ?? (floor ? '' : project.planView?.documentId ?? plans[0]?.id ?? ''));
   const [pageNumber, setPageNumber] = useState(preferredPlan?.page ?? 1);
+  const appearance = usePlanAppearance(docId, pageNumber);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [failure, setFailure] = useState("");
@@ -145,6 +147,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
           node.width = target.width; node.height = target.height;
           node.getContext('2d')!.drawImage(target, 0, 0);
         }
+        appearance.inspect(node);
         paintedSheet.current = { docId, pageNumber, page };
         setRendered(true);
       }).catch(e => {
@@ -338,7 +341,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
         onInit={ref => setScale(ref.state.scale)}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
           <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }} onClick={e => { if (mode === "place" && point) place(point.id, e.clientX, e.clientY); if (drawing) markRoom(e.clientX, e.clientY); }} onPointerMove={e => { if (drawing && sheet.current) setCursor(normalizedDrop(e.clientX, e.clientY, sheet.current.getBoundingClientRect())); }} onPointerLeave={() => setCursor(null)}>
-            <canvas ref={canvas} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
+            <canvas ref={canvas} data-plan-tone={sheetReady ? appearance.tone : undefined} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
               {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
@@ -366,6 +369,7 @@ export function PlanBoard({ project, point, select, edit, upload, busy, dragging
         <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
         <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>
         <Tool icon="Scan" label={reviewView ? 'Dopasuj obszar działania' : areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
+        <PlanToneSelect {...appearance}/>
       </div>}
     </div>
     {!reviewMode && !readOnly && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Klikaj kolejne narożniki. Zamknij obrys pierwszym punktem lub Enter. Esc anuluje.` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>

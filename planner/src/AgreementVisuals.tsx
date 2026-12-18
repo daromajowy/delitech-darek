@@ -6,9 +6,11 @@ import { detectorKinds, pointIcon } from './detector-config';
 import type { FloorPlan, Point, Project } from './model';
 import { panelFinish } from './panel-finishes';
 import { SensorPhoto } from './SensorPreview';
+import { usePlanAppearance } from './PlanAppearance';
 
 function PlanPage({ projectId, plan }: { projectId: string; plan: FloorPlan }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const appearance = usePlanAppearance(plan.documentId, plan.page);
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [fileError, setFileError] = useState(false);
   const [result, setResult] = useState<{ page: number; ready: boolean }>();
@@ -40,7 +42,10 @@ function PlanPage({ projectId, plan }: { projectId: string; plan: FloorPlan }) {
       node.height = Math.ceil(viewport.height);
       rendering = page.render({ canvas: node, viewport });
       await rendering.promise;
-      if (active) setResult({ page: pageNumber, ready: true });
+      if (active) {
+        appearance.inspect(node);
+        setResult({ page: pageNumber, ready: true });
+      }
     }
     draw(pdf).catch(() => { if (active) setResult({ page: pageNumber, ready: false }); });
     return () => { active = false; rendering?.cancel(); };
@@ -48,7 +53,7 @@ function PlanPage({ projectId, plan }: { projectId: string; plan: FloorPlan }) {
   const ready = result?.page === plan.page && result.ready;
   const failed = fileError || (result?.page === plan.page && !result.ready);
   return <div className="agreement-sheet">
-    <canvas ref={canvas} hidden={!ready} role="img" aria-label={`Rzut projektu, strona ${plan.page}`}/>
+    <canvas ref={canvas} data-plan-tone={appearance.tone} hidden={!ready} role="img" aria-label={`Rzut projektu, strona ${plan.page}`}/>
     {!ready && <span role="status"><Icon name="Map" size={21}/>{failed ? 'Podgląd niedostępny' : 'Wczytywanie rzutu…'}</span>}
   </div>;
 }

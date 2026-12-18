@@ -15,6 +15,7 @@ import { ProjectFlow } from './ProjectFlow';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
+import { PlanAppearanceProvider } from './PlanAppearance';
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Działanie domu", "Podsumowanie"];
@@ -531,9 +532,11 @@ export function App() {
           </div>
           <main className={`workspace step-${step} unified-workspace`}>
             <div className="stage-heading"><span>0{step + 1}</span><h2>{steps[step]}</h2></div>
-            <ProjectFlow key={project.id} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
-              pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
-              edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={() => setShowHandoff(true)}/>
+            <PlanAppearanceProvider key={project.id}>
+              <ProjectFlow project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+                pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
+                edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={() => setShowHandoff(true)}/>
+            </PlanAppearanceProvider>
           </main>
         </>
       )}

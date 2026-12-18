@@ -1,4 +1,5 @@
 /* Full-plan workspace. Screen-only colours leave the printable agreement and PDF sources alone. */
+.plan-tone { display:none; }
 @media screen {
   :root {
     color-scheme: dark;
@@ -180,8 +181,20 @@
   .app .room-closeup { position:absolute; right:0; top:0; color:var(--ink); padding:8px 12px; z-index:1; }
   .app .stage-map:has(.room-closeup) .plan-board:not(.expanded) .plan-toolbar { width:min(360px,calc(100% - 155px)); }
   .app .plan-board.expanded { background:var(--dots); padding:10px; gap:6px; border-color:var(--line); }
-  .app .plan-canvas { background:transparent; border:0; }
-  .app .plan-sheet { box-shadow:none; }
+  .app .plan-canvas { background:transparent; border:0; padding-bottom:36px; }
+  .app .plan-sheet { box-shadow:none; background:transparent; }
+  .app .plan-sheet > canvas:not([data-plan-tone]) { visibility:hidden; }
+  /* Only the PDF bitmap changes. Room overlays, markers and print keep their colours. */
+  :root[data-planner-theme="dark"] canvas[data-plan-tone="dark"] {
+    filter:invert(.85) hue-rotate(180deg) brightness(1.16);
+  }
+  :root[data-planner-theme="dark"] .plan-tone {
+    display:flex; align-items:center; gap:7px; border-left:1px solid var(--line); padding-left:10px;
+    color:var(--muted); font-size:12px;
+  }
+  .app .plan-tone select {
+    width:85px; min-height:32px; height:32px; border:0; padding:3px 4px; font-size:12px; cursor:pointer;
+  }
   .app .plan-floating-tools { left:3px; bottom:5px; transform:none; padding:4px; border-radius:9px; }
   .app .plan-floating-tools .tool.selected { color:var(--accent); background:var(--soft); }
   .app .plan-marker { background:var(--marker); border-color:var(--marker-edge); color:var(--ink); border-radius:7px; min-width:38px; height:29px; font-size:12px; }
@@ -436,6 +449,8 @@
     .app .stage-map .plan-board:not(.expanded) .plan-toolbar { padding:4px; }
     .app .plan-canvas .plan-floating-tools { padding:2px; gap:0; left:1px; bottom:0; }
     .app .plan-canvas .plan-floating-tools .tool { width:29px; height:30px; }
+    .app .plan-canvas .plan-tone { padding-left:5px; gap:4px; font-size:11px; }
+    .app .plan-tone select { width:78px; height:30px; min-height:30px; }
     .app .stage-map .plan-status { margin-top:2px; }
     .app .stage-map .plan-room-tools > span { display:none; }
     .app .stage-map .plan-room-tools { padding:2px; gap:0; }
@@ -443,7 +458,6 @@
     .app .stage-toolbar .view-switch { gap:1px; }
     .app .stage-toolbar :is(.view-switch button,.quiet) { gap:4px; padding:5px 7px; }
     .app .control-point-tray .point-nav { flex-basis:200px; }
-    .app .stage-map .plan-board:not(.expanded) .plan-canvas { padding-bottom:34px; }
     .app .orbit-content .orb-canvas { overscroll-behavior:auto; }
     .app .review-floor .plan-board:not(.expanded) .plan-canvas { height:280px; }
   }
