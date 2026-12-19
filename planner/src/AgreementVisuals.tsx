@@ -6,6 +6,7 @@ import { detectorKinds, pointIcon } from './detector-config';
 import type { FloorPlan, Point, Project } from './model';
 import { panelFinish } from './panel-finishes';
 import { SensorPhoto } from './SensorPreview';
+import { sensorLabel } from './sensor-layout';
 import { usePlanAppearance } from './PlanAppearance';
 
 function PlanPage({ projectId, plan }: { projectId: string; plan: FloorPlan }) {
@@ -88,7 +89,7 @@ export function AgreementEquipment({ project }: { project: Project }) {
   const [all, setAll] = useState(false);
   const types = new Map<string, { point: Point; count: number }>();
   for (const point of project.points) {
-    const key = JSON.stringify([point.sensor, point.model, point.finish, point.photoId, point.detector?.kind, point.bindings.length]);
+    const key = JSON.stringify([point.sensor, point.model, point.finish, point.photoId, point.detector?.kind, point.bindings.length, point.frame, point.rockers]);
     const existing = types.get(key);
     if (existing) existing.count++;
     else types.set(key, { point, count: 1 });
@@ -102,8 +103,8 @@ export function AgreementEquipment({ project }: { project: Project }) {
         {point.detector && !point.photoId ? <Icon name={pointIcon(point)} size={29}/> : <SensorPhoto project={project} point={point}/>}
         <span aria-label={`Liczba sztuk: ${count}`}>×{count}</span>
       </div>
-      <strong>{point.detector ? detectorKinds[point.detector.kind].label : point.sensor || point.deviceType}</strong>
-      <small>{point.model && point.model !== point.sensor ? point.model : !point.detector && panelFinish(point.sensor, point.finish).label}</small>
+      <strong title={sensorLabel(point)}>{point.detector ? detectorKinds[point.detector.kind].label : sensorLabel(point) || point.deviceType}</strong>
+      <small>{point.detector ? point.model : panelFinish(point.sensor, point.finish).label}</small>
     </li>)}</ul>
     {entries.length > 4 && <button className="quiet" type="button" aria-expanded={all} onClick={() => setAll(!all)}>
       {all ? 'Pokaż mniej' : `Więcej wariantów (${entries.length - 4})`}<Icon name={all ? 'ChevronUp' : 'ChevronDown'} size={14}/>

@@ -24,13 +24,15 @@ class PlannerController extends Controller
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
             'project-access' => 'GET', 'set-project-access' => 'PUT',
-            'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
+            'training' => 'POST', 'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
         abort_unless(is_string($action) && isset($methods[$action]), 404);
         abort_unless($r->method() === $methods[$action], 405);
 
         return match ($action) {
-            'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role')],
+            'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role'),
+                'trainingStep' => $r->user()->planner_training_step],
+            'training' => $this->training($r),
             'projects' => ['projects' => Project::accessibleTo($r->user())->latest('updated_at')->limit(200)->get()->map(fn ($p) => collect($p->toPlanner())->only(['id', 'name', 'studio', 'revision', 'updatedAt', 'submissions']))],
             'project' => ['project' => $this->project($r, $r->query('id'))->toPlanner()],
             'project-access' => $this->project($r, $r->query('id'))->plannerAccess($r->user()),
@@ -42,6 +44,27 @@ class PlannerController extends Controller
             'revision' => $this->revision($r),
             'feedback' => $this->feedback($r),
         };
+    }
+
+    /** @return array{first: bool, step: int} */
+    private function training(Request $request): array
+    {
+        abort_unless($request->isJson(), 422);
+        $input = $request->validate([
+            'action' => ['required', Rule::in(['begin', 'save'])],
+            'step' => ['required_if:action,save', 'integer', 'between:0,22'],
+        ]);
+        $account = DB::table('users')->where('id', $request->user()->getKey());
+        if ($input['action'] === 'begin') {
+            // Only the first editor tab can claim the automatic walkthrough.
+            $first = (clone $account)->whereNull('planner_training_step')->update(['planner_training_step' => 0]);
+
+            return ['first' => $first === 1, 'step' => (int) $account->value('planner_training_step')];
+        }
+
+        $account->update(['planner_training_step' => $input['step']]);
+
+        return ['first' => false, 'step' => (int) $input['step']];
     }
 
     /** @return array{reference: string} */

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Icon } from './components';
-import { finishInk, finishSurface, panelFinish, panelFinishes, type PanelFinish } from './panel-finishes';
+import { finishInk, finishSurface, panelFinish, type PanelFinish } from './panel-finishes';
+import { finishOptions } from './sensor-layout';
 import type { Point } from './model';
 import './panel-finishes.css';
 
 export function PanelFinishPicker({ point, change }: { point: Point; change: (finish: string) => void }) {
   const [showColors, setShowColors] = useState(point.finish.startsWith('LC '));
-  const choices = panelFinishes(point.sensor), current = panelFinish(point.sensor, point.finish);
+  const choices = finishOptions(point), current = panelFinish(point.sensor, point.finish);
   const groups = [...new Set(choices.map(f => f.group))];
   const swatches = (items: PanelFinish[]) => <div className="panel-finish-swatches">{items.map(f => <button type="button" key={f.id}
     aria-label={`Wykończenie ${f.label}${f.code ? ` · ${f.code}` : ''}`} aria-pressed={point.finish === f.id}

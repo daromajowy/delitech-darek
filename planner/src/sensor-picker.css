@@ -1,0 +1,46 @@
+.app .control-add-device .add-sensor { justify-content:center; padding:6px; min-height:32px; font-size:13px; flex:auto }
+.app .choose-sensor { display:flex; gap:9px; align-items:center; text-align:left; width:100%; padding:10px; font-size:13px; border-radius:9px; background:var(--tile); color:var(--ink); margin-block:7px }
+.choose-sensor span { flex:1; min-width:0; overflow-wrap:anywhere }
+.choose-sensor small { display:block; margin-top:4px; color:var(--accent) }
+.app .modal:has(.sensor-picker) { width:min(725px,calc(100vw - 24px)); max-width:none; padding:0; max-height:92dvh; overflow:auto; overscroll-behavior:contain }
+.app .modal:has(.sensor-picker) .modal-head { padding:12px 18px; margin:0; position:sticky; top:0; z-index:2; background:var(--surface) }
+.app .modal:has(.sensor-picker) .modal-head h2 { font-size:19px; margin:0 }
+.sensor-picker { padding:0 18px; text-align:left; font-size:13px }
+.frame-composer { padding:10px 12px; border-radius:10px; background:var(--bg); text-align:center }
+.frame-header,.frame-actions,.sensor-picker footer { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.frame-header { justify-content:space-between }
+.frame-header strong { font-size:14px }
+.frame-composer small,.sensor-picker footer small { color:var(--muted); font-size:12px; line-height:1.45; display:block; margin-top:5px }
+.frame-composer button,.module-tabs button { font-size:12px; min-height:32px; color:var(--ink); display:flex; align-items:center; justify-content:center; gap:4px; padding:5px; border-radius:6px }
+.frame-view { position:relative; margin:4px auto 10px; max-width:100% }
+.frame-view img { width:100%; display:block }
+.frame-view>div { position:absolute; inset:12% 0; display:flex; justify-content:center; gap:2px }
+.frame-view button { flex:1; max-width:88px; position:relative }
+.frame-view span { position:absolute; inset:auto auto -9px; width:20px; height:20px; display:grid; place-items:center; background:var(--surface); color:var(--ink); border-radius:5px }
+.frame-view [aria-pressed=true] span { background:var(--lime); color:#172005 }
+.frame-actions { justify-content:center; margin-bottom:5px }
+.frame-actions button,.module-tabs button { background:var(--tile); padding:6px 9px }
+.sensor-catalog { margin:14px 0 }
+.app .sensor-catalog h3 { font-size:13px; margin:0 0 7px; color:var(--muted) }
+.sensor-catalog>div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px }
+.sensor-catalog>div:has(> :last-child:nth-child(3)) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.sensor-catalog button { border-radius:9px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:5px 5px 9px; min-height:84px; background:var(--tile); font-size:12px; color:var(--ink); border:1px solid var(--line); overflow-wrap:anywhere }
+.sensor-catalog img { width:64px; height:64px; object-fit:contain; filter:drop-shadow(0 3px 4px #0002) }
+.sensor-picker button:is(:hover,[aria-pressed=true]):enabled:not(.primary),.module-tabs button[aria-pressed=true] { box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent) }
+.sensor-catalog button[aria-pressed=true],.module-tabs button[aria-pressed=true] { background:var(--soft) }
+.sensor-picker footer { position:sticky; bottom:0; background:var(--surface); padding:13px 0; border-top:1px solid var(--line); justify-content:flex-end; z-index:2 }
+.sensor-picker footer>div { flex:1; min-width:146px; line-height:1.4 }
+.sensor-picker footer button { font-size:13px; min-height:38px; padding:7px 12px }
+.module-tabs { display:flex; flex-wrap:wrap; gap:4px; margin:7px 0; justify-content:center }
+.module-tabs img { display:block; width:100%; height:86px; object-fit:contain }
+.module-tabs button { flex:auto; font-size:11px; padding:5px }
+@media (max-width:530px) {
+  .sensor-picker { padding:0 10px }
+  .sensor-catalog>div { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .sensor-catalog button { font-size:11px; padding:4px 3px 8px; min-height:80px }
+  .sensor-catalog img { max-width:100%; height:50px }
+  .sensor-picker footer { padding:7px 0; gap:4px }
+  .sensor-picker footer>div { flex-basis:100% }
+  .frame-header { justify-content:center }
+  .frame-actions button { padding:5px; font-size:11px }
+}

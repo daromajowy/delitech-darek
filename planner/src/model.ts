@@ -7,6 +7,7 @@ import { normalizeFloors } from './floors';
 import { sceneChoiceLabels } from './scene-rooms';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
+import type { JungModule, Rockers } from './sensor-layout';
 import { exteriorControls, roofWindow } from './circuit-catalog';
 export { categoryIcon } from './circuit-catalog';
 export { finishes } from './panel-finishes';
@@ -76,6 +77,8 @@ export interface Point {
   status: string;
   notes: string;
   bindings: Binding[];
+  frame?: JungModule[];
+  rockers?: Rockers;
   panelPages?: TouchPage[];
   code?: string;
   deviceType?: string;
@@ -254,7 +257,7 @@ export const sensors: Sensor[] = [
     image: "ekinex-ff-nf.png",
     keys: 4,
     finishes: panelFinishes('Ekinex FF · bez ramki (NF)').map(f => f.id),
-    description: "Seria FF w wersji NF (No Frame), bez ramki. Pogląd z dwoma pionowymi klawiszami. Układ, materiał i oznaczenia dobieramy do projektu.",
+    description: "Ekinex FF ED2 bez ramki. Każda kołyska ma pola A i B. Funkcje uzgadniamy w ETS.",
   },
   {
     name: "JUNG Smart Control 5″",
@@ -266,6 +269,8 @@ export const sensors: Sensor[] = [
   },
 ];
 export function selectSensor(point: Point, name: string): void {
+  delete point.frame;
+  delete point.rockers;
   point.sensor = name;
   const sensor = sensors.find(s => s.name === name);
   if (sensor) {

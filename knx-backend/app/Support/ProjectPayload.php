@@ -336,6 +336,38 @@ final class ProjectPayload
                 self::fail('Nieprawidłowa wysokość.');
             }
             $bindings($pt['bindings'] ?? null, true);
+            if (array_key_exists('frame', $pt)) {
+                $row = $pt['frame'];
+                if (! is_array($row) || ! array_is_list($row) || count($row) < 2 || count($row) > 5
+                    || ($row[0]['sensor'] ?? null) !== $pt['sensor'] || isset($pt['detector']) || isset($pt['photoId'])) {
+                    self::fail('Nieprawidłowa ramka sensorów JUNG.');
+                }
+                $total = 0;
+                foreach ($row as $module) {
+                    $options = match ($module['sensor'] ?? null) {
+                        'JUNG F40' => [1, 2, 3, 4],
+                        'JUNG F50' => [2, 4, 6, 8],
+                        default => [],
+                    };
+                    if (! is_array($module) || ! in_array($module['keys'] ?? null, $options, true)) {
+                        self::fail('Nieprawidłowy moduł ramki JUNG.');
+                    }
+                    $total += $module['keys'];
+                }
+                if ($total !== count($pt['bindings'])) {
+                    self::fail('Liczba przypisań nie zgadza się z układem ramki.');
+                }
+            }
+            if (array_key_exists('rockers', $pt)) {
+                $count = match ($pt['rockers']) {
+                    'vertical' => 4,
+                    'square', 'horizontal' => 8,
+                    default => null,
+                };
+                if ($pt['sensor'] !== 'Ekinex FF · bez ramki (NF)' || $count !== count($pt['bindings'])) {
+                    self::fail('Nieprawidłowy układ pól Ekinex FF.');
+                }
+            }
             if (array_key_exists('detector', $pt)) {
                 $detector = $pt['detector'];
                 if (! in_array($detector['kind'] ?? null, ['motion', 'presence', 'multi', 'window', 'door'], true)

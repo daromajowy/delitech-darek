@@ -1,3 +1,4 @@
+import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { commandsOf } from './key-commands';
 import { readingPorts, measurementText, pointReadings, isIntegration, legacyLabel, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
 import { reviewItems, type Command } from './behavior';
@@ -40,7 +41,7 @@ function pointGroup(p: Project, point: Point, file: (id: string) => string, desc
   const finish = point.finish ? panelFinish(point.sensor, point.finish) : undefined;
   const placement = point.placement;
   const fields = details(
-    ['Urządzenie', join(point.deviceType, point.sensor)],
+    ['Urządzenie', join(point.deviceType, point.frame || point.rockers ? sensorLabel(point) : point.sensor)],
     ['Model', point.model !== point.sensor ? point.model : undefined],
     ['Wykończenie', finish && (!detector || point.finish !== pending) ? join(finish.label, finish.code) : undefined],
     ['Wysokość montażu', measure(point.height, 'cm')], ['Status', point.status], ['Uwagi', point.notes],
@@ -60,7 +61,7 @@ function pointGroup(p: Project, point: Point, file: (id: string) => string, desc
     });
   }
   point.bindings.forEach((binding, index) => {
-    const key = join(`${touch ? 'Funkcja' : 'Klawisz'} ${index + 1}`, binding.label);
+    const key = join(`${isScreen(point) ? 'Funkcja' : 'Klawisz'} ${keyLabel(point,index)}`, binding.label);
     for (const [press,gesture] of [[binding, key],[binding.hold, key + ' · przytrzymanie']] as const) {
       const commands = commandsOf(press);
       commands.forEach((cmd, i) => fields.push({

@@ -13,6 +13,8 @@ import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
 import { ProjectFlow } from './ProjectFlow';
 import { PlannerAssistant } from './PlannerAssistant';
+import { Training } from './TrainingDialog';
+import { useTraining } from './useTraining';
 import { steps, type Destination } from './assistant';
 import { ProjectAccess, useBackofficeAccess } from './ProjectAccess';
 import { ProjectDetails } from './ProjectDetails';
@@ -45,6 +47,8 @@ export function App() {
     [ready, setReady] = useState(false),
     [step, setStep] = useState(0);
   const [isAdmin,setIsAdmin] = useState(false);
+  const [trainingStep,setTrainingStep] = useState<number|null>();
+  const [bar,setBar] = useState<HTMLDivElement|null>(null);
   const access = useBackofficeAccess(project?.id, isAdmin);
   const [projects, setProjects] = useState<ProjectRow[]>([]),
     [showProjects, setShowProjects] = useState(false),
@@ -56,6 +60,7 @@ export function App() {
   const [roomId, setRoomId] = useState(""),
     [pointId, setPointId] = useState(""),
     [sceneId, setSceneId] = useState("");
+  const training = useTraining(ready && !authExpired, trainingStep);
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
     [showProjectDetails, setShowProjectDetails] = useState(false),
@@ -98,7 +103,10 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     session()
-      .then(info => { if (mounted) setIsAdmin(info.user?.role === 'admin'); return refreshProjects(); })
+      .then(info => { if (mounted) {
+        setIsAdmin(info.user?.role === 'admin');
+        setTrainingStep(info.trainingStep);
+      } return refreshProjects(); })
       .then(async (rows) => {
         if (!mounted) return;
         setReady(true);
@@ -396,6 +404,7 @@ export function App() {
         )}
         <div className="top-actions">
           <PlannerAssistant project={project} step={step} roomId={roomId} pointId={pointId}
+            bar={bar} training={training}
             navigate={to => helpNavigation.current?.(to)} busy={busy} ready={ready && !authExpired}/>
           <ThemeSwitch {...appearance}/>
           <button
@@ -552,6 +561,8 @@ export function App() {
           </main>
         </>
       )}
+      <div ref={setBar} className="help-slot"/>
+      {training.start!==null && <Training start={training.start} save={training.save} exit={training.exit} appearance={appearance}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
@@ -576,7 +587,7 @@ export function App() {
           <div className="row end project-setup-actions"><button className="primary" onClick={() => setShowProjectDetails(false)}>Gotowe</button></div>
         </div>
       </Modal>}
-      {showProjects && ready && !newProjectDraft && (
+      {showProjects && ready && !newProjectDraft && training.start===null && (
         <Modal title="Projekty zespołu" onClose={() => setShowProjects(false)}>
           <div className="row project-actions">
             <ThemeSwitch {...appearance}/>
@@ -596,6 +607,7 @@ export function App() {
               <Icon name="House" />
               Projekt przykładowy
             </button>
+            <button type="button" className="outline" onClick={()=>training.launch()}><Icon name="Play"/>Za rękę{training.progress ? ' · Wznów' : ''}</button>
           </div>
           <div className="project-list">
             {projects.map((p) => (

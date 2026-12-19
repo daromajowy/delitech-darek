@@ -1,21 +1,25 @@
 import { mixFinish, panelFinish } from './panel-finishes';
 
-type PanelIdentity = { sensor: string; finish: string; bindings: unknown[] };
+import { f40, f50, ff, knownLayout, modules, type Panel as PanelIdentity } from './sensor-layout';
 export type KeyZone = { x: number; y: number; width: number; height: number };
 export function panelKeyZones(point: PanelIdentity): KeyZone[] {
-  if (point.bindings.length !== 4) return [];
-  if (point.sensor === 'JUNG F50') return [
-    { x: 47, y: 47, width: 54, height: 111 }, { x: 219, y: 47, width: 54, height: 111 },
-    { x: 47, y: 161, width: 54, height: 112 }, { x: 219, y: 161, width: 54, height: 112 },
-  ];
-  if (point.sensor === 'JUNG F40') return [
-    { x: 47, y: 47, width: 111, height: 111 }, { x: 161, y: 47, width: 112, height: 111 },
-    { x: 47, y: 161, width: 111, height: 112 }, { x: 161, y: 161, width: 112, height: 112 },
-  ];
-  if (point.sensor === 'Ekinex FF · bez ramki (NF)') return [
-    { x: 40, y: 40, width: 118, height: 119 }, { x: 162, y: 40, width: 118, height: 119 },
-    { x: 40, y: 161, width: 118, height: 119 }, { x: 162, y: 161, width: 118, height: 119 },
-  ];
+  if (point.frame || !knownLayout(point)) return [];
+  const count = point.bindings.length;
+  const zone = (x: number,y: number,width: number,height: number) => ({x,y,width,height});
+  if (point.sensor === f50) {
+    const pitch = 229 / (count / 2);
+    return Array.from({length: count}, (_,i) => zone(i%2 ? 219 : 47,47+Math.floor(i/2)*pitch,54,pitch-3));
+  }
+  if (point.sensor === f40) {
+    if (count === 1) return [zone(47,47,226,226)];
+    return Array.from({length: count}, (_,i) => zone(i%2 ? 161 : 47,i<2 ? 47 : 161,112,count === 2 || (count === 3 && i === 1) ? 226 : 111));
+  }
+  if (point.sensor === ff) return Array.from({length: count}, (_,i) => {
+    if (count === 4) return zone(i%2 ? 162 : 40,i<2 ? 40 : 160,118,120);
+    const k = Math.floor(i/2);
+    return point.rockers === 'horizontal' ? zone(40+i%2*120,40+k*61,120,57)
+      : zone(k%2 ? 162 : 40,40+Math.floor(k/2)*122+i%2*59,118,59);
+  });
   return [];
 }
 
@@ -23,6 +27,18 @@ export function panelKeyZones(point: PanelIdentity): KeyZone[] {
 // No project strings are interpolated into XML: only known geometry and palette colours.
 export function panelArtwork(point: PanelIdentity): string | null {
   if (!['JUNG F40', 'JUNG F50', 'JUNG LS TOUCH', 'Ekinex FF · bez ramki (NF)'].includes(point.sensor)) return null;
+  const row = modules(point);
+  if (row.length > 1) {
+    // LS 990 centres are spaced 71 mm apart, outer height 81 mm.
+    const pitch = 256 * 71 / 81, width = 320 + pitch * (row.length-1);
+    const colour = panelFinish(point.sensor,point.finish).color;
+    const inserts = row.map((m,i) => {
+      const part = panelArtwork({sensor:m.sensor,finish:point.finish,bindings:Array(m.keys)})!;
+      return `<svg x="${50+i*pitch}" y="50" width="220" height="220" viewBox="45 45 230 230"><image href="${part}" width="320" height="320"/></svg>`;
+    }).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="320" viewBox="0 0 ${width} 320"><rect x="32" y="32" width="${width-64}" height="256" rx="3" fill="${colour}" stroke="#777"/>${inserts}</svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
   const f = panelFinish(point.sensor, point.finish);
   const shine = f.material === 'polished' ? .46 : f.material === 'metal' ? .22 : f.material === 'gloss' ? .14 : .045;
   const light = mixFinish(f.color, '#ffffff', shine), dark = mixFinish(f.color, '#000000', shine * .5);
@@ -30,14 +46,18 @@ export function panelArtwork(point: PanelIdentity): string | null {
   const key = (x: number, y: number, width: number, height: number) => rect(x, y, width, height) + `<path d="M${x + 1} ${y + height - 1}V${y + 1}H${x + width - 1}" fill="none" stroke="white" stroke-opacity="${f.material === 'matte' ? .14 : .4}"/>`;
   const frame = rect(32, 32, 256, 256, 'url(#frame)', 2) + `<path d="M33 286V33H286" stroke="white" stroke-opacity=".6" fill="none"/>` + rect(45, 45, 230, 230, '#202626', 1);
   let body: string;
-  if (point.sensor === 'Ekinex FF · bez ramki (NF)') {
-    body = rect(39, 40, 242, 242, '#242b2c', 1) + key(40, 40, 118, 240) + key(162, 40, 118, 240)
-      + [40, 278].flatMap(x => [94, 216].map(y => `<rect x="${x}" y="${y}" width="2" height="17" rx="1" fill="#a4d3d9" opacity=".8"/>`)).join('');
-  } else if (point.sensor === 'JUNG F50') {
-    body = frame + key(104, 47, 112, 226) + panelKeyZones({ ...point, bindings: [0, 1, 2, 3] }).map(z => key(z.x, z.y, z.width, z.height)).join('')
-      + [98, 219].flatMap(x => [100, 214].map(y => `<rect x="${x}" y="${y}" width="3" height="8" rx="1" fill="#b4d3d4" opacity=".8"/>`)).join('');
-  } else if (point.sensor === 'JUNG F40') {
-    body = frame + panelKeyZones({ ...point, bindings: [0, 1, 2, 3] }).map(z => key(z.x, z.y, z.width, z.height)).join('');
+  const zones = panelKeyZones(point);
+  if (point.sensor === ff) {
+    const caps = point.rockers === 'horizontal' ? Array.from({length:4},(_,i) => key(40,40+i*61,240,57))
+      : point.bindings.length === 8 ? [40,162].flatMap(y => [40,162].map(x => key(x,y,118,118)))
+      : [key(40,40,118,240),key(162,40,118,240)];
+    body = rect(39,39,242,242,'#242b2c',1) + caps.join('')
+      + [40,278].flatMap(x => [62,123,185,246].map(y => rect(x,y,2,12,'#a4d3d9'))).join('');
+  } else if (point.sensor === f50 || point.sensor === f40) {
+    const keys = zones.length ? zones : panelKeyZones({sensor:point.sensor,finish:point.finish,bindings:Array(4)});
+    body = frame + (point.sensor === f50 ? key(104,47,112,226) : '')
+      + keys.map(z => key(z.x,z.y,z.width,z.height)).join('')
+      + (point.sensor === f50 ? keys.map(z => rect(z.x<160 ? 98 : 219,z.y+z.height/2-4,3,8,'#b4d3d4')).join('') : '');
   } else {
     const screen = mixFinish(f.color, '#ffffff', .06);
     body = frame + rect(48, 48, 224, 224, '#171a1b', 1) + rect(61, 61, 198, 198, screen, 0)

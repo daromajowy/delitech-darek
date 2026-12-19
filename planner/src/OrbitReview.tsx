@@ -11,6 +11,8 @@ import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
 import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
+import { FrameTabs } from './SensorPicker';
+import { keyPosition } from './sensor-layout';
 import { orbitCommands, orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
 
@@ -85,6 +87,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const [resultsOpen, setResultsOpen] = useState(false);
   const [inspected, setInspected] = useState('');
   const [panelNotice, setPanelNotice] = useState('');
+  const [previewKey, setPreviewKey] = useState<string>();
   const playNumber = useRef(0);
   const [context, setContext] = useState<DetectorContext>(defaultDetectorContext);
   const [trial, setTrial] = useState<{option: string; source: string | null; sequence: number} | null>(null);
@@ -109,6 +112,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   }) : [];
 
   function launch(option: OrbitOption, selectionId = option.id) {
+    setPreviewKey(undefined);
     setInspected('');
     setPanelNotice('');
     if (option.kind === 'reading') {
@@ -146,6 +150,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   }
 
   function inspectPoint(pointId: string) {
+    setPreviewKey(undefined);
     setDevicesOpen(true);
     setInspected(pointId);
     setPanelNotice('');
@@ -163,6 +168,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const panelOption = source ?? (scenePanel ? keys.find(option => option.id === scenePanel.id) : undefined);
   const panel = project.points.find(p => p.id === (inspected || panelOption?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
   const panelBinding = panel && panelOption?.pointId === panel.id ? panelOption.bindingId : undefined;
+  const preview = panel?.bindings.find(b => b.id === previewKey)?.id ?? panelBinding;
   const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
   const repeat = () => {
     if (!selected) return;
@@ -201,7 +207,9 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
         <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
         {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
           <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
-          <SensorKeys key={panelBinding} project={project} point={panel} active={panelBinding} simulate choose={id => {
+          <FrameTabs point={panel} index={keyPosition(panel, Math.max(0,panel.bindings.findIndex(b => b.id === preview))).module}
+            choose={id => { setPreviewKey(id); setPanelNotice(''); }}/>
+          <SensorKeys key={panelBinding} project={project} point={panel} active={panelBinding} preview={preview} simulate choose={id => {
             const option = keys.find(o => o.pointId === panel.id && o.bindingId === id && !o.hold);
             if (option) choose(option);
             else setPanelNotice(keys.some(o => o.pointId === panel.id && o.bindingId === id && o.hold)

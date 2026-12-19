@@ -45,6 +45,41 @@ class PlannerTest extends TestCase
         return $this->save($this->payload())->assertOk()->json('project');
     }
 
+    public function test_frame_and_rockers_keep_layout_and_key_assignments_on_reload(): void
+    {
+        $p = $this->payload();
+        $p['points'][0]['sensor'] = 'JUNG F40';
+        $p['points'][0]['frame'] = [['sensor' => 'JUNG F40', 'keys' => 2], ['sensor' => 'JUNG F50', 'keys' => 2]];
+        $p['points'][1]['sensor'] = 'Ekinex FF · bez ramki (NF)';
+        $p['points'][1]['rockers'] = 'vertical';
+        $this->save($p)->assertOk();
+        $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+        $this->assertSame($p['points'][0]['frame'], $saved['points'][0]['frame']);
+        $this->assertSame($p['points'][0]['bindings'], $saved['points'][0]['bindings']);
+        $this->assertSame('vertical', $saved['points'][1]['rockers']);
+    }
+
+    public function test_invalid_frame_sizes_and_incompatible_sensors_are_rejected(): void
+    {
+        $p = $this->payload();
+        $p['points'][0]['sensor'] = 'JUNG F50';
+        $first = ['sensor' => 'JUNG F50', 'keys' => 2];
+        foreach ([
+            [$first], array_fill(0, 6, $first),
+            [$first, ['sensor' => 'JUNG LS TOUCH', 'keys' => 2]],
+            [['sensor' => 'JUNG F50', 'keys' => 3], ['sensor' => 'JUNG F40', 'keys' => 1]],
+            [$first, ['sensor' => 'JUNG F40', 'keys' => 4]],
+        ] as $invalid) {
+            $p['points'][0]['frame'] = $invalid;
+            $this->save($p)->assertUnprocessable();
+        }
+        unset($p['points'][0]['frame']);
+        $p['points'][0]['sensor'] = 'Ekinex FF · bez ramki (NF)';
+        $p['points'][0]['rockers'] = 'horizontal';
+        $this->save($p)->assertUnprocessable();
+        $this->assertDatabaseCount('projects', 0);
+    }
+
     private function homePayload(): array
     {
         $p = $this->payload();

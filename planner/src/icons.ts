@@ -1,4 +1,5 @@
 import {
+  BedDouble, LampDesk, Play, SlidersHorizontal, Waypoints,
   Fence, Construction, CarFront, ThermometerSun, Warehouse, PanelTopOpen,
   Wifi, ShieldCheck, Cctv, Heater, Fan, Cloud, Waves, CloudSun, Sun, Gauge, BatteryCharging, PlugZap, RefreshCw, AirVent, Cpu,
   Radar, ScanEye, RotateCcw, GripVertical, MapPin, MapPinCheck, MapPinPlus, MapPinOff, Map, ListTree, Settings2,
@@ -63,6 +64,7 @@ import {
   Zap,
 } from "lucide-react";
 export const iconMap = {
+  BedDouble, LampDesk, Play, SlidersHorizontal, Waypoints,
   Fence, Construction, CarFront, ThermometerSun, Warehouse, PanelTopOpen,
   Wifi, ShieldCheck, Cctv, Heater, Fan, Cloud, Waves, CloudSun, Sun, Gauge, BatteryCharging, PlugZap, RefreshCw, AirVent, Cpu,
   Radar, ScanEye, RotateCcw, GripVertical, MapPin, MapPinCheck, MapPinPlus, MapPinOff, Map, ListTree, Settings2,

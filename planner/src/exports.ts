@@ -1,3 +1,4 @@
+import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { commandsOf } from './key-commands';
 import { accessPointLocation } from './access-points';
 import { integrationScope, isIntegration, legacyLabel, measurementText, pointReadings, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
@@ -224,7 +225,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
       finally { photo.release(); }
     }
     doc.setFont("Noto", "bold"); doc.setFontSize(10); doc.setTextColor("#20333d");
-    const device = doc.splitTextToSize(pt.model || pt.sensor, 124);
+    const device = doc.splitTextToSize(sensorLabel(pt), 124);
     doc.text(device, 66, top + 6);
     doc.setFont("Noto", "normal"); doc.setFontSize(8); doc.setTextColor("#647984");
     const meta = [pt.deviceType || "Sensor KNX", `Wykończenie: ${pt.finish}`, `Montaż: ${pt.height ?? "do ustalenia"} cm · ${pt.status}`,
@@ -253,8 +254,8 @@ export async function buildPdf(p: Project): Promise<Blob> {
         return [`${index + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, `${pt.bindings.indexOf(binding) + 1} · ${touchBindingLabel(p, binding)}`];
       })), true);
     }
-    table([`${pt.code} · ${isLsTouch(pt) ? 'Funkcja' : 'Klawisz'} / opis`, "Naciśnięcie", "Obwód / scena i działanie"], pt.bindings.flatMap((binding, index) => {
-      const name = `${index + 1}${binding.label ? ` · ${binding.label}` : ""}`;
+    table([`${pt.code} · ${isScreen(pt) ? 'Funkcja' : 'Klawisz'} / opis`, "Naciśnięcie", "Obwód / scena i działanie"], pt.bindings.flatMap((binding, index) => {
+      const name = `${keyLabel(pt,index)}${binding.label ? ` · ${binding.label}` : ""}`;
       return [binding, binding.hold].flatMap((press, gesture) => {
         const commands = commandsOf(press);
         return commands.map((cmd, i) => [
@@ -493,8 +494,8 @@ export async function buildXlsx(p: Project): Promise<Blob> {
           : [b.label, title].filter(Boolean).join(' · ');
         return commands.map((cmd, j) => [
           p.rooms.find(r => r.id === pt.roomId)?.name ?? '', pt.code + ' · ' + pt.name,
-          pt.model || pt.sensor, pt.finish, pt.height, pt.status,
-          (i + 1) + ' · ' + label + (commands.length > 1 ? ' · ' + (j + 1) + '/' + commands.length : ''),
+          sensorLabel(pt), pt.finish, pt.height, pt.status,
+          keyLabel(pt,i) + ' · ' + label + (commands.length > 1 ? ' · ' + (j + 1) + '/' + commands.length : ''),
           lookup.get(cmd.target) ?? 'Do ustalenia', cmd.action,
           gesture || j ? b.notes || '' : [pt.notes, b.notes || "", pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name}, str. ${pt.placement.page}, x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : "Bez pozycji na rzucie"].join("\n"),
         ]);

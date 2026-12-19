@@ -4,6 +4,7 @@ import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
 import { roomIcon, type Binding, type Circuit, type DetectorEvent, type DetectorKind, type Point, type Project, type Room } from './model';
+import { keyLabel, keyPosition, moduleAt } from './sensor-layout';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
 import { sceneChoiceLabels } from './scene-rooms';
@@ -71,8 +72,9 @@ function sourceSlot(point: Point, binding: Binding, index: number) {
   if (!isLsTouch(point)) {
     if (point.deviceType === 'Panel dotykowy' || point.sensor === 'JUNG Smart Control 5″')
       return { key: `Pole ${index + 1}`, slotIndex: index, slotCount: point.bindings.length, touch: true, panel: point };
-    const zones = point.photoId ? [] : panelKeyZones(point);
-    return { key: `Klawisz ${index + 1}`, slotIndex: index, slotCount: point.bindings.length,
+    const module = moduleAt(point,index);
+    const zones = point.photoId ? [] : panelKeyZones(module);
+    return { key: `Klawisz ${keyLabel(point,index)}`, slotIndex: keyPosition(point,index).key, slotCount: module.bindings.length,
       touch: false, zones: zones.length ? zones : undefined };
   }
   const positions = touchPages(point).flatMap((page, pageIndex) => page.bindingIds.flatMap((id, slot) =>
@@ -122,7 +124,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
         const target = names.length > 1 ? (binding.label || slot.key) + ' · ' + gestureCount(names.length) : names[0];
         const id = keyPressId(point.id, binding.id, hold);
         const gesture = hold ? 'Przytrzymanie' : slot.touch ? 'Dotknięcie' : 'Naciśnięcie';
-        const source = { ...slot, id, device: point.model || point.sensor, code: point.code || '', place, gesture };
+        const source = { ...slot, id, device: point.frame ? 'JUNG LS 990 · M' + (keyPosition(point,index).module+1) + ' · ' + moduleAt(point,index).sensor : point.model || point.sensor, code: point.code || '', place, gesture };
         const detail = [source.code, source.panel && (point.model || point.sensor), names.length === 1 || binding.label ? source.key : '', gesture, place, names.length > 1 ? names.join(', ') : binding.label].filter(Boolean).join(' · ');
         devices.push({ id, kind: 'key', title: target, detail, icon: commands.length > 1 ? 'Layers' : touchBindingIcon(project, { id: binding.id, ...command }),
           command, ...(commands.length > 1 ? {commands} : {}), pointId: point.id, bindingId: binding.id, hold, source });

@@ -1,4 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { GraduationCap, RotateCcw } from 'lucide-react';
+import type { useTraining } from './useTraining';
+import { lessons } from './training';
 import { ArrowLeft, ArrowRight, Bug, CheckCircle2, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, Search, X } from 'lucide-react';
 import { ApiError, isDemo, request } from './api';
 import { destinations, helpTopics, steps, suggestion, type Destination } from './assistant';
@@ -16,6 +20,7 @@ const forms = {
 type Kind = keyof typeof forms;
 type Draft = { id: string; step: string; description: string };
 type Props = {
+  bar: HTMLDivElement|null; training: ReturnType<typeof useTraining>;
   project: Project | null; step: number; roomId: string; pointId: string;
   busy: boolean; ready: boolean; navigate: (to: Destination) => void;
 };
@@ -30,7 +35,7 @@ function failureMessage(e: unknown) {
   return 'Brak potwierdzenia zapisu. Zachowaliśmy opis w tym oknie. Spróbuj ponownie.';
 }
 
-export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, navigate }: Props) {
+export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, navigate, bar, training }: Props) {
   const panelId = useId();
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -112,7 +117,15 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
 
   const title = reference ? 'Zapisano zgłoszenie' : form ? form.title : 'Asystent';
   const Emblem = reference ? CheckCircle2 : form ? form.Icon : MessageCircleQuestionMark;
+  const train = (reset=false) => { close(); training.launch(reset); };
   return <>
+    {bar && ready && tip && training.start===null && createPortal(<aside className="help-strip" aria-label="Podpowiedź asystenta">
+      <button type="button" className="strip-tip" popoverTarget={panelId} title={tip.text}>
+        <Lightbulb size={17}/><strong>{tip.title}</strong><span>{tip.text}</span>
+      </button>
+      <button type="button" className="strip-train" onClick={()=>train()}><GraduationCap size={17}/>Za rękę</button>
+      <button type="button" aria-label="Wyłącz podpowiedzi" title="Wyłącz podpowiedzi" onClick={toggle}><X size={16}/></button>
+    </aside>,bar)}
     <button type="button" className="help-trigger" data-enabled={enabled} ref={trigger} popoverTarget={panelId}
       aria-haspopup="dialog" aria-label="Asystent i zgłoszenia" title={tip ? 'Asystent · ' + tip.title : 'Asystent i zgłoszenia · podpowiedzi wyłączone'}>
       <MessageCircleQuestionMark aria-hidden size={21}/>
@@ -151,6 +164,11 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
           </button>
         </div>
       </form> : <>
+        <div className="help-training">
+          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Za rękę<small>{training.progress ? `Wznów · ${training.progress+1} z ${lessons.length}` : 'Szkolenie na przykładowym projekcie'}</small></span><ChevronRight size={16}/></button>
+          {!!training.progress && <button type="button" onClick={()=>train(true)}><RotateCcw size={15}/>Od początku</button>}
+        </div>
+        {training.warning && <p role="status">Nie udało się potwierdzić zapisu postępu szkolenia na koncie.</p>}
         <button type="button" role="switch" aria-checked={enabled} aria-label="Podpowiedzi" className="help-switch" onClick={toggle}>
           Podpowiedzi <small>{enabled ? 'Włączone' : 'Wyłączone'}</small><i aria-hidden/>
         </button>
