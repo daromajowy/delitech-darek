@@ -15,7 +15,7 @@ export function moveRoomDevice(project: Project, deviceId: string, fromId: strin
   const index = from.circuits.findIndex(c => c.id === deviceId);
   const device = point ?? from.circuits[index];
   if (!device || (!point && to.circuits.length >= circuitLimit)) return false;
-  if (!keepPosition(project, from, to, device.placement)) {
+  if (!keepPosition(project, from, to, device.placement, 'kind' in device && device.kind === 'Zewnętrzne')) {
     if (!clearPosition) return false;
     delete device.placement;
   }

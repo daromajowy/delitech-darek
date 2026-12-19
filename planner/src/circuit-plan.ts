@@ -1,26 +1,43 @@
-import { newCircuit, type Category, type Circuit, type Placement, type Project, type Room } from './model';
+import { controls, newCircuit, type Category, type Circuit, type Placement, type Project, type Room } from './model';
 import { roomFloor, samePlan } from './floors';
+import { roofWindow } from './circuit-catalog';
 import { mountingRoom } from './home-devices';
 import { pointInPolygon, roomVertices } from './room-geometry';
 
 export const circuitLimit = 200;
 export const categoryLabels: Record<Category, string> = {
   Oświetlenie: 'Światło', Osłony: 'Osłony', Klimat: 'Klimat', 'Muzyka i kino': 'Multimedia',
-  'Ochrona i dostęp': 'Ochrona', 'Energia i ładowanie': 'Energia', 'Ogród i woda': 'Ogród', Pozostałe: 'Inne',
+  'Ochrona i dostęp': 'Ochrona', 'Energia i ładowanie': 'Energia', 'Ogród i woda': 'Ogród', Zewnętrzne: 'Zewnętrzne', Pozostałe: 'Inne',
 };
 export const isIntegration = (kind: Category) => ['Muzyka i kino', 'Ochrona i dostęp', 'Energia i ładowanie', 'Ogród i woda'].includes(kind);
 
-export function createRoomCircuit(room: Room, kind: Category): Circuit {
-  const item = newCircuit(kind);
-  const base = kind === 'Klimat' ? 'Strefa' : kind === 'Osłony' ? 'Osłona' : kind === 'Pozostałe' ? 'Obwód' : categoryLabels[kind];
-  const names = new Set(room.circuits.map(c => c.name.trim().toLocaleLowerCase('pl')));
-  let i = 1;
+function circuitName(room: Room, item: Circuit) {
+  const {kind, control} = item;
+  const specific = (kind === 'Zewnętrzne' && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
+  const base = specific ? control : kind === 'Zewnętrzne' ? 'Obwód zewnętrzny' :
+    kind === 'Klimat' ? 'Strefa' : kind === 'Osłony' ? 'Osłona' : kind === 'Pozostałe' ? 'Obwód' : categoryLabels[kind];
+  const names = new Set(room.circuits.filter(c => c.id !== item.id).map(c => c.name.trim().toLocaleLowerCase('pl')));
+  if (specific && !names.has(base.toLocaleLowerCase('pl'))) return base;
+  let i = specific ? 2 : 1;
   while (names.has(`${base} ${i}`.toLocaleLowerCase('pl'))) i++;
-  item.name = `${base} ${i}`;
+  return `${base} ${i}`;
+}
+
+export function createRoomCircuit(room: Room, kind: Category, control?: string): Circuit {
+  const item = newCircuit(kind);
+  if (control && controls[kind].includes(control)) item.control = control;
+  item.name = circuitName(room, item);
   return item;
 }
 
-export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; sensor?: { kind: 'humidity' | 'multi'; id?: string } };
+export function changeCircuitControl(room: Room, item: Circuit, control: string) {
+  const updateName = (item.kind === 'Zewnętrzne' || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow)))
+    && item.name === circuitName(room, item);
+  item.control = control;
+  if (updateName) item.name = circuitName(room, item);
+}
+
+export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: 'humidity' | 'multi'; id?: string } };
 export function humiditySource(room: Room, id?: string): CircuitSource {
   return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'humidity', id } };
 }
@@ -60,6 +77,13 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
       && pointInPolygon(target, roomVertices(r.planArea)));
     room = matches.includes(owner) ? owner : matches.length === 1 ? matches[0] : undefined;
     if (matches.length > 1 && !room) return { error: 'Obrysy nakładają się. Wybierz pokój i spróbuj ponownie.' };
+    // A gate or heated driveway may be beyond the building, on the same floor plan.
+    if (source.kind === 'Zewnętrzne') {
+      const plan = owner.planArea ?? (project && roomFloor(project, owner)?.plan);
+      if ((plan && !samePlan(target, plan)) || ('floorId' in target && target.floorId && owner.floorId && target.floorId !== owner.floorId))
+        return { error: 'Wybierz rzut kondygnacji tego obwodu.' };
+      if (!matches.length) room = owner;
+    }
     if (!room && !owner.planArea) room = owner;
     if (room && sensor?.id && room !== owner) {
       return { error: `Czujnik należy do pomieszczenia „${owner.name}”. Zmień pomieszczenie montażu w ustawieniach czujnika.` };

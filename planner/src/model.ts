@@ -7,8 +7,10 @@ import { normalizeFloors } from './floors';
 import { sceneChoiceLabels } from './scene-rooms';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
+import { exteriorControls, roofWindow } from './circuit-catalog';
+export { categoryIcon } from './circuit-catalog';
 export { finishes } from './panel-finishes';
-export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Pozostałe";
+export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Zewnętrzne" | "Pozostałe";
 export type Priority = "Konieczne" | "Opcjonalne";
 export interface Circuit {
   id: string;
@@ -158,7 +160,6 @@ export interface Project {
   nextCircuitNumber?: number;
   planView?: PlanView;
 }
-export const categoryIcon: Record<Category, string> = { Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'Ellipsis' };
 export function roomIcon(name: string) {
   if (/salon/i.test(name)) return 'Sofa';
   if (/jadal/i.test(name)) return 'Utensils';
@@ -176,6 +177,7 @@ export const categories: Category[] = [
   "Ochrona i dostęp",
   "Energia i ładowanie",
   "Ogród i woda",
+  "Zewnętrzne",
   "Pozostałe",
 ];
 export const controls: Record<Category, string[]> = {
@@ -191,6 +193,7 @@ export const controls: Record<Category, string[]> = {
     "Żaluzje z lamelami",
     "Zasłony",
     "Markiza",
+    roofWindow,
     "Do ustalenia",
   ],
   Klimat: [
@@ -204,6 +207,7 @@ export const controls: Record<Category, string[]> = {
   "Ochrona i dostęp": ["Do ustalenia", "Wideodomofon", "Brama wjazdowa", "Brama garażowa", "Furtka", "Kamera IP", "Czujnik zalania", "Czujnik dymu"],
   "Energia i ładowanie": ["Do ustalenia", "Pomiar energii", "Gniazdo sterowane"],
   "Ogród i woda": ["Do ustalenia", "Nawadnianie", "Zawór wody", "Pompa", "Basen", "Robot koszący", "Czujnik wilgotności gleby"],
+  Zewnętrzne: ["Do ustalenia", ...exteriorControls],
   Pozostałe: [
     "Gniazdo sterowane",
     "Czujnik zalania",

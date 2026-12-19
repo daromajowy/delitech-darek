@@ -5,11 +5,13 @@ export const MAX_FLOORS = 100;
 export const samePlan = (a?: FloorPlan, b?: FloorPlan) => a?.documentId === b?.documentId && a?.page === b?.page;
 export const roomFloor = (p: Project, room?: Room) => room && p.floors?.find(f => room.floorId ? f.id === room.floorId : f.name === room.floor);
 
-export function keepPosition(project: Project, from: Room, to: Room, pos?: Placement) {
+export function keepPosition(project: Project, from: Room, to: Room, pos?: Placement, exterior = false) {
   if (!pos) return true;
   const floor = roomFloor(project, to);
   if ((from.floorId ?? from.floor) !== (to.floorId ?? to.floor)) return false;
   if (!samePlan(pos, to.planArea ?? floor?.plan)) return false;
+  if (exterior && !project.rooms.some(r => r.planArea && samePlan(pos, r.planArea)
+    && pointInPolygon(pos, roomVertices(r.planArea)))) return true;
   return !to.planArea || pointInPolygon(pos, roomVertices(to.planArea));
 }
 

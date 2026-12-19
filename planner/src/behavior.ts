@@ -3,6 +3,7 @@ import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShad
 import { readingPorts, readingCommand, climateCommands, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { sceneRoomIds } from './scene-rooms';
+import { isExteriorHeating, isRoofWindow } from './circuit-catalog';
 
 export type Command = Pick<Binding, 'target' | 'action'>;
 export const isDimmable = (c: Circuit) => c.kind === 'Oświetlenie' && ['Ściemnianie', 'DALI', 'RGBW'].includes(c.control);
@@ -11,6 +12,10 @@ const percentage = /^(100|[1-9]?\d)%$/;
 const temperature = /^(\d+(?:\.\d+)?)°C$/;
 
 // These are brief/simulation commands; compatibility is confirmed for the selected device.
+const gateActions = {
+  'Brama wjazdowa': ['Otwórz', 'Zamknij', 'Stop'], 'Brama garażowa': ['Otwórz', 'Zamknij', 'Stop'],
+};
+const wicketPulse = 'Otwórz furtkę (impuls)';
 const integrationActions: Partial<Record<Category, Record<string, string[]>>> = {
   'Muzyka i kino': {
     'Audio / multiroom': ['Odtwórz', 'Pauza', 'Wycisz'],
@@ -19,9 +24,10 @@ const integrationActions: Partial<Record<Category, Record<string, string[]>>> = 
   },
   'Ochrona i dostęp': {
     Alarm: ['Uzbrój', 'Rozbrój'],
-    'Brama wjazdowa': ['Otwórz', 'Zamknij', 'Stop'], 'Brama garażowa': ['Otwórz', 'Zamknij', 'Stop'],
+    ...gateActions,
     Furtka: ['Zwolnij elektrozaczep'],
   },
+  Zewnętrzne: { ...gateActions, Furtka: [wicketPulse] },
   'Energia i ładowanie': {
     'Ładowarka samochodu': ['Rozpocznij ładowanie', 'Zatrzymaj ładowanie'], 'Gniazdo sterowane': ['Włącz', 'Wyłącz'],
   },
@@ -31,6 +37,7 @@ const integrationActions: Partial<Record<Category, Record<string, string[]>>> = 
   },
 };
 const integrationStates: Record<string, string> = {
+  [wicketPulse]: 'Wysłano impuls otwarcia',
   Odtwórz: 'Odtwarzanie', Pauza: 'Wstrzymane', Wycisz: 'Wyciszone',
   'Wysuń ekran': 'Ekran wysunięty', 'Schowaj ekran': 'Ekran schowany',
   Uzbrój: 'Uzbrojone', Rozbrój: 'Rozbrojone', 'Zwolnij elektrozaczep': 'Wysłano impuls otwarcia',
@@ -43,13 +50,16 @@ function integrationCommands(c: Circuit): string[] {
   return group && Object.hasOwn(group, c.control) ? group[c.control] : [];
 }
 
+const isSwitch = (c: Circuit) => c.kind === 'Oświetlenie' || isExteriorHeating(c) ||
+  (c.kind === 'Pozostałe' && c.control === 'Gniazdo sterowane');
+
 export function initialStateOptions(c: Circuit): string[] {
   if (c.control === 'Do ustalenia') return [];
   if (c.kind === 'Osłony') return ['Otwarte', 'Zamknięte'];
   if (c.kind === 'Klimat') return ['Komfort', 'Eco'];
-  if (c.kind === 'Oświetlenie' || (c.kind === 'Pozostałe' && c.control === 'Gniazdo sterowane')) return ['Wyłączone', 'Włączone', ...(isDimmable(c) ? ['10%', '20%', '50%', '100%'] : [])];
+  if (isSwitch(c)) return ['Wyłączone', 'Włączone', ...(isDimmable(c) ? ['10%', '20%', '50%', '100%'] : [])];
   const states: Record<string, string> = { ...integrationStates, Włącz: 'Włączone', Wyłącz: 'Wyłączone', Otwórz: 'Otwarte', Zamknij: 'Zamknięte' };
-  return [...new Set(integrationCommands(c).filter(a => a !== 'Zwolnij elektrozaczep').map(a => states[a]).filter(Boolean))];
+  return [...new Set(integrationCommands(c).filter(a => a !== 'Zwolnij elektrozaczep' && a !== wicketPulse).map(a => states[a]).filter(Boolean))];
 }
 
 export function actionOptions(p: Project, target: string, scene = false, detector = false): string[] {
@@ -63,7 +73,7 @@ export function actionOptions(p: Project, target: string, scene = false, detecto
 function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolean): string[] {
   if (!c || c.control === 'Do ustalenia') return ['Do ustalenia'];
   let values: string[] = [];
-  if (c.kind === 'Oświetlenie' || (c.kind === 'Pozostałe' && c.control === 'Gniazdo sterowane')) {
+  if (isSwitch(c)) {
     values = ['Włącz', 'Wyłącz'];
     if (!scene && !detector) values.unshift('Włącz / wyłącz');
     if (isDimmable(c)) values.push(...Array.from({ length: 11 }, (_, i) => `${i * 10}%`), ...(!scene && !detector ? ['Rozjaśnij', 'Przyciemnij', 'Ściemnianie'] : []));
@@ -128,7 +138,7 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
   const includeShades = ['Kino', 'Wieczór', 'Noc', 'Poranek', 'Relax'].includes(preset);
   const lightsOff = ['Wyjście', 'Wakacje'].includes(preset);
   const needsLightChoice = ['Wieczór', 'Noc', 'Relax'].includes(preset) && !room.circuits.some(isDimmable);
-  const actions = room.circuits.filter(c => known && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && includeShades))).map(c => {
+  const actions = room.circuits.filter(c => known && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && !isRoofWindow(c) && includeShades))).map(c => {
     let action = 'Do ustalenia';
     if (c.control !== 'Do ustalenia') {
       if (c.kind === 'Osłony') action = preset === 'Poranek' ? 'Otwórz' : 'Zamknij';

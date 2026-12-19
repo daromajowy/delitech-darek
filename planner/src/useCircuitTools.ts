@@ -92,7 +92,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       setNotice(`${device.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujnik'}`);
       return;
     }
-    const created = !source.circuitId ? createRoomCircuit(destination, source.kind) : undefined;
+    const created = !source.circuitId ? createRoomCircuit(destination, source.kind, source.control) : undefined;
     const circuitId = created?.id ?? source.circuitId;
     edit(p => {
       const r = p.rooms.find(r => r.id === destination.id);

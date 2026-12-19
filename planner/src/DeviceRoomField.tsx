@@ -32,7 +32,7 @@ export function DeviceRoomField({ project, device, room, edit, moved }: {
   function change(id: string) {
     const to = project.rooms.find(r => r.id === id);
     if (!to || to.id === room.id || (circuit && to.circuits.length >= circuitLimit)) return;
-    const clear = !keepPosition(project, room, to, device.placement);
+    const clear = !keepPosition(project, room, to, device.placement, circuit && device.kind === 'Zewnętrzne');
     const plan = to.planArea ?? roomFloor(project, to)?.plan;
     if (clear) {
       const hint = plan ? 'Wskaż nowe miejsce na rzucie.' : 'Na tej kondygnacji nie ma jeszcze rzutu.';

@@ -135,6 +135,7 @@ export function ProjectDetails({project, edit}: {project:Project; edit:(fn:(p:Pr
                           "Bezpieczeństwo",
                           "Audio / AV",
                           "Ogród",
+                          "Zewnętrzne",
                           "Energia",
                           "Zdalny dostęp",
                         ].map((v) => (

@@ -309,6 +309,28 @@
   .app .plan-sheet :is(.circuit-pin,.plan-marker):focus-visible {
     outline:2px dashed #fff; outline-offset:2px; box-shadow:0 0 0 5px #182020; z-index:4;
   }
+  .app .function-panel .function-summary:last-child:nth-child(4n + 1) {
+    grid-column:1 / -1; flex-direction:row; min-height:40px; padding:6px 24px;
+  }
+  .app .function-panel .function-summary:last-child:nth-child(4n + 1) > :is(svg:first-child,small) {
+    top:50%; transform:translateY(-50%);
+  }
+  .app .function-panel .exterior-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .app .function-panel .circuit-preset {
+    display:flex; align-items:center; justify-content:flex-start; min-width:0; width:100%; min-height:48px;
+    text-align:left; white-space:normal; overflow-wrap:anywhere; cursor:grab; touch-action:none;
+    padding:7px; gap:6px; line-height:1.28; font-size:12px;
+  }
+  .app .function-panel .circuit-preset svg { color:var(--accent); flex:none; }
+  .app .function-panel .circuit-preset svg:last-child { margin-left:auto; }
+  .app .function-panel .circuit-preset[data-dragging=true] { opacity:.48; }
+  .app .function-panel .circuit-preset:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .app .function-panel .exterior-presets > :last-child:nth-child(odd) { grid-column:1 / -1; }
+  .app .function-panel .circuit-choice strong { -webkit-line-clamp:3; }
+  @media (max-width:400px) {
+    .app .function-panel .circuit-preset { font-size:11px; gap:4px; padding:5px; }
+    .app .function-panel .circuit-preset svg:last-child { display:none; }
+  }
   .app .function-panel .humidity-add { cursor:grab; touch-action:none; justify-content:flex-start; gap:7px; }
   .app .humidity-add svg:last-child { margin-left:auto; }
   .app .circuit-pin[data-home-id] { border-radius:7px; }

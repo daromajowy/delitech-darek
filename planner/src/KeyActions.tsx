@@ -6,7 +6,8 @@ import { Icon, Tool } from './components';
 import { actionOptions, resolveKeyCommands } from './behavior';
 import { canWrite, homeLocation, homeName, homePort, homePorts } from './home-devices';
 import { commandsOf, MAX_KEY_TARGETS, type KeyCommand, type KeyPress } from './key-commands';
-import { categoryIcon, type Project } from './model';
+import { circuitIcon } from './circuit-catalog';
+import type { Project } from './model';
 import { sceneChoiceLabels } from './scene-rooms';
 import './key-actions.css';
 
@@ -24,7 +25,7 @@ function groupedTargets(project: Project, roomId: string): Group[] {
   }))};
   const rooms = [...project.rooms].sort((a,b) => Number(b.id === roomId) - Number(a.id === roomId));
   for (const room of rooms) {
-    const rows = room.circuits.map(c => ({ id: c.id, name: c.name, icon: categoryIcon[c.kind], detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
+    const rows = room.circuits.map(c => ({ id: c.id, name: c.name, icon: circuitIcon(c), detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
     groups.push({ id: room.id, title: room.name + ' · ' + room.floor, kind: 'Obwody', rows });
   }
   groups.splice(rooms[0]?.id === roomId ? 1 : 0, 0, sceneGroup);

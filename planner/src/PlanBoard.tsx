@@ -442,7 +442,7 @@ export function PlanBoard({ project, circuits, pinTools, point, select, edit, up
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
               : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
-              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
+              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, control: c.control, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
                   position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}

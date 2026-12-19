@@ -1,3 +1,4 @@
+import { circuitIcon } from './circuit-catalog';
 import { remapCommands } from './key-commands';
 import type { Binding, Point, Project, TouchPage } from './model';
 
@@ -95,5 +96,5 @@ export function touchBindingIcon(project: Project, binding: Binding) {
   const port = homePort(project, binding.target);
   if (port) return port.icon;
   const circuit = project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target);
-  return ({ Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'PanelTop' } as const)[circuit?.kind ?? 'Pozostałe'];
+  return circuit && circuit.kind !== 'Pozostałe' ? circuitIcon(circuit) : 'PanelTop';
 }
