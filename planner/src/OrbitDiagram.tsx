@@ -236,7 +236,11 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
         <strong className="orb-device-name">{effect.label}</strong><span className="orb-gesture">{rooms[0].name} · {effect.category}</span>
       </div> : <>
         <div className="orb-center"><div className="orb-core" data-port="hub">
-          <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
+          <Icon name={model.icon} size={20}/>
+          {model.scene ? <div className="orb-input-copy orb-scene-copy" title={primaryName}>
+            <strong className="orb-panel-name">{model.scene.title}</strong>
+            {model.scene.rooms && <span className="orb-gesture">{model.scene.rooms}</span>}
+          </div> : <strong title={primaryName}>{primaryName}</strong>}
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : model.kind === 'reading' ? 'Pomiar' : 'Klawisz'}</span>
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
           {!!model.group?.scenes.length && <small className="orb-scene-link">{model.group.scenes.join(' · ')}</small>}

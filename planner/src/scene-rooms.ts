@@ -21,12 +21,20 @@ export function affectedRoomIds(project: Project, scene: Scene): string[] {
   return project.rooms.filter(r => ids.has(r.id)).map(r => r.id);
 }
 
-export function sceneRoomsLabel(project: Project, scene: Scene): string {
+export function sceneRoomsLabel(project: Project, scene: Scene, empty = 'Pomieszczenia do wyboru'): string {
   return affectedRoomIds(project, scene).map(id => {
     const room = project.rooms.find(r => r.id === id)!;
     return project.rooms.filter(r => r.name === room.name).length > 1 ? `${room.name} (${room.floor})` : room.name;
   }).join(', ') || (homePorts(project).some(port => projectWide(port.device) && scene.actions.some(a => a.target === port.id))
-    ? 'Integracje projektu' : 'Pomieszczenia do wyboru');
+    ? 'Integracje projektu' : empty);
+}
+
+// Keep the ordinal with the scene name even when the name itself contains " · ".
+const numberedName = (scene: Scene, index: number) => `${scene.name} (${index + 1})`;
+export function sceneHeading(project: Project, scene: Scene) {
+  const group = project.scenes.filter(s => s.name === scene.name);
+  const index = group.findIndex(s => s.id === scene.id);
+  return group.length > 1 && index >= 0 ? numberedName(scene, index) : scene.name;
 }
 
 export function sceneChoiceLabels(project: Project): Map<string, string> {
@@ -39,7 +47,7 @@ export function sceneChoiceLabels(project: Project): Map<string, string> {
   const labels = new Map<string, string>();
   for (const group of byName.values()) {
     group.forEach((scene, i) => labels.set(scene.id, group.length === 1 ? scene.name
-      : `${scene.name} (${i + 1}) · ${sceneRoomsLabel(project, scene)}`));
+      : `${numberedName(scene, i)} · ${sceneRoomsLabel(project, scene)}`));
   }
   return labels;
 }

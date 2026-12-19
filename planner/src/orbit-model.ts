@@ -8,7 +8,7 @@ import { roomIcon, type Binding, type Circuit, type DetectorEvent, type Detector
 import { keyLabel, keyPosition, moduleAt } from './sensor-layout';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
-import { sceneChoiceLabels } from './scene-rooms';
+import { sceneChoiceLabels, sceneHeading, sceneRoomsLabel } from './scene-rooms';
 
 export interface OrbitSource {
   id: string;
@@ -45,6 +45,7 @@ export type OrbitOption = OptionLabel & (
 export interface OrbitModel {
   kind: OrbitOption['kind'];
   group?: { count: number; scenes: string[] };
+  scene?: { title: string; rooms: string };
   title: string;
   via: string | null;
   icon: string;
@@ -216,6 +217,8 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
   } : undefined;
   const singleScene = roots.length && roots.every(a => a.action === startScene && a.target === roots[0].target)
     ? project.scenes.find(s => s.id === roots[0].target) : undefined;
+  const scene = singleScene && !sensor && !group
+    ? { title: sceneHeading(project, singleScene), rooms: sceneRoomsLabel(project, singleScene, '') } : undefined;
   const sources = selected.kind !== 'scene' ? [selected] : options.filter(option =>
     option.source && orbitCommands(option).some(a => a.target === selected.id && a.action === startScene));
   const actions = receiverCommands(project, roots);
@@ -243,6 +246,7 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
     });
     if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: zone ? [zone] : device.roomIds, icon: effects[0].icon, effects});
   }
-  return { kind: selected.kind, ...(group ? {group} : {}), title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
+  return { kind: selected.kind, ...(group ? {group} : {}), ...(scene ? {scene} : {}),
+    title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
     icon: selected.icon, inputs: sources.flatMap(option => option.source ?? []), rooms };
 }
