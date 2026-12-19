@@ -14,9 +14,9 @@
 .frame-composer button,.module-tabs button { font-size:12px; min-height:32px; color:var(--ink); display:flex; align-items:center; justify-content:center; gap:4px; padding:5px; border-radius:6px }
 .frame-view { position:relative; margin:4px auto 10px; max-width:100% }
 .frame-view img { width:100%; display:block }
-.frame-view>div { position:absolute; inset:12% 0; display:flex; justify-content:center; gap:2px }
-.frame-view button { flex:1; max-width:88px; position:relative }
-.frame-view span { position:absolute; inset:auto auto -9px; width:20px; height:20px; display:grid; place-items:center; background:var(--surface); color:var(--ink); border-radius:5px }
+.frame-view>div { position:absolute; inset-inline:14%; display:flex; flex-direction:column; justify-content:center }
+.frame-view button { flex:1; min-height:0; position:relative }
+.frame-view span { position:absolute; left:-24px; width:20px; height:20px; display:grid; place-items:center; background:var(--surface); color:var(--ink); border-radius:5px }
 .frame-view [aria-pressed=true] span { background:var(--lime); color:#172005 }
 .frame-actions { justify-content:center; margin-bottom:5px }
 .frame-actions button,.module-tabs button { background:var(--tile); padding:6px 9px }
@@ -31,9 +31,10 @@
 .sensor-picker footer { position:sticky; bottom:0; background:var(--surface); padding:13px 0; border-top:1px solid var(--line); justify-content:flex-end; z-index:2 }
 .sensor-picker footer>div { flex:1; min-width:146px; line-height:1.4 }
 .sensor-picker footer button { font-size:13px; min-height:38px; padding:7px 12px }
-.module-tabs { display:flex; flex-wrap:wrap; gap:4px; margin:7px 0; justify-content:center }
-.module-tabs img { display:block; width:100%; height:86px; object-fit:contain }
-.module-tabs button { flex:auto; font-size:11px; padding:5px }
+.module-tabs { display:grid; grid-template-columns:74px minmax(0,156px); gap:3px 8px; margin:7px 0; justify-content:center }
+.module-tabs img { grid-row:1 / -1; display:block; width:100%; height:100%; min-height:0; position:absolute; inset:0; object-fit:contain }
+.module-tabs .module-overview { grid-column:1; position:relative }
+.module-tabs button { grid-column:2; font-size:12px; padding:4px; min-height:36px }
 @media (max-width:530px) {
   .sensor-picker { padding:0 10px }
   .sensor-catalog>div { grid-template-columns:repeat(2,minmax(0,1fr)) }

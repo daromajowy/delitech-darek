@@ -55,14 +55,11 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
   if (scope instanceof HTMLDialogElement) return;
   const room = project.rooms.find(r=>r.id===roomId);
   if (step === 0) {
-    if (find('.room-add-menu[open]')) return cue(0,'.room-add-options button:last-child','Dodaj kondygnację',
-      'Wskaż osobny plik lub inną stronę tego samego PDF. Dla każdej kondygnacji utworzysz oddzielną listę pomieszczeń.','open');
     const checks=roomChecks(project), pending=checks.find(f=>!f.complete);
     const plan=find('.plan-board');
     const active = checks.find(f=>f.floor.id===roomFloor(project,room)?.id);
     if (!pending && !checks.length && !project.rooms.length && skipped!=='plan')
-      return cue(0,'.plan-empty button','Wczytaj rzut kondygnacji','Wybierz PDF. Kolejne piętra dodasz plusem przy „Pomieszczeniach”. Możesz też zacząć bez rzutu.',undefined,'plan');
-    if (pending && !find('.room-check')) return cue(1,'.floor-switch','Pokaż kondygnacje','Otwórz listę i dokończ oznaczanie pomieszczeń na każdym rzucie.','open');
+      return cue(0,'.plan-empty button','Wczytaj rzut kondygnacji','Wybierz PDF. Kolejne piętra dodasz przyciskiem „Dodaj kondygnację” na dole po prawej. Możesz też zacząć bez rzutu.',undefined,'plan');
     if (room && !namedRoom(room)) return cue(1,'[data-guide="room-name"]','Nazwij pomieszczenie',
       'Zastąp nazwę roboczą nazwą z rzutu, np. „Salon”.','focus') ??
       cue(1,'.inspector-toggle','Otwórz dane pokoju','Wpisz nazwę tego pomieszczenia.','open');
@@ -83,12 +80,12 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       cue(1,'[data-guide="next-floor"]','Kolejna kondygnacja','Pozostały pokoje do oznaczenia na innym rzucie.','open') ??
       cue(1,'[data-guide="add-room"]','Dodaj pomieszczenie','Kliknij „Dodaj pomieszczenie”, wpisz jego nazwę i zaznacz obrys. Powtórz dla każdego pokoju.');
     if (!project.rooms.length) return cue(1,'.add-room-shortcut','Dodaj pierwsze pomieszczenie','Nazwij każdy pokój. Przed przejściem dalej możesz również wczytać PDF.');
-    return next(2,'Przejdź do funkcji','Jeśli brakuje piętra, dodaj je plusem przy „Pomieszczeniach”. Gdy lista jest kompletna, kliknij „Dalej”.');
+    return next(2,'Przejdź do funkcji','Linie na dole grupują pokoje według pięter. Użyj „Dodaj kondygnację”, jeśli brakuje piętra. Gdy lista jest kompletna, kliknij „Dalej”.');
   }
   if (step===1) {
     if (!find('[data-guide="scenes"][aria-pressed=true]')) {
       if (!room) return cue(3,'.add-room-shortcut','Dodaj pokój','Aby dodawać obwody, utwórz pokój lub wybierz go z listy. Integracje całego domu możesz dodać bez pokoju.') ??
-        cue(3,'.floor-switch','Wybierz pokój','Otwórz listę pomieszczeń i dodaj pokój lub wybierz jeden z istniejących.','open');
+        cue(3,'.room-strip','Wybierz pokój','Wybierz pomieszczenie na dolnym pasku.');
       if (!find('.function-overview')) return cue(3,'[data-guide="functions"]','Pokaż obwody','Wybierz zakładkę „Obwody”, żeby pracować na rzucie.','open');
       if (find('.circuit-add')) return cue(4,find('.circuit-add .circuit-preset')?'.circuit-add .circuit-preset':'.circuit-add .outline','Dodaj wybraną funkcję',
         'Wybierz potrzebny obwód. Możesz też przeciągnąć kafelek na odpowiednie miejsce na rzucie.');
@@ -111,8 +108,11 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
   }
   if (step===2) {
     const point=project.points.find(p=>p.id===pointId && p.roomId===roomId) ?? project.points.find(p=>p.roomId===roomId);
-    if (!point || !find('.control-editor .control-sidebar-content')) return cue(11,'.inspector-toggle[aria-expanded=false]','Pokaż panel','Otwórz ustawienia urządzenia.','open') ??
-      cue(11,'.add-sensor','Dodaj urządzenie','Wybierz urządzenie do bieżącego pokoju. Jego znacznik możesz przeciągnąć na rzut.','open');
+    if (!room) return cue(11,'.add-room-shortcut','Wybierz pomieszczenie','Wybierz pokój na pasku lub dodaj go plusem.');
+    if (find('.device-catalog')) return cue(12,'.device-choices .control-tile','Wybierz urządzenie',
+      'Wybierz grupę u góry. Przeciągnij konkretny wariant na rzut lub kliknij go. Ramkę JUNG rozbudujesz przez „Wybierz sensor lub ramkę”.');
+    if (!point || !find('.control-editor .point-settings')) return cue(11,'.inspector-toggle[aria-expanded=false]','Pokaż panel','Otwórz ustawienia urządzenia.','open') ??
+      cue(11,'.add-sensor','Dodaj urządzenie','Rozwiń wybór przycisków i czujników w panelu sterowania.','open');
     if (point.detector) return next(17,'Sprawdź czujnik','Ustaw reakcje czujnika i przejdź do symulacji.');
     if (skipped!=='key' && find('.sensor-key-map') && !point.bindings.some(b=>b.target))
       return cue(13,'.sensor-key-map button','Wybierz klawisz','Kliknij klawisz na wizerunku urządzenia. W ramce wybierz najpierw odpowiedni moduł.','open','key');

@@ -10,6 +10,7 @@ import './review-floor-plan.css';
 
 type Props = {
   project: Project;
+  roomId?: string;
   simulation: DetectorSimulation;
   selection: OrbitPlanSelection;
   upload: (file: File) => Promise<Attachment | undefined>;
@@ -17,7 +18,7 @@ type Props = {
   jump: (issue: ReviewItem) => void;
 };
 
-export function ReviewFloorPlan({ project, selection, simulation, upload, busy, jump }: Props) {
+export function ReviewFloorPlan({ project, roomId, selection, simulation, upload, busy, jump }: Props) {
   const [pickedPage, setPickedPage] = useState<{ revision: number; id: string }>();
   const [settingsRoomId, setSettingsRoomId] = useState('');
   const { sequence, source, option } = selection;
@@ -30,6 +31,9 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
     return floor ? `${floor.name} · str. ${item.page}` : item.label;
   });
   const focus = useMemo(() => page ? { ...page, revision: sequence } : undefined, [page, sequence]);
+  const initialRoom = project.rooms.find(r=>r.id===roomId && r.planArea)
+    ?? project.rooms.find(r=>r.planArea && project.points.some(p=>p.id===sourceId && p.roomId===r.id))
+    ?? project.rooms.find(r=>r.planArea);
   const hasPdf = project.attachments.some(file => file.mime === 'application/pdf');
   const floorRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -65,7 +69,7 @@ export function ReviewFloorPlan({ project, selection, simulation, upload, busy, 
     {!hasPdf && pageNavigation}
     {hasPdf
       ? <PlanBoard project={project} select={selection.onPointSelect} edit={() => {}} upload={upload} busy={busy}
-          dragging={false} readOnly reviewMode floorId={page?.floorId} reviewFocus={focus} reviewPageNavigation={pageNavigation}/>
+          dragging={false} readOnly reviewMode roomId={page ? undefined : initialRoom?.id} floorId={page?.floorId} reviewFocus={focus} reviewPageNavigation={pageNavigation}/>
       : <div className="review-floor-empty"><Icon name="Map" size={20}/><div><h3>Rzut projektu</h3>
           <p>Dodaj PDF w kroku „Przestrzeń”, aby zobaczyć działanie scen na planie.</p></div></div>}
     {hasPdf && (unplaced.length > 0 || targets.sourceUnplaced) && <div className="review-floor-note" role="status">

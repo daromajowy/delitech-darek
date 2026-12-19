@@ -56,7 +56,7 @@ export function finishOptions(p: Panel) {
 }
 export function sensorLabel(p: Point) {
   const row = modules(p);
-  if (row.length > 1) return 'JUNG LS 990 · ramka pozioma ×' + row.length + ' · ' + row.map(m => m.sensor.slice(5) + ' (' + m.keys + ')').join(' + ');
+  if (row.length > 1) return 'JUNG LS 990 · ramka pionowa ×' + row.length + ' · ' + row.map(m => m.sensor.slice(5) + ' (' + m.keys + ')').join(' + ');
   if (!isJung(p.sensor) && p.sensor !== ff) return p.model || p.sensor;
   const variant = knownLayout(p);
   return p.sensor + ' · ' + (variant ? layoutName(variant) : 'układ do sprawdzenia');

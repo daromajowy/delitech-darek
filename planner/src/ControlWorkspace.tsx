@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DndContext, DragOverlay, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { Field, Icon, NumberInput, Select, Tool } from "./components";
-import { addControlPoint, deviceTypes, sensors, targets, uid, newPoint, type Attachment, type Binding, type DetectorKind, type Point, type Project } from "./model";
+import { addControlPoint, deviceTypes, sensors, targets, uid, type Attachment, type Binding, type Placement, type Point, type Project } from "./model";
 import { SensorPicker, FrameTabs } from './SensorPicker';
 import { ff, isJung, isScreen, keyLabel, keyPosition, knownLayout, modules, sensorLabel } from './sensor-layout';
 import { SensorKeys } from "./SensorPreview";
@@ -13,30 +13,31 @@ import { actionOptions } from "./behavior";
 import { PlanBoard } from "./PlanBoard";
 import { DeviceRoomField } from './DeviceRoomField';
 import { DetectorEditor } from './DetectorEditor';
-import { detectorKinds, pointIcon } from './detector-config';
+import { pointIcon } from './detector-config';
 import { useSidebarViewport } from "./useSidebarViewport";
 import { PanelFinishPicker } from './PanelFinishPicker';
-import { useHorizontalWheel } from './useHorizontalWheel';
+import { ControlPalette } from './ControlPalette';
+import { insertControl, choiceLabel, type ControlChoice } from './control-palette';
 
-function PointNav({ point, selected, choose }: { point: Point; selected: boolean; choose: () => void }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `point-${point.id}`, data: { pointId: point.id } });
-  return <div className={`point-nav ${selected ? "selected" : ""}`}>
-    <button ref={setNodeRef} {...listeners} {...attributes} className="point-handle" title={`Przeciągnij ${point.code} na rzut`} aria-label={`Przeciągnij ${point.code} na rzut`}><Icon name="GripVertical" size={18}/></button>
-    <button onClick={choose} aria-pressed={selected} title={`${point.code} · ${point.name} · ${sensorLabel(point)}`}><strong>{point.code}</strong><span><span className="point-name">{point.name}</span><small>{point.detector?.kind === 'multi' && point.name === point.sensor ? point.model || 'Czujnik 3 w 1' : sensorLabel(point)}</small></span><Icon name={point.detector ? pointIcon(point) : point.placement ? "MapPinCheck" : "MapPin"} size={16}/></button>
-  </div>;
-}
-
-export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, header, tryScene, showEditor, revealEditor, select, edit, upload, busy, addRoom }: {
+export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, header, tryScene, showEditor, revealEditor, select, edit, upload, busy }: {
   project: Project; pointId: string; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   roomId?: string; floorId?: string; selectRoom: (id: string) => void; roomNavigation: ReactNode; header: ReactNode; tryScene: (id: string) => void; showEditor: boolean; revealEditor: () => void;
-  upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; addRoom?: () => void;
+  upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
 }) {
-  const [picker,setPicker] = useState<{draft:Point; creating:boolean} | null>(null);
-  const [closeUp, setCloseUp] = useState(false);
+  const [picker,setPicker] = useState<Point>();
+  const [closeUp, setCloseUp] = useState(true);
+  const [addingIn,setAddingIn] = useState<string>();
+  const [dragChoice,setDragChoice] = useState<ControlChoice>();
   const room = project.rooms.find(r => r.id === roomId);
   const roomPoints = project.points.filter(p => p.roomId === room?.id);
   const point = roomPoints.find(p => p.id === pointId) ?? roomPoints[0];
-  const choosePoint = (id: string) => { const selected = project.points.find(p => p.id === id); if (selected) selectRoom(selected.roomId); select(id); };
+  const open = !!room && (addingIn === room.id || (!roomPoints.length && addingIn !== ''));
+  const choosePoint = (id: string) => {
+    const selected = project.points.find(p => p.id === id);
+    if (!selected) return;
+    if (room?.id !== selected.roomId) selectRoom(selected.roomId);
+    select(id); setAddingIn(undefined); revealEditor();
+  };
   const sensor = sensors.find(s => s.name === point?.sensor);
   const [keyId, setKeyId] = useState(""), [dragId, setDragId] = useState("");
   const [pageId, setPageId] = useState("");
@@ -48,56 +49,46 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const update = (fn: (p: Point) => void) => edit(p => { const pt = p.points.find(x => x.id === point?.id); if (pt) fn(pt); });
   const updateKey = (fn: (b: Binding) => void) => update(p => { const b = p.bindings.find(x => x.id === key?.id); if (b) fn(b); });
-  function insert(value: Point, kind?: DetectorKind) {
-    if (busy || project.points.length>=500 || !room) return;
-    const copy = structuredClone(project);
-    const added = addControlPoint(copy, room.id, undefined, kind);
-    if (!kind) Object.assign(added, value, {id:added.id,code:added.code,roomId:room.id});
-    edit(p => { p.points=copy.points; p.nextPointNumber=copy.nextPointNumber; });
-    setPicker(null);
-    select(added.id);
-    revealEditor();
+  function insert(value: ControlChoice, position?: Placement) {
+    if (busy || !room) return;
+    const draft = { ...project, points:[...project.points] };
+    const added = insertControl(draft, room.id, value, position);
+    if (!added) return;
+    edit(p => { p.points=draft.points; p.nextPointNumber=draft.nextPointNumber; });
+    if (room.id!==added.roomId) selectRoom(added.roomId);
+    setAddingIn(undefined); setKeyId(''); setPageId('');
+    select(added.id); revealEditor();
   }
   const editorSidebar = useSidebarViewport(1051);
-  const pointList = useRef<HTMLDivElement>(null);
   const editorContent = useRef<HTMLDivElement>(null);
-  useHorizontalWheel(pointList, room?.id);
   useLayoutEffect(() => {
-    const viewport = pointList.current;
-    const selected = viewport?.querySelector('.point-nav.selected');
-    if (viewport && selected) {
-      const bounds = viewport.getBoundingClientRect(), item = selected.getBoundingClientRect();
-      if (item.left < bounds.left) viewport.scrollLeft += item.left - bounds.left - 4;
-      else if (item.right > bounds.right) viewport.scrollLeft += item.right - bounds.right + 4;
-    }
     if (editorContent.current) editorContent.current.scrollTop = 0;
-  }, [point?.id]);
-  return <DndContext sensors={dndSensors} onDragStart={e => { setDragId(e.active.data.current?.pointId ?? ""); choosePoint(e.active.data.current?.pointId ?? ""); }} onDragCancel={() => setDragId("")} onDragEnd={() => setDragId("")}>
+    const active = editorContent.current?.querySelector<HTMLElement>('.point-tile[aria-pressed=true]');
+    if (active && editorContent.current && active.offsetTop > editorContent.current.clientHeight/2) {
+      editorContent.current.scrollTop = active.offsetTop-8;
+    }
+  }, [room?.id,point?.id,open,showEditor]);
+  function endDrag() { setDragId(''); setDragChoice(undefined); }
+  return <DndContext sensors={dndSensors} onDragStart={e => {
+    setDragId(e.active.data.current?.pointId ?? '');
+    setDragChoice(e.active.data.current?.newControl);
+  }} onDragCancel={endDrag} onDragEnd={endDrag}>
     <div className="control-workspace plan-stage">
       {header}
-      {roomNavigation}
-        {room ? <section className="control-point-palette" aria-label={`Przyciski i czujniki: ${room.name}`}>
-          <div ref={pointList} className="control-point-tray" role="region" aria-label="Urządzenia wybranego pomieszczenia" tabIndex={0}>
-            {roomPoints.map(pt => <PointNav key={pt.id} point={pt} selected={pt.id === point?.id} choose={() => { choosePoint(pt.id); revealEditor(); }}/>)}
-            {!roomPoints.length && <p className="control-tray-empty">Dodaj przycisk lub czujnik, a potem przeciągnij go na rzut.</p>}
-          </div>
-          <div className="control-add-device"><span>Przyciski i czujniki <small>({roomPoints.length})</small></span>
-            <button type="button" className="outline add-sensor" disabled={busy || project.points.length >= 500} aria-label={`Dodaj urządzenie w ${room.name}`}
-              onClick={() => setPicker({draft:newPoint(room.id),creating:true})}><Icon name="Plus" size={16}/>Dodaj urządzenie</button>
-          </div>
-        </section> : <button type="button" className="outline" disabled={!addRoom} onClick={() => addRoom?.()}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
       <section className="stage-map">
         {room?.planArea && <button className="quiet room-closeup" aria-pressed={closeUp} onClick={() => setCloseUp(!closeUp)}><Icon name="Scan" size={16}/>{closeUp ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
-        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId} roomId={room?.id} floorId={floorId} focusRoom={closeUp}/>
+        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}/>
       </section>
       <aside hidden={!showEditor} ref={editorSidebar} className="right-panel control-editor">
-        {point ? <>
-          <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => { if (confirm(`Usunąć ${point.code} wraz z funkcjami i pozycją na rzucie?`)) edit(p => { p.points = p.points.filter(x => x.id !== point.id); }); }}/></div></div>
-          <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Ustawienia punktu sterowania" tabIndex={0}>
+        <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Urządzenia i ustawienia sterowania" tabIndex={0}>
+        {room && <ControlPalette key={room.id} room={room} points={roomPoints} selected={point?.id} choose={choosePoint}
+          disabled={busy || project.points.length>=500} open={open} toggle={()=>setAddingIn(open ? '' : room.id)} create={insert}/>}
+        {point && !open ? <div className="point-settings" key={point.id}>
+          <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => { if (confirm(`Usunąć ${point.code} wraz z funkcjami i pozycją na rzucie?`)) edit(p => { p.points = p.points.filter(x => x.id !== point.id); }); }}/></div></div>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
           <>{point.detector ? <DetectorEditor project={project} point={point} update={update} edit={edit}/> : <>
-          <button type="button" className="choose-sensor" onClick={() => setPicker({draft:point,creating:false})}>
+          <button type="button" className="choose-sensor" onClick={() => setPicker(point)}>
             <Icon name="PanelsTopLeft" size={17}/><span>{sensorLabel(point)}<small>Wybierz sensor lub ramkę</small></span><Icon name="ChevronRight" size={15}/>
           </button>
           {(isJung(point.sensor) && !modules(point).length || point.sensor===ff && !knownLayout(point)) && <p className="field-warning">Zachowano starszy układ ({point.bindings.length} pól). Wybierz dostępny wariant sensora.</p>}
@@ -139,14 +130,14 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           <Field label="Uwagi do punktu"><textarea rows={2} maxLength={3000} value={point.notes} onChange={e => update(p => { p.notes = e.target.value; })}/></Field>
           </>}</>
           </div>
-        </> : <div className="empty-inline"><h3>Dodaj punkt sterowania</h3><p>Na pasku urządzeń wybierz „Dodaj urządzenie”. Dodaj przycisk, czujkę lub kontaktron, a potem umieść je na rzucie.</p></div>}
+        : !room ? <div className="empty-inline"><h3>Wybierz pomieszczenie</h3><p>Wskaż pokój na dolnym pasku lub dodaj go plusem.</p></div>
+        : !open && <p className="small muted">Rozwiń „Dodaj urządzenie”, aby wybrać przycisk lub czujnik.</p>}
+        </div>
       </aside>
-
+      {roomNavigation}
     </div>
-    {picker && <SensorPicker initial={picker.draft} close={() => setPicker(null)}
-      addDetector={picker.creating ? kind => insert(picker.draft,kind) : undefined}
+    {picker && <SensorPicker initial={picker} close={() => setPicker(undefined)}
       save={value => {
-        if (picker.creating) return insert(value);
         if (value.id === point?.id) {
           update(p => {
             const { bindings, frame, rockers, sensor, photoId, finish, model, deviceType, panelPages } = value;
@@ -154,8 +145,8 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           });
           setKeyId(''); setPageId('');
         }
-        setPicker(null);
+        setPicker(undefined);
       }}/> }
-    <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>{dragPoint && <div className="point-drag"><Icon name={pointIcon(dragPoint)}/><b>{dragPoint.code}</b><span>{dragPoint.name}</span></div>}</DragOverlay>
+    <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>{dragChoice ? <div className="point-drag"><Icon name="MapPin"/><span>{choiceLabel(dragChoice)}</span></div> : dragPoint && <div className="point-drag"><Icon name={pointIcon(dragPoint)}/><b>{dragPoint.code}</b><span>{dragPoint.name}</span></div>}</DragOverlay>
   </DndContext>;
 }

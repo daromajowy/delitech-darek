@@ -56,7 +56,7 @@ test('moving an insert keeps commands with the physical module through save, cop
   const workbook=new ExcelJS.Workbook();
   await workbook.xlsx.load(await (await buildXlsx(restored)).arrayBuffer());
   const rows=JSON.stringify(workbook.worksheets.map(s=>s.getSheetValues()));
-  assert.ok(rows.includes('ramka pozioma ×3') && rows.includes('M3 · K8'));
+  assert.ok(rows.includes('ramka pionowa ×3') && rows.includes('M3 · K8'));
   const five=Array.from({length:5},()=>part(f50,8));
   assembleFrame(clone,five);
   assert.equal(clone.bindings.length,40);

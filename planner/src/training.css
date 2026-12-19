@@ -40,10 +40,7 @@
 }
 @media(prefers-reduced-motion:reduce){#knx-szkolenie * {animation:none!important}}
 .app .room-check {flex:none;display:grid;gap:5px;max-height:min(230px,32vh);overflow:auto;margin:8px 0 9px;padding:10px;border-radius:10px;background:var(--soft);box-shadow:inset 3px 0 var(--lime);text-align:left}
-.app .room-check strong {font-size:13px;overflow-wrap:anywhere;min-width:0;font-weight:550}
 .app .room-check small {color:var(--muted);font-size:11.5px;line-height:1.35;flex-shrink:0}
 .app .room-check small[role=alert] {color:var(--amber)}
 .app .room-check button {font-size:12px;min-height:32px;padding:6px;white-space:normal;overflow-wrap:anywhere;justify-content:center}
-.app .room-check[data-complete=true] {box-shadow:inset 3px 0 var(--accent)}
-.app .flow-rooms:has(.room-check [data-guide="add-room"]) .sidebar-actions>button {display:none}
 @media print{#knx-szkolenie,.room-check{display:none!important}}

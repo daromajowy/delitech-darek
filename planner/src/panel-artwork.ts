@@ -29,14 +29,14 @@ export function panelArtwork(point: PanelIdentity): string | null {
   if (!['JUNG F40', 'JUNG F50', 'JUNG LS TOUCH', 'Ekinex FF · bez ramki (NF)'].includes(point.sensor)) return null;
   const row = modules(point);
   if (row.length > 1) {
-    // LS 990 centres are spaced 71 mm apart, outer height 81 mm.
-    const pitch = 256 * 71 / 81, width = 320 + pitch * (row.length-1);
+    // LS 990 centres are spaced 71 mm apart, outer width 81 mm. Stack the modules without rotating the keys.
+    const pitch = 256 * 71 / 81, height = 320 + pitch * (row.length-1);
     const colour = panelFinish(point.sensor,point.finish).color;
     const inserts = row.map((m,i) => {
       const part = panelArtwork({sensor:m.sensor,finish:point.finish,bindings:Array(m.keys)})!;
-      return `<svg x="${50+i*pitch}" y="50" width="220" height="220" viewBox="45 45 230 230"><image href="${part}" width="320" height="320"/></svg>`;
+      return `<svg x="50" y="${50+i*pitch}" width="220" height="220" viewBox="45 45 230 230"><image href="${part}" width="320" height="320"/></svg>`;
     }).join('');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="320" viewBox="0 0 ${width} 320"><rect x="32" y="32" width="${width-64}" height="256" rx="3" fill="${colour}" stroke="#777"/>${inserts}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="${height}" viewBox="0 0 320 ${height}"><rect x="32" y="32" width="256" height="${height-64}" rx="3" fill="${colour}" stroke="#777"/>${inserts}</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
   const f = panelFinish(point.sensor, point.finish);

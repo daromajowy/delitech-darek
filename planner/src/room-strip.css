@@ -1,0 +1,55 @@
+/* One horizontal scroll area for the floors. The add actions stay within reach. */
+.app .plan-stage { --work-height:max(385px,calc(100dvh - var(--demo) - var(--head) - 5 * var(--gap) - 160px)) }
+.app .work-strip.room-dock { padding:7px 10px 6px; gap:12px; align-items:stretch; min-width:0 }
+.app .room-dock .room-strip {
+  display:flex; flex:1; min-width:0; gap:14px; container-type:inline-size;
+  scroll-padding-inline:6px; overscroll-behavior-x:contain; scrollbar-color:var(--thumb) transparent
+}
+.floor-cluster { display:flex; flex-direction:column; flex-basis:auto; flex-shrink:0; min-width:119px }
+.floor-rooms { display:flex; gap:4px; padding:0 0 5px; border-bottom:2px solid var(--thumb) }
+.floor-cluster[data-current=true] .floor-rooms { border-color:var(--accent) }
+.app .room-strip .floor-rooms button { flex:1 0 102px; min-width:102px; height:56px; padding:4px; gap:4px; font-size:13px }
+.floor-rooms button span { inline-size:100%; text-align:center }
+.app .room-strip .floor-rooms [data-pending=true]:not([data-in-scene=true])::after {
+  content:''; width:5px; height:5px; position:absolute; top:8px; right:8px; background:var(--amber); border-radius:50%
+}
+.floor-caption { width:min(100%,100cqw); position:sticky; left:0; display:flex; gap:2px; align-items:center; justify-content:center }
+.app .room-strip .floor-caption button {
+  min-width:25px; height:27px; min-height:0; color:var(--muted); font-size:12px; padding:1px 5px;
+  flex:0 1 auto; background:transparent; border:0; box-shadow:none; max-width:calc(100% - 34px)
+}
+.app .floor-caption button svg { color:inherit }
+.app .room-strip .floor-caption button:is([aria-pressed=true],:hover,:focus-visible) { color:var(--accent) }
+.app .room-strip .floor-caption button:hover { background:var(--hover) }
+.strip-actions { flex:none; display:grid; grid-template-rows:1fr 1fr; gap:5px; padding-block:1px }
+.strip-actions>div, .strip-actions>button { display:flex; background:var(--tile); align-items:stretch; border-radius:8px }
+.app .strip-actions button, .app .strip-actions label { display:flex; align-items:center; gap:6px; font-size:12px; padding:5px 9px; border-radius:8px; text-align:left }
+.app .strip-actions button { min-height:37px; flex:auto; color:var(--ink) }
+.app .strip-actions button svg { color:var(--accent); flex:none }
+.app .strip-actions button:hover,.app .strip-actions label:hover { background:var(--hover) }
+.app .strip-actions label { color:var(--muted); border-left:1px solid var(--line); margin:0 }
+.app .stage-toolbar label.floor-switch, .strip-actions label { position:relative; cursor:pointer }
+.app .stage-toolbar label.floor-switch { display:flex; align-items:center; min-width:0; padding-inline:10px; font-weight:400 }
+.app .strip-actions select,.app .stage-toolbar .floor-switch select {
+  position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; padding:0
+}
+.app .room-dock :focus-visible,.app :is(.strip-actions label,.floor-switch):focus-within { outline:2px solid var(--accent); outline-offset:-2px }
+.app .stage-toolbar .room-check { display:flex; align-items:center; flex-wrap:wrap; gap:5px 10px; padding:5px 8px 5px 12px; margin:0; max-width:100%; min-height:43px; background:var(--surface) }
+.app .stage-toolbar .room-check button { max-width:min(225px,100%); overflow:hidden; padding-inline:10px; text-overflow:ellipsis; white-space:nowrap; display:block }
+.app .stage-toolbar .room-check small { flex-shrink:1 }
+@media (max-width:1050px) {
+  .app .plan-stage { --work-height:max(365px,calc(100dvh - 370px)) }
+  .app .stage-toolbar .room-check { order:4; flex:1 0 100% }
+  .app .work-strip.room-dock { gap:8px }
+}
+@media (max-width:660px) {
+  .app .work-strip.room-dock { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; padding:6px }
+  .app .room-dock .room-strip { gap:9px }
+  .app .room-strip .floor-rooms button { flex-basis:87px; min-width:87px; font-size:12px; height:49px }
+  .strip-actions { grid-template-columns:1.28fr 1fr; grid-template-rows:auto; gap:4px }
+  .app .strip-actions button,.app .strip-actions label { padding:4px; gap:3px; justify-content:center; font-size:11px; min-height:40px }
+  .app .strip-actions button span { overflow-wrap:anywhere; min-width:0 }
+  .app .strip-actions label { min-width:30px }
+  .app .stage-toolbar .room-check small[role=alert] { flex:1 0 100% }
+  .app .room-strip .floor-caption button { min-height:32px; min-width:30px }
+}

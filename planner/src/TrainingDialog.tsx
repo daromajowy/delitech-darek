@@ -29,6 +29,12 @@ function align(target:HTMLElement, card:HTMLElement, ring:HTMLElement) {
   let x=cx-w/2, y=cy-h/2, side='above';
   if (!visible || card.dataset.mini==='true') {
     x=width-w-margin; y=height-h-margin;
+    const dock = document.querySelector('.room-dock')?.getBoundingClientRect();
+    if (!dialog && dock && dock.bottom > y && dock.top < height) {
+      const map = document.querySelector('.stage-map')?.getBoundingClientRect();
+      if (map) x=map.left+(map.width-w)/2;
+      y=dock.top > h+2*margin ? dock.top-h-margin : margin;
+    }
   } else if (dialog && dialog.right+gap+w+margin<=width) { x=dialog.right+gap;side='right'; }
   else if (dialog && dialog.top-gap-h>=margin) { y=dialog.top-gap-h; }
   else if (right+gap+w+margin<=width) { x=right+gap;side='right'; }

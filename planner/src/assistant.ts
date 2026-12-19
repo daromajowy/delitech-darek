@@ -95,7 +95,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   if (step === 2 && room) {
     const point = p.points.find(pt => pt.id === pointId) ?? p.points.find(pt => pt.roomId === room.id);
     if (!point) return { short: 'Dodaj przycisk', title: 'Wybierz punkt sterowania',
-      text: 'Na pasku „Przyciski i czujniki” wybierz „Dodaj urządzenie”. Przypisz mu klawisze albo reakcje czujnika.', to: 'controls' };
+      text: 'Wybierz pokój na dole. W panelu sterowania rozwiń „Dodaj urządzenie” i przeciągnij wariant na rzut lub kliknij jego kafelek.', to: 'controls' };
     if (point.detector) return { short: 'Reakcje czujnika', title: `${point.name} · reakcje`,
       text: 'Sprawdź, co uruchamia czujnik i po jakim czasie. Przetestuj także drugie zdarzenie, np. zamknięcie okna po otwarciu.', to: 'simulation' };
     return { short: 'Funkcje klawisza', title: 'Jeden klawisz, kilka działań',

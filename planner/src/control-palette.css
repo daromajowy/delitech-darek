@@ -1,0 +1,45 @@
+.app .plan-stage > .control-editor { padding:12px; overflow:hidden }
+.app .control-editor .control-sidebar-content { min-width:0; position:relative; flex:1; padding:2px 4px; scrollbar-width:thin }
+.control-library-head { display:flex; align-items:center; justify-content:space-between; gap:7px; margin-bottom:10px }
+.app .control-library-head h3 { margin:0; overflow:hidden; font-size:15px; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.app .control-library-head .add-sensor { min-height:34px; padding:6px 9px; gap:5px; font-size:12px; flex:none }
+.app .control-library-head .add-sensor[aria-expanded=true] { border-color:var(--active-border); color:var(--accent); background:var(--soft) }
+.device-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px }
+.app .device-grid button {
+  position:relative; display:flex; flex-direction:column; gap:4px; align-items:center; justify-content:center;
+  text-align:center; font-size:12px; line-height:1.2; min-width:0; min-height:76px; padding:6px 2px;
+  color:var(--ink); background:var(--tile); border:1px solid var(--line); border-radius:9px
+}
+.app .device-grid button span { display:flex; align-items:center; justify-content:center; gap:3px; max-width:100%; overflow-wrap:anywhere }
+.app .device-grid button img { width:100%; height:42px; object-fit:contain; pointer-events:none; user-select:none }
+.app .device-grid button>svg { margin-block:7px; color:var(--accent) }
+.app .device-grid button:hover { border-color:var(--active-border); background:var(--hover) }
+.app .device-grid button[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--soft) }
+.device-choices { padding:10px 0 6px }
+.device-choices p,.device-choices small { font-size:12px; line-height:1.45; color:var(--muted); margin:0 0 7px }
+.device-choices small { display:block; margin:9px 0 3px }
+.device-grid .control-tile,.device-grid .point-tile { touch-action:none; cursor:grab; user-select:none; -webkit-touch-callout:none }
+.device-grid :is(.control-tile,.point-tile):active { cursor:grabbing }
+.app .device-grid .control-tile { background:var(--bg); font-size:11.5px; min-height:78px }
+.app .device-grid button:focus-visible { outline:2px solid var(--accent); outline-offset:0 }
+.app .device-grid .point-tile { gap:3px; padding:4px; min-height:79px }
+.app .device-grid .point-tile img { height:32px }
+.app .device-grid .point-tile small { display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); font-size:11px }
+.app .device-grid .point-tile span svg { color:var(--accent) }
+.point-settings { min-width:0; border-top:1px solid var(--line); margin-top:12px; padding-top:10px }
+.point-settings .control-sidebar-heading { flex-wrap:nowrap; gap:6px; margin:0 }
+.point-settings .control-sidebar-heading h3 { font-size:15px; overflow-wrap:anywhere; margin:0; min-width:0 }
+.point-settings .control-sidebar-heading>.row { gap:0; flex-shrink:0 }
+.point-settings .control-sidebar-heading .tool { width:30px }
+.app .control-workspace .point-drag,.app .point-drag { background:var(--surface); color:var(--ink); padding:6px; border-radius:8px; pointer-events:none; width:max-content; max-width:184px; transform:translate(24px,34px) }
+@media (max-width:1050px) {
+  .app .plan-stage > .control-editor { overflow:visible }
+  .app .control-editor .control-sidebar-content { overflow:visible }
+}
+@media (max-width:500px) {
+  .app .plan-stage > .control-editor { padding:8px }
+  .app .control-editor .control-sidebar-content { padding:1px }
+  .app .device-grid { gap:4px }
+  .app .device-grid button,.app .device-grid .control-tile { font-size:11px }
+  .app .device-grid button img { height:36px }
+}

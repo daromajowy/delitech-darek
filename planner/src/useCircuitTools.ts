@@ -45,7 +45,8 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   }
 
   function resolve(source: CircuitSource, target: Placement | string) {
-    return resolveCircuitDrop(rooms, source, target, project);
+    // The strip spans all floors. PDF hit testing must stay on the displayed floor.
+    return resolveCircuitDrop(typeof target === 'string' ? project.rooms : rooms, source, target, project);
   }
 
   function put(source: CircuitSource, target: Placement | string) {
