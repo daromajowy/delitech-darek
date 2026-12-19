@@ -31,7 +31,7 @@ function fixture() {
 
 test('older projects stay unchanged and unconfirmed ports never enter the command list', () => {
   const p = normalizeProject(exampleProject());
-  assert.equal(p.homeDevices, undefined);
+  assert.equal(Object.hasOwn(p, 'homeDevices'), false);
   const old = structuredClone(p.integrations);
   const before = targets(p);
   assert.equal(Object.keys(homeCatalog).length,14);
