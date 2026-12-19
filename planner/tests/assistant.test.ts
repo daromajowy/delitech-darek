@@ -13,7 +13,7 @@ test('assistant allows starting without a plan and guides the active room throug
   assert.equal(suggestion(p, 0, r.id, '').to, 'circuits');
   assert.match(suggestion(p, 1, r.id, '').title, /Pracownia/);
   assert.equal(suggestion(p, 2, r.id, '').to, 'circuits');
-  assert.equal(suggestion(p, 1, '', '').to, 'rooms');
+  assert.equal(suggestion(p, 1, '', '').to, 'home');
   r.floorId = 'floor';
   p.floors = [{ id: 'floor', name: 'Parter', plan: { documentId: 'pdf', page: 1 } }];
   assert.equal(suggestion(p, 0, r.id, '').short, 'Oznacz pokój');

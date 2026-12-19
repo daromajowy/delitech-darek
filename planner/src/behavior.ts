@@ -1,6 +1,6 @@
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
-import { canRead, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions } from './home-devices';
+import { readingPorts, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { sceneRoomIds } from './scene-rooms';
 
@@ -252,6 +252,7 @@ export function reviewItems(p: Project): ReviewItem[] {
   if (!p.date) add('Termin uruchomienia', 0);
   if (p.budget === 'Do ustalenia') add('Budżet automatyki', 0);
   const ports = homePorts(p);
+  const readings = readingPorts(p);
   for (const device of p.homeDevices ?? []) {
     for (const question of homeQuestions(p, device)) add(homeName(device) + ': ' + question, 1, { homeId: device.id });
   }
@@ -278,6 +279,8 @@ export function reviewItems(p: Project): ReviewItem[] {
     });
     if (pt.detector) {
       if (pt.detector.connection === 'undecided') add(`${pt.code}: sposób podłączenia czujnika`, 2, { pointId: pt.id });
+      if (pt.detector.kind === 'multi' && [pt.detector.humidity, pt.detector.temp].some(rule => rule && !p.scenes.some(s => s.id === rule.sceneId)))
+        add(`${pt.code}: przypisz scenę do pomiaru`, 2, { pointId: pt.id });
       if (!pt.detector.rules.length) add(`${pt.code}: dodaj reakcję czujnika`, 2, { pointId: pt.id });
       pt.detector.rules.forEach(rule => {
         if (!rule.actions.length) add(`${pt.code}: ${detectorRuleLabel(rule)} — brak działań`, 2, { pointId: pt.id });
@@ -305,10 +308,10 @@ export function reviewItems(p: Project): ReviewItem[] {
     const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
     const assigned = p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(launches))
       || pt.detector?.rules.some(rule => rule.actions.some(launches)));
-    if (!s.triggers.length && !assigned && !ports.some(c => canRead(c) && c.channel.rule?.sceneId === s.id)) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
+    if (!s.triggers.length && !assigned && !readings.some(c => c.channel.rule?.sceneId === s.id)) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
     const warnings = simulate(p, { target: s.id, action: 'Uruchom scenę' }).warnings;
     if (warnings.some(w => w.startsWith('Zapętlenie'))) add(`${s.name}: zapętlenie scen`, 1, context);
   });
-  p.integrations.filter(i => i.enabled && !i.model).forEach(i => add(`${i.name}: model i zakres integracji`, 1));
+  p.integrations.filter(i => i.enabled && !i.model).forEach(i => add(`${legacyLabel(i.name)}: model i zakres integracji`, 1));
   return rows;
 }

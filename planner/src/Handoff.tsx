@@ -1,3 +1,5 @@
+import { isIntegration } from './home-devices';
+import { accessPoints } from './access-points';
 import { Brand, Check, Files, Icon } from './components';
 import { issues, sensors, summary, type Project } from './model';
 import { isDemo } from './api';
@@ -37,7 +39,9 @@ export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,
                       {Object.entries({
                         Pomieszczenia: summary(project).rooms,
                         Obwody: summary(project).circuits,
-                        ...(project.homeDevices?.length ? { 'Urządzenia domu': project.homeDevices.length } : {}),
+                        ...(project.homeDevices?.some(d => !isIntegration(d)) ? { 'Urządzenia domu': project.homeDevices.filter(d => !isIntegration(d)).length } : {}),
+                        ...(project.homeDevices?.some(isIntegration) ? { 'Integracje projektu': project.homeDevices.filter(isIntegration).length } : {}),
+                        ...(accessPoints(project).length ? { 'Punkty dostępowe': accessPoints(project).length } : {}),
                         Sterowanie: summary(project).points,
                         Sceny: summary(project).scenes,
                       }).map(([label, n]) => (

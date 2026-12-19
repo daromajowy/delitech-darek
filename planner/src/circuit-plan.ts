@@ -20,9 +20,12 @@ export function createRoomCircuit(room: Room, kind: Category): Circuit {
   return item;
 }
 
-export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; humidity?: { id?: string } };
+export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; sensor?: { kind: 'humidity' | 'multi'; id?: string } };
 export function humiditySource(room: Room, id?: string): CircuitSource {
-  return { kind: 'Klimat', roomId: room.id, humidity: { id } };
+  return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'humidity', id } };
+}
+export function multiSource(room: Room, id?: string): CircuitSource {
+  return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'multi', id } };
 }
 export type CircuitDrop = { room: Room; position?: Placement } | { error: string };
 
@@ -33,19 +36,23 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
   if (!owner || (source.circuitId && !owner.circuits.some(c => c.id === source.circuitId))) {
     return { error: 'Wybierz obwód na bieżącej kondygnacji.' };
   }
-  const humidity = source.humidity;
-  if (humidity) {
-    const sensor = project?.homeDevices?.find(d => d.kind === 'humidity' && d.id === humidity.id);
-    if (!project || source.kind !== 'Klimat' || source.circuitId ||
-        (humidity.id && (!sensor || mountingRoom(project, sensor)?.id !== owner.id))) {
-      return { error: 'Wybierz czujnik wilgotności w pomieszczeniu montażu.' };
+  const sensor = source.sensor;
+  if (sensor) {
+    if (!project || source.kind !== 'Klimat' || source.circuitId) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
+    if (sensor.kind === 'multi') {
+      if (sensor.id && !project.points.some(pt => pt.id === sensor.id && pt.detector?.kind === 'multi' && pt.roomId === owner.id))
+        return { error: 'Wybierz czujnik 3 w 1 w pomieszczeniu montażu.' };
+      if (!sensor.id && project.points.length >= 500) return { error: 'W projekcie jest już 500 punktów.' };
+    } else {
+      const device = project.homeDevices?.find(d => d.kind === 'humidity' && d.id === sensor.id);
+      if (sensor.id && (!device || mountingRoom(project, device)?.id !== owner.id)) return { error: 'Wybierz czujnik wilgotności w pomieszczeniu montażu.' };
+      if (!sensor.id && (project.homeDevices?.length ?? 0) >= 250) return { error: 'W projekcie jest już 250 urządzeń.' };
     }
-    if (!humidity.id && (project.homeDevices?.length ?? 0) >= 250) return { error: 'W projekcie jest już 250 urządzeń.' };
   }
   let room: Room | undefined;
   if (typeof target === 'string') {
     room = rooms.find(r => r.id === target);
-    if (humidity?.id) return { error: 'Upuść czujnik na rzucie pomieszczenia montażu.' };
+    if (sensor?.id) return { error: 'Upuść czujnik na rzucie pomieszczenia montażu.' };
     if (source.circuitId) return { error: 'Aby ustawić pozycję obwodu, upuść go na rzucie.' };
   } else {
     if (![target.x, target.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) return { error: 'Upuść kafelek na rzucie.' };
@@ -54,10 +61,10 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
     room = matches.includes(owner) ? owner : matches.length === 1 ? matches[0] : undefined;
     if (matches.length > 1 && !room) return { error: 'Obrysy nakładają się. Wybierz pokój i spróbuj ponownie.' };
     if (!room && !owner.planArea) room = owner;
-    if (room && humidity?.id && room !== owner) {
+    if (room && sensor?.id && room !== owner) {
       return { error: `Czujnik należy do pomieszczenia „${owner.name}”. Zmień pomieszczenie montażu w ustawieniach czujnika.` };
     }
-    if (room && humidity && project && !samePlan(target, room.planArea ?? roomFloor(project, room)?.plan)) {
+    if (room && sensor && project && !samePlan(target, room.planArea ?? roomFloor(project, room)?.plan)) {
       return { error: 'Wybierz rzut pomieszczenia montażu.' };
     }
     if (room && source.circuitId && room !== owner) {
@@ -65,7 +72,7 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
     }
   }
   if (!room) return { error: 'Upuść kafelek wewnątrz obrysu pomieszczenia.' };
-  if (!humidity && !source.circuitId && room.circuits.length >= circuitLimit) return { error: `${room.name} — limit ${circuitLimit} obwodów.` };
+  if (!sensor && !source.circuitId && room.circuits.length >= circuitLimit) return { error: `${room.name} — limit ${circuitLimit} obwodów.` };
   return typeof target === 'string' ? { room } : { room, position: target };
 }
 

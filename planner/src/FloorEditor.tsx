@@ -42,7 +42,7 @@ export function FloorEditor({ project, floor, edit, upload, busy, close, saved }
     if (!floor && (project.floors?.length ?? 0) >= MAX_FLOORS) { setError('Osiągnięto limit kondygnacji.'); return; }
     if (documentId && (!pages || pdfError || reading)) return;
     const plan = documentId ? { documentId, page } : undefined;
-    const count = samePlan(floor?.plan, plan) ? 0 : conflictingPlacements(project, project.rooms.filter(r => roomFloor(project, r)?.id === id).map(r => r.id), plan);
+    const count = samePlan(floor?.plan, plan) ? 0 : conflictingPlacements(project, project.rooms.filter(r => roomFloor(project, r)?.id === id).map(r => r.id), plan, id);
     if (count && !confirm(planChangeMessage(count))) return;
     edit(p => {
       if (!floor) (p.floors ??= []).push({ id, name: name.trim() });

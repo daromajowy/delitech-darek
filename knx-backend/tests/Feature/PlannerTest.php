@@ -58,6 +58,9 @@ class PlannerTest extends TestCase
                 'circuitIds' => [$p['rooms'][0]['circuits'][0]['id']], 'notes' => '', 'schedule' => '', 'limits' => '',
                 'priority' => '', 'sourceId' => '', 'boostMinutes' => 15, 'restart' => '', 'channels' => [],
             ];
+            if (in_array($kind, ['alarm', 'monitoring', 'lan', 'wifi'], true)) {
+                $device['roomIds'] = [];
+            }
             foreach ($spec['channels'] as $key => $field) {
                 $channel = ['id' => (string) Str::uuid(), 'key' => $key, 'access' => isset($field['commands']) ? 'both' : 'read'];
                 if ($kind === 'humidity') {
@@ -73,6 +76,97 @@ class PlannerTest extends TestCase
         $p['points'][0]['bindings'][0]['hold'] = ['target' => $ids['heatPump']['water'], 'action' => 'Eco'];
 
         return $p;
+    }
+
+    public function test_project_integrations_wifi_pin_survives_history_and_only_its_position_is_detached_with_the_pdf(): void
+    {
+        $p = $this->payload();
+        $home = $this->homePayload();
+        $p['rooms'] = $p['points'] = $p['scenes'] = [];
+        $wifi = $home['homeDevices'][array_search('wifi', array_column($home['homeDevices'], 'kind'), true)];
+        $wifi['circuitIds'] = [];
+        $wifi['locationRoomId'] = null;
+        $p['homeDevices'] = [$wifi];
+        $p['nextHomeNumber'] = $home['nextHomeNumber'];
+        $p = $this->save($p)->assertOk()->json('project');
+        $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $plan = ['documentId' => $doc->id, 'page' => 1];
+        $p['floors'] = [['id' => (string) Str::uuid(), 'name' => 'Parter', 'plan' => $plan]];
+        $ap = ['id' => (string) Str::uuid(), 'code' => 'AP-01', 'name' => 'Wejście', 'model' => 'AP', 'notes' => 'Sufit'];
+        $pin = $ap + ['placement' => $plan + ['x' => 0.175, 'y' => 0.512, 'floorId' => $p['floors'][0]['id']]];
+        $p['homeDevices'][0]['accessPoints'] = [$pin];
+        $p['nextAccessPointNumber'] = 2;
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame([$pin], $saved['homeDevices'][0]['accessPoints']);
+        $invalid = $saved;
+        $invalid['homeDevices'][0]['accessPoints'][0]['placement']['page'] = 2;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $saved;
+        $invalid['homeDevices'][0]['accessPoints'][0]['placement']['floorId'] = (string) Str::uuid();
+        $this->save($invalid)->assertUnprocessable();
+
+        $result = $this->postJson('/api?api=remove-file', ['project' => $p['id'], 'id' => $doc->id, 'revision' => $saved['revision']], ['X-CSRF-Token' => $this->token])->assertOk();
+        $this->assertSame([$ap], $result->json('project.homeDevices.0.accessPoints'));
+        $this->assertSame(2, $result->json('project.nextAccessPointNumber'));
+        $history = $this->getJson('/api?api=revision&project='.$p['id'].'&revision='.$saved['revision'])->assertOk();
+        $this->assertSame([$pin], $history->json('project.homeDevices.0.accessPoints'));
+    }
+
+    public function test_project_integrations_reject_duplicate_ap_codes_wrong_owners_and_reused_numbers(): void
+    {
+        $p = $this->homePayload();
+        $index = array_flip(array_column($p['homeDevices'], 'kind'));
+        $ap = ['id' => (string) Str::uuid(), 'code' => 'AP-04', 'name' => 'Hol', 'notes' => '', 'model' => ''];
+        $p['homeDevices'][$index['lan']]['accessPoints'] = [$ap];
+        $p['nextAccessPointNumber'] = 5;
+        $p = $this->save($p)->assertOk()->json('project');
+        $invalid = $p;
+        $invalid['nextAccessPointNumber'] = 4;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $p;
+        $invalid['homeDevices'][$index['wifi']]['accessPoints'] = [['id' => (string) Str::uuid()] + $ap];
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $p;
+        $invalid['homeDevices'][$index['solar']]['accessPoints'] = [['id' => (string) Str::uuid(), 'code' => 'AP-03'] + $ap];
+        $this->save($invalid)->assertUnprocessable();
+        $this->assertSame($p['homeDevices'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.homeDevices'));
+    }
+
+    public function test_project_integrations_do_not_assign_rooms_or_allow_commands_to_alarm_and_monitoring(): void
+    {
+        $p = $this->homePayload();
+        $index = array_flip(array_column($p['homeDevices'], 'kind'));
+        foreach (['alarm', 'monitoring', 'lan', 'wifi'] as $kind) {
+            $invalid = $p;
+            $invalid['homeDevices'][$index[$kind]]['roomIds'] = [$p['rooms'][0]['id']];
+            $this->save($invalid)->assertUnprocessable();
+            $invalid = $p;
+            $invalid['homeDevices'][$index[$kind]]['locationRoomId'] = $p['rooms'][0]['id'];
+            $this->save($invalid)->assertUnprocessable();
+        }
+        foreach (['alarm', 'monitoring'] as $kind) {
+            $invalid = $p;
+            $invalid['homeDevices'][$index[$kind]]['channels'][0]['access'] = 'both';
+            $this->save($invalid)->assertUnprocessable();
+        }
+    }
+
+    public function test_project_integrations_combined_presence_humidity_and_temperature_validate_both_measurements_independently(): void
+    {
+        $p = $this->payload();
+        $rule = ['direction' => 'above', 'threshold' => 72, 'hold' => 30, 'hysteresis' => 5, 'clear' => 'keep', 'sceneId' => $p['scenes'][0]['id']];
+        $p['points'][0]['bindings'] = [];
+        $p['points'][0]['detector'] = ['kind' => 'multi', 'connection' => 'knx', 'manualOverride' => true, 'rules' => [],
+            'humidity' => $rule, 'temp' => ['threshold' => 23, 'hysteresis' => 1] + $rule];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($p['points'], $saved['points']);
+        foreach ([['humidity', 'threshold', 101], ['temp', 'threshold', 500], ['temp', 'sceneId', (string) Str::uuid()]] as [$port, $field, $value]) {
+            $invalid = $saved;
+            $invalid['points'][0]['detector'][$port][$field] = $value;
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $saved['points'][0]['detector']['kind'] = 'window';
+        $this->save($saved)->assertUnprocessable();
     }
 
     public function test_home_devices_keep_zones_ports_rules_and_commands_in_revisions(): void

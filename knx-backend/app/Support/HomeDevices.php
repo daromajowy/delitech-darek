@@ -36,6 +36,11 @@ final class HomeDevices
             if (! is_int($device['boostMinutes'] ?? null) || $device['boostMinutes'] < 1 || $device['boostMinutes'] > 1440) {
                 ProjectPayload::fail('Podaj czas przewietrzania od 1 do 1440 minut.');
             }
+            // Earlier project integrations can retain legacy room links until explicitly moved.
+            if (in_array($device['kind'], ['alarm', 'monitoring', 'lan', 'wifi'], true)
+                && (isset($device['locationRoomId']) || ! empty($device['roomIds']))) {
+                ProjectPayload::fail('Integracja dotyczy całego projektu.');
+            }
             if (isset($device['locationRoomId'])) {
                 self::references([$device['locationRoomId']], $roomIds);
             }
@@ -101,6 +106,20 @@ final class HomeDevices
                 ProjectPayload::fail('Obwód lub strefa spoza projektu albo powtórzone powiązanie.');
             }
             unset($valid[$id]);
+        }
+    }
+
+    public static function validateMeasurements(array $detector, array $scenes): void
+    {
+        foreach (['humidity' => 'humidity', 'temp' => 'temperature'] as $key => $kind) {
+            if (! array_key_exists($key, $detector)) {
+                continue;
+            }
+            if ($detector['kind'] !== 'multi') {
+                ProjectPayload::fail('Pomiary wymagają czujnika obecności, wilgotności i temperatury.');
+            }
+            $catalog ??= json_decode(file_get_contents(__DIR__.'/home-devices.json'), true, flags: JSON_THROW_ON_ERROR);
+            self::rule($detector[$key], $catalog[$kind]['channels'][$key], $scenes);
         }
     }
 

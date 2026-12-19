@@ -1,3 +1,6 @@
+import { AccessPointList, type APTools } from './AccessPoints';
+import { isNetwork } from './access-points';
+import { detectorKinds } from './detector-config';
 import { useState } from 'react';
 import { Icon, Field, Check, Tool } from './components';
 import { removeTargets, type Project, type Room, type Scene } from './model';
@@ -6,7 +9,8 @@ import { sceneChoiceLabels } from './scene-rooms';
 import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
 import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
-  homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName,
+  homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, homeKinds, roomKinds, integrationKind,
+  hasLegacyRooms, projectWide, isIntegration, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
 
@@ -24,17 +28,21 @@ function NumberField({ label, value, min, max, change, step = 'any' }: {
     {draft !== undefined && !valid(draft) && <small className="field-warning">Wpisz wartość od {min} do {max}. Pozostaje {value}.</small>}</Field>;
 }
 
-function ReadingEditor({ project, port, update }: {project: Project; port: HomePort; update: Update}) {
+export function ReadingEditor({ project, port, change }: {
+  project: Project; port: HomePort | ReadingPort; change: (rule?: ReadingRule) => void;
+}) {
   const { field, channel } = port;
   const rule = channel.rule;
-  const set = (fn: (rule: ReadingRule) => void) => update(d => fn(d.channels.find(c => c.id === port.id)!.rule!));
+  const set = (fn: (rule: ReadingRule) => void) => {
+    if (!rule) return;
+    const next = { ...rule };
+    fn(next);
+    change(next);
+  };
   const binary = field.unit === '0 / 1';
   const [min, max] = field.limit!;
   return <div className="home-condition">
-    <Check label="Uruchom scenę przy odczycie" checked={!!rule} onChange={on => update(d => {
-      const row = d.channels.find(c => c.id === port.id)!;
-      if (on) row.rule = defaultRule(port, ''); else delete row.rule;
-    })}/>
+    <Check label="Uruchom scenę przy odczycie" checked={!!rule} onChange={on => change(on ? defaultRule(port, '') : undefined)}/>
     {rule && <>
       <Field label="Scena po spełnieniu warunku"><select value={rule.sceneId} onChange={e => set(v => {v.sceneId = e.target.value})}>
         <option value="">Wybierz scenę…</option>
@@ -51,7 +59,7 @@ function ReadingEditor({ project, port, update }: {project: Project; port: HomeP
         </div>
       </>}
       <NumberField label="Czas utrzymania · s" min={0} max={86400} step="1" value={rule.hold} change={n => set(v => {v.hold = n})}/>
-      {port.device.kind !== 'leak' && <Check label="Po ustaniu przywróć poprzednie nastawy" checked={rule.clear === 'restore'}
+      {(!('device' in port) || port.device.kind !== 'leak') && <Check label="Po ustaniu przywróć poprzednie nastawy" checked={rule.clear === 'restore'}
         onChange={on => set(v => {v.clear = on ? 'restore' : 'keep'})}/>}
       <small>{ruleText(port, project)}. Wartości są założeniem projektu.</small>
     </>}
@@ -60,7 +68,8 @@ function ReadingEditor({ project, port, update }: {project: Project; port: HomeP
 
 type PlaceHumidity = (room: Room, device: HomeDevice) => void;
 
-function HomeEditor({ project, device: d, edit, close, place }: {
+function HomeEditor({ project, device: d, edit, close, place, apTools }: {
+  apTools: APTools;
   project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceHumidity;
 }) {
   const spec = homeCatalog[d.kind];
@@ -85,7 +94,8 @@ function HomeEditor({ project, device: d, edit, close, place }: {
     });
   };
   const remove = () => {
-    if (!confirm('Usunąć ' + homeName(d) + ' i odłączyć jego funkcje od scen, klawiszy i pomiarów?')) return;
+    const impact = d.accessPoints?.length ? ' wraz z punktami AP na rzutach (' + d.accessPoints.length + ')?' : ' i odłączyć powiązane funkcje?';
+    if (!confirm('Usunąć ' + homeName(d) + impact)) return;
     edit(p => {
       Object.assign(p, removeTargets(p,d.channels.map(c => c.id)));
       p.homeDevices = p.homeDevices!.filter(item => item.id !== d.id);
@@ -94,16 +104,30 @@ function HomeEditor({ project, device: d, edit, close, place }: {
   };
   const questions = homeQuestions(project,d);
   const installed = mountingRoom(project, d);
-  const legacy = project.integrations.find(i => i.name === spec.title && i.enabled);
+  const integration = isIntegration(d);
+  const network = isNetwork(d);
+  const wide = projectWide(d);
+  const legacy = project.integrations.find(i => i.enabled && (i.name === spec.title || legacyKind(i.name) === d.kind));
   const energy = spec.sector === 'Energia i ładowanie';
   const toggle = (ids: string[], id: string, checked: boolean) => checked ? [...new Set([...ids,id])] : ids.filter(value => value !== id);
   return <section className="home-editor">
     <header className="home-title"><Icon name={spec.icon} size={22}/><h3>{d.code} · {spec.title}</h3>
-      <Tool icon="Trash2" label="Usuń urządzenie domu" onClick={remove}/><Tool icon="X" label="Zamknij urządzenie" onClick={close}/></header>
+      <Tool icon="Trash2" label={integration ? 'Usuń integrację' : 'Usuń urządzenie domu'} onClick={remove}/><Tool icon="X" label="Zamknij urządzenie" onClick={close}/></header>
+    {integration && <div className="home-info">
+      <strong>{wide ? 'Cały projekt' : 'Zachowano wcześniejsze strefy'}</strong>
+      <p>Zakres obejmuje integrację z KNX. Dostawa urządzeń pozostaje poza zakresem.</p>
+      {hasLegacyRooms(d) && <button className="outline" type="button" onClick={() => {
+        if (confirm('Odłączyć pomieszczenie montażu i strefy? Zachowamy opis lokalizacji, obwody, sceny i ustawienia.'))
+          update(item => moveIntegrationToProject(project, item));
+      }}>Przenieś do całego projektu</button>}
+    </div>}
+    {network && <AccessPointList project={project} network={d} tools={apTools} edit={edit}/>}
     {legacy && <p className="home-info">W integracjach jest już wpis „{legacy.name}”{legacy.model ? ' · ' + legacy.model : ''}.
       <button className="quiet" type="button" onClick={() => update(item => {item.model ||= legacy.model; item.notes ||= legacy.notes;})}>Uzupełnij puste pola z integracji</button></p>}
     <div className="home-form">
-      {input('name','Nazwa urządzenia')}
+      {input('name',integration ? 'Nazwa integracji' : 'Nazwa urządzenia')}
+      {wide && d.location && <small>Wcześniejsza lokalizacja · {d.location}</small>}
+      {!wide && <>
       <RoomSelect project={project} label="Pomieszczenie montażu" value={installed?.id ?? ''} empty="Bez przypisania"
         change={id => {
           if (!retainMountingPosition(project, d, id) && !confirm('Pozycja czujnika nie pasuje do nowego pomieszczenia. Zdjąć znacznik z rzutu i zachować ustawienia oraz strefy?')) return;
@@ -122,11 +146,12 @@ function HomeEditor({ project, device: d, edit, close, place }: {
             update(item => { item.locationRoomId = installed?.id ?? null; item.location = text; });
           }}/>
       </Field>
+      </>}
       <div className="home-pair">{input('manufacturer','Producent')}{input('model','Model')}</div>
-      <Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
-      {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}
+      {!network && <><Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
+      {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}</>}
     </div>
-    <details className="flow-details">
+    {!wide && <><details className="flow-details">
       <summary>Strefy · {d.roomIds.length} z {project.rooms.length}<Icon name="ChevronDown" size={15}/></summary>
       <div className="home-choices">
         {!project.rooms.length ? <small>Dodaj pomieszczenia w kroku 01.</small> :
@@ -136,7 +161,8 @@ function HomeEditor({ project, device: d, edit, close, place }: {
       </div>
     </details>
     <div className="home-zone-summary">{project.rooms.filter(r => d.roomIds.includes(r.id)).map(r => zoneName(r)).join('  ·  ')}</div>
-    <h4>Funkcje urządzenia</h4>
+    </>}
+    {!network && <><h4>{integration ? 'Funkcje integracji' : 'Funkcje urządzenia'}</h4>
     <p className="small muted">Wybierz zakres dla konkretnego modelu i bramki. Do scen i klawiszy trafią tylko funkcje ze sterowaniem.</p>
     {own.map(port => <div className="home-port" key={port.id}>
       <Field label={port.field.name + (port.field.unit ? ' · ' + port.field.unit : '')}>
@@ -145,7 +171,10 @@ function HomeEditor({ project, device: d, edit, close, place }: {
         </select>
       </Field>
       {canWrite(port) && <small>{port.field.commands!.join(' · ')}</small>}
-      {canRead(port) && port.field.limit && <ReadingEditor project={project} port={port} update={update}/>}
+      {canRead(port) && port.field.limit && <ReadingEditor project={project} port={port} change={rule => update(item => {
+        const channel = item.channels.find(c => c.id === port.id)!;
+        if (rule) channel.rule = rule; else delete channel.rule;
+      })}/>}
     </div>)}
     {d.kind === 'ventilation' && <NumberField label="Czas przewietrzania · min" value={d.boostMinutes} min={1} max={1440} step="1" change={n => update(item => {item.boostMinutes=n})}/>}
     {d.kind === 'valve' && input('restart','Zasady ponownego otwarcia','Do uzgodnienia z inwestorem')}
@@ -162,10 +191,12 @@ function HomeEditor({ project, device: d, edit, close, place }: {
       <div className="home-choices">{project.rooms.flatMap(r => r.circuits.map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
         onChange={on => update(item => {item.circuitIds=toggle(item.circuitIds,c.id,on)})}/>))}</div>
     </details>
+    </>}
     <div className="home-form">
-      {input('schedule','Harmonogram','Dni i godziny pracy')}
+      {!network && <>{input('schedule','Harmonogram','Dni i godziny pracy')}
       {input('limits',d.kind === 'weather' ? 'Ochrona osłon i brak pomiaru' : 'Blokady i brak odczytu')}
-      {input('notes','Ustalenia i uwagi')}
+      </>}
+      {input('notes',network ? 'Zakres integracji sieci' : 'Ustalenia i uwagi')}
     </div>
     {!!questions.length && <details className="flow-details"><summary>Do ustalenia · {questions.length}<Icon name="ChevronDown" size={15}/></summary>
       <ul>{questions.map(q => <li key={q}>{q}</li>)}</ul></details>}
@@ -173,10 +204,13 @@ function HomeEditor({ project, device: d, edit, close, place }: {
   </section>;
 }
 
-export function HomeDevicesPanel({project, room, edit, selected, select, place}: {
+export function HomeDevicesPanel({project, room, edit, selected, select, place, apTools, addMulti}: {
+  apTools: APTools; addMulti: () => void;
   project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceHumidity;
 }) {
   const devices = project.homeDevices ?? [];
+  const multi = project.points.filter(pt => pt.detector?.kind === 'multi');
+  const count = devices.length + multi.length;
   const current = devices.find(item => item.id === selected);
   const add = (kind: HomeKind) => {
     if (devices.length >= 250) return;
@@ -188,22 +222,39 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place}:
     });
     select(device.id);
   };
+  const tile = (kind: HomeKind) => {
+    const spec = homeCatalog[kind];
+    const action = integrationKind(kind) ? 'Dodaj · ' : 'Dodaj urządzenie · ';
+    return <button type="button" className="home-tile" key={kind} aria-label={action + spec.title}
+      disabled={devices.length >= 250} onClick={() => add(kind)}>
+      <Icon name={spec.icon} size={20}/><span>{spec.title.replace('Wi-Fi', 'Wi‑Fi')}</span><Icon name="Plus" size={12}/>
+    </button>;
+  };
   return <aside className="right-panel flow-context home-devices" aria-label="Urządzenia domu" key={current?.id || 'devices'}>
-    {current ? <HomeEditor key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
-      <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{devices.length}</span></header>
-      <p className="small muted">Dodaj urządzenie raz. Wybierz wszystkie pomieszczenia, które obsługuje.</p>
-      <div className="home-grid">{(Object.keys(homeCatalog) as HomeKind[]).map(kind => {
-        const spec = homeCatalog[kind];
-        return <button type="button" className="home-tile" key={kind} aria-label={'Dodaj urządzenie · '+spec.title}
-          disabled={devices.length>=250} onClick={() => add(kind)}>
-          <Icon name={spec.icon} size={20}/><span>{spec.title}</span><Icon name="Plus" size={12}/>
+    {current ? <HomeEditor apTools={apTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
+      <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{count}</span></header>
+      <h4>Integracje projektu</h4>
+      <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
+      <div className="home-grid integration-grid">{homeKinds.filter(integrationKind).map(tile)}</div>
+      <h4>Urządzenia i czujniki</h4>
+      <div className="home-grid room-device-grid">
+        <button type="button" className="home-tile" onClick={addMulti} disabled={!room || project.points.length >= 500} aria-label={'Dodaj · ' + detectorKinds.multi.label}>
+          <Icon name="ScanEye"/><span>{detectorKinds.multi.label}</span><Icon name="Plus" size={12}/>
+        </button>{roomKinds.map(tile)}
+      </div>
+      {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
+      {!!count && <h4>W projekcie · {count}</h4>}
+      <div className="home-list">{devices.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
+        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
+        {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}
+      {multi.map(pt => {
+        const owner = project.rooms.find(r => r.id === pt.roomId);
+        return <button key={pt.id} type="button" className="quiet" onClick={() => select(pt.id)}>
+          <Icon name="ScanEye" size={18}/><span>{pt.code} · {pt.name || detectorKinds.multi.label}
+            <small>{owner && zoneName(owner)} · {pt.placement ? 'Na rzucie' : 'Bez pozycji'} · Ustawienia i reguły</small>
+          </span><Icon name="ChevronRight" size={15}/>
         </button>;
       })}</div>
-      {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
-      {!!devices.length && <h4>W projekcie · {devices.length}</h4>}
-      <div className="home-list">{devices.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
-        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{d.roomIds.length} stref · {d.channels.filter(c => !['off','pending'].includes(c.access)).length} funkcji
-        {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}</div>
     </>}
   </aside>;
 }
@@ -211,12 +262,12 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place}:
 export function HomeSceneActions({project, scene, edit, open, renderAction}: {
   project: Project; scene: Scene; edit: Edit; open: (id: string) => void; renderAction: (action: Scene['actions'][number]) => React.ReactNode;
 }) {
-  if (!project.homeDevices?.length) return null;
+  const readings = readingPorts(project);
+  if (!project.homeDevices?.length && !readings.length) return null;
   const ports = homePorts(project);
   const writes = ports.filter(canWrite);
   const actions = scene.actions.filter(a => writes.some(port => port.id === a.target));
   const available = writes.filter(port => !actions.some(action => action.target === port.id));
-  const readings = ports.filter(p => canRead(p) && p.field.limit);
   const linked = readings.filter(port => port.channel.rule?.sceneId === scene.id);
   const free = readings.filter(port => !port.channel.rule?.sceneId);
   return <section className="home-scene">
@@ -232,15 +283,13 @@ export function HomeSceneActions({project, scene, edit, open, renderAction}: {
       </select>
     </Field>}
     {!writes.length && <p className="small muted">Aby dodać polecenie, zaznacz sterowanie w karcie urządzenia.</p>}
-    {linked.map(port => <button type="button" key={port.id} className="quiet home-rule-link" onClick={() => open(port.device.id)}>
-      <Icon name={port.icon} size={16}/><span>{homeName(port.device)}<small>{ruleText(port, project)}</small></span><Icon name="Pencil" size={14}/></button>)}
+    {linked.map(port => <button type="button" key={port.id} className="quiet home-rule-link" onClick={() => open(port.ownerId)}>
+      <Icon name={port.icon} size={16}/><span>{port.code} · {port.title}<small>{ruleText(port, project)}</small></span><Icon name="Pencil" size={14}/></button>)}
     {!!free.length && <Field label="Uruchom scenę z pomiaru"><select value="" onChange={e => {
       const port=free.find(q => q.id===e.target.value);
       if (!port) return;
-      edit(p => {const channel = p.homeDevices!.find(d => d.id===port.device.id)!.channels.find(c => c.id===port.id)!;
-        channel.rule = {...(channel.rule ?? defaultRule(port,scene.id)),sceneId:scene.id};
-      });
-      open(port.device.id);
+      edit(p => setReadingRule(p, port, {...(port.channel.rule ?? defaultRule(port,scene.id)),sceneId:scene.id}));
+      open(port.ownerId);
     }}><option value="">Wybierz odczyt…</option>{free.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>}
   </section>;
 }

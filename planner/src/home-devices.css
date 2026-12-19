@@ -11,6 +11,23 @@
 .home-tile span {display:flex;align-items:flex-start;justify-content:center;min-height:2.5em;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
 .home-tile > svg:last-child {position:absolute;right:4px;top:4px;color:var(--muted)}
 .app .home-tile:hover,.app .home-tile:focus-visible {border-color:var(--accent);background:var(--soft)}
+.app .home-devices .home-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 15px}
+.app .home-devices .home-tile {min-height:62px;padding:8px 13px 8px 8px;display:flex;flex-direction:row;justify-content:flex-start;gap:7px;text-align:left;font-size:12px;line-height:1.32}
+.app .home-devices .home-tile > svg:first-child {flex:none}
+.app .home-devices .home-tile span {display:block;min-height:0;min-width:0}
+.home-info strong {color:var(--accent)}
+.home-info p {margin:5px 0}
+.ap-list {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.ap-list summary span {flex:1}
+.ap-list summary small {display:block;font-size:11px;color:var(--muted)}
+.app .ap-list .ap-handle {cursor:grab;touch-action:none;justify-content:flex-start;white-space:normal}
+.app .ap-list .home-form {margin-top:10px}
+.app .plan-sheet .circuit-pin[data-ap-id] {border-radius:8px}
+.app .function-panel .humidity-add {white-space:normal;text-align:left}
+@media (max-width:375px) {
+  .app .home-devices .home-tile {font-size:11px;gap:4px;padding-inline:5px 10px}
+  .app .home-devices .home-tile > svg:first-child {width:16px}
+}
 .home-list,.home-form,.home-condition,.home-editor,.home-scene,.home-choices {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .app .home-list .quiet,.app .home-rule-link {width:100%;display:flex;text-align:left;gap:9px;white-space:normal;padding:11px;background:var(--hover);border-radius:8px}
 .home-list button > span,.home-rule-link > span {flex:1;min-width:0;overflow-wrap:anywhere}

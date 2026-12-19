@@ -2,14 +2,145 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addControlPoint, detachDocument, exampleProject, newScene, normalizeProject, removeTargets, targets } from '../src/model';
 import { conflictingPlacements, roomFloor, setFloorPlan } from '../src/floors';
-import { humiditySource, resolveCircuitDrop } from '../src/circuit-plan';
+import { accessPointRoom, accessPoints, putAccessPoint } from '../src/access-points';
+import { humiditySource, multiSource, resolveCircuitDrop } from '../src/circuit-plan';
+import { homeTitle, integrationKind, moveIntegrationToProject, pointReadings, projectWide, roomKinds, setReadingRule } from '../src/home-devices';
 import { addHomeDevice, assignMountingRoom, canWrite, defaultRule, homeCatalog, homeDetails, homePorts, homeQuestions, retainMountingPosition, type HomeKind } from '../src/home-devices';
 import { actionProblem, reviewItems, simulate } from '../src/behavior';
 import { simulateDetector, simulateManual, simulateReading, type DetectorSimulation } from '../src/detector-behavior';
 import { newDetectorRule } from '../src/detector-config';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements, sceneLaunchLabels } from '../src/agreements';
-import { affectedRoomIds } from '../src/scene-rooms';
+import { affectedRoomIds, sceneRoomsLabel } from '../src/scene-rooms';
+
+test('the ten KNX integrations always belong to the project, even with an active room', () => {
+  const p = normalizeProject(exampleProject());
+  const kinds = Object.keys(homeCatalog).filter(k => integrationKind(k as HomeKind)) as HomeKind[];
+  assert.deepEqual(kinds.sort(), ['alarm','charger','circulation','heatPump','lan','monitoring','solar','storage','ventilation','wifi']);
+  for (const kind of kinds) {
+    const device = addHomeDevice(p, kind, p.rooms[0]);
+    assert.ok(projectWide(device));
+    assert.equal(device.locationRoomId, null);
+    assert.deepEqual(device.roomIds, []);
+    assert.match(device.name, /^Integracja z /);
+    assert.ok(!homeQuestions(p, device).some(question => /strefy|pomieszczenie montażu/i.test(question)));
+  }
+  for (const port of homePorts(p).filter(o => ['alarm','monitoring'].includes(o.device.kind))) {
+    assert.equal(port.field.commands, undefined);
+    assert.equal(canWrite(port), false);
+  }
+  assert.equal(projectAgreements(p).find(group => group.id === 'integrations')!.entries.length, 10);
+});
+
+test('moving an older ventilation system preserves the device ID, user text, commands and circuits', () => {
+  const {p, fan, scene, mode} = fixture();
+  fan.locationRoomId = p.rooms[0].id;
+  fan.location = 'Przy drzwiach';
+  fan.name = 'Rekuperator';
+  fan.circuitIds = [p.rooms[0].circuits[0].id];
+  const before = structuredClone(fan);
+  assert.equal(projectWide(fan), false);
+  assert.deepEqual(affectedRoomIds(p, scene), fan.roomIds);
+  moveIntegrationToProject(p, fan);
+  assert.equal(projectWide(fan), true);
+  assert.match(fan.location, /Przy drzwiach/);
+  assert.ok(fan.location.includes(p.rooms[0].name));
+  assert.deepEqual(fan, {...before, location: fan.location, locationRoomId: null, roomIds: []});
+  assert.equal(homeTitle(fan), 'Integracja z rekuperacją');
+  assert.equal(scene.actions[0].target, mode);
+  assert.equal(sceneRoomsLabel(p,scene), 'Integracje projektu');
+  assert.deepEqual(affectedRoomIds(p,scene), []);
+  assert.equal(targets(p).filter(t => t.id === mode).length, 1);
+});
+
+test('retired items remain readable with positions and controls but cannot be chosen from the palette', () => {
+  const {p, a} = planFixture();
+  assert.ok(roomKinds.includes('temperature'));
+  for (const kind of ['humidity','co2','valve'] as const) {
+    assert.equal(roomKinds.includes(kind), false);
+    const device = addHomeDevice(p,kind,a);
+    device.channels[0].access = kind === 'valve' ? 'write' : 'read';
+  }
+  addControlPoint(p, a.id, undefined, 'motion');
+  const copy = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(copy.homeDevices, p.homeDevices);
+  assert.ok(copy.points.some(pt => pt.detector?.kind === 'motion'));
+  assert.ok(homePorts(copy).some(port => port.device.kind === 'valve' && canWrite(port)));
+});
+
+test('access point codes are shared across networks and a pin follows room geometry without a room dependency', () => {
+  const {p, a, b, floor, position} = planFixture();
+  const wifi = addHomeDevice(p, 'wifi', a);
+  const lan = addHomeDevice(p, 'lan', b);
+  const pin = putAccessPoint(p, {networkId:wifi.id}, floor, position)!;
+  assert.equal(accessPointRoom(p, pin), b);
+  assert.equal(pin.code, 'AP-01');
+  assert.equal(putAccessPoint(p, {networkId:wifi.id, apId:pin.id}, floor, {...position,x:.3}), pin);
+  assert.equal(accessPointRoom(p, pin), a);
+  assert.equal(putAccessPoint(p, {networkId:lan.id})!.code, 'AP-02');
+  assert.equal(accessPoints(p).length, 2);
+  assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).homeDevices, p.homeDevices);
+  wifi.accessPoints = [];
+  assert.equal(putAccessPoint(p, {networkId:lan.id})!.code, 'AP-03');
+  assert.deepEqual(lan.roomIds,[]);
+});
+
+test('a different plan or PDF detachment keeps AP details, never accepting a position on another page', () => {
+  const {p, a, floor, position, plan, meter} = planFixture();
+  const source = {networkId:addHomeDevice(p, 'wifi', a).id};
+  const page2 = {...plan,page:2};
+  assert.equal(putAccessPoint(p, source, floor, {...position,page:2}), undefined);
+  assert.equal(putAccessPoint(p, source, floor, {...position,y:1.02}), undefined);
+  assert.equal(putAccessPoint(p, {networkId:meter.id}, floor, position), undefined);
+  assert.equal(putAccessPoint(p, {...source,apId:'missing'}, floor, position), undefined);
+  assert.equal(accessPoints(p).length, 0);
+  const ap = putAccessPoint(p, source, floor, position)!;
+  ap.model = 'AP Test';
+  const detached = structuredClone(p);
+  detachDocument(detached,plan.documentId);
+  const removed = removeTargets(p,[a.id]);
+  assert.deepEqual(accessPoints(removed),[ap]);
+  assert.equal(conflictingPlacements(p,[],page2,floor.id), 1);
+  assert.equal(conflictingPlacements(p,[],plan,floor.id), 0);
+  setFloorPlan(p,floor.id,page2);
+  for (const draft of [p,detached]) {
+    const [item] = accessPoints(draft);
+    assert.equal(item.placement, undefined);
+    assert.equal(item.model, 'AP Test');
+    assert.equal(item.code, 'AP-01');
+  }
+});
+
+test('a combined sensor can be dropped across rooms and uses one physical point for three independent triggers', () => {
+  const {p,a,b,position,scene} = planFixture();
+  const source = multiSource(a);
+  assert.deepEqual(resolveCircuitDrop([a,b],source,position,p), {room:b,position});
+  const sensor = addControlPoint(p,b.id,undefined,'multi');
+  sensor.placement = position;
+  const [humidity,temp] = pointReadings(p,sensor);
+  assert.deepEqual([humidity.field.unit,temp.field.unit],['%','°C']);
+  assert.ok('error' in resolveCircuitDrop([a,b],multiSource(a,sensor.id),position,p));
+  assert.deepEqual(resolveCircuitDrop([a,b],multiSource(b,sensor.id),position,p), {room:b,position});
+  const rule = newDetectorRule('detected');
+  rule.actions = [command(scene.id,'Uruchom')];
+  sensor.detector!.rules.push(rule);
+  setReadingRule(p,humidity,{...defaultRule(humidity,scene.id),threshold:72});
+  setReadingRule(p,temp,{...defaultRule(temp,scene.id),threshold:24});
+  const copy = normalizeProject(JSON.parse(JSON.stringify(p)));
+  const [point] = copy.points.filter(pt => pt.detector?.kind === 'multi');
+  assert.deepEqual(point, sensor);
+  assert.equal(orbitOptions(copy).filter(o => o.kind === 'reading' && o.port.ownerId === point.id).length, 2);
+  const run = (id:string,value:number) => simulateReading(copy,id,{value,seconds:0,manual:false},{values:{},warnings:[],changed:[]}).changed;
+  for (const [id,n] of [[humidity.id,72],[temp.id,24]] as const) {
+    assert.deepEqual(run(id,n-1),[]);
+    assert.deepEqual(run(id,n),[scene.actions[0].target]);
+  }
+  const clean = removeTargets(copy,[scene.id]).points.find(pt => pt.id === sensor.id)!;
+  assert.equal(clean.detector!.temp?.sceneId,'');
+  assert.equal(clean.detector!.humidity?.sceneId,'');
+  assert.equal(clean.detector!.humidity?.threshold,72);
+  assert.deepEqual(clean.placement,position);
+});
 
 function planFixture() {
   const { p, meter, scene } = fixture();
@@ -84,7 +215,8 @@ const command = (target: string, action: string) => ({ id: crypto.randomUUID(), 
 function fixture() {
   const p = normalizeProject(exampleProject());
   const fan = addHomeDevice(p, 'ventilation', p.rooms[0]);
-  fan.roomIds.push(p.rooms[1].id);
+  // A ventilation system saved before project-wide integrations.
+  fan.roomIds = [p.rooms[0].id, p.rooms[1].id];
   fan.channels[0].access = 'both';
   const meter = addHomeDevice(p, 'humidity', p.rooms[0]);
   meter.channels[0].access = 'read';
@@ -105,9 +237,9 @@ test('older projects stay unchanged and unconfirmed ports never enter the comman
   assert.equal(Object.hasOwn(p, 'homeDevices'), false);
   const old = structuredClone(p.integrations);
   const before = targets(p);
-  assert.equal(Object.keys(homeCatalog).length,14);
+  assert.equal(Object.keys(homeCatalog).length,18);
   for (const kind of Object.keys(homeCatalog) as HomeKind[]) addHomeDevice(p, kind, p.rooms[0]);
-  assert.equal(new Set(p.homeDevices?.map(d => d.code)).size,14);
+  assert.equal(new Set(p.homeDevices?.map(d => d.code)).size,18);
   assert.deepEqual(targets(p),before);
   assert.deepEqual(p.integrations,old);
   assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).homeDevices,p.homeDevices);
@@ -129,7 +261,8 @@ test('one multi-zone device produces one command and a reading stays a trigger',
   assert.deepEqual(model.rooms[0].zones,fan.roomIds);
   assert.match(model.rooms[0].effects[0].value,/15 min/);
   assert.match(sceneLaunchLabels(p).get(scene.id)!,/Wilgotność/);
-  assert.equal(projectAgreements(p).find(s => s.id==='home')!.entries.length,2);
+  assert.equal(projectAgreements(p).find(s => s.id==='home')!.entries.length,1);
+  assert.ok(projectAgreements(p).find(s => s.id==='integrations')!.entries.some(item => item.title.includes('Integracja z rekuperacją')));
   assert.match(homeDetails(p,fan).find(f => f.label==='Strefy')!.value,/, /);
 });
 

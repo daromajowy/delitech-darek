@@ -2,6 +2,7 @@ import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } 
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
 import { markerColors } from './room-colors';
+import { accessPointRoom, accessPoints } from './access-points';
 import { circuitCodes } from './circuit-plan';
 import type { Project } from "./model";
 
@@ -19,6 +20,9 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
     }))),
     ...(project.homeDevices ?? []).filter(d => d.kind === 'humidity' && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
+    })),
+    ...accessPoints(project).filter(ap => ap.placement).map(ap => ({
+      placement: ap.placement, code: ap.code, colors: markerColors(accessPointRoom(project, ap), 'point'), detector: false,
     })),
     ...project.points.map(p => ({
       placement: p.placement, code: p.code, colors: markerColors(roomsById.get(p.roomId), 'point'), detector: !!p.detector,

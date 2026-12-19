@@ -1,4 +1,4 @@
-import { homePorts } from './home-devices';
+import { homePorts, projectWide } from './home-devices';
 import type { Binding, Project, Scene } from './model';
 
 export const actionRoomId = (project: Project, action: Pick<Binding, 'target'>) =>
@@ -25,7 +25,8 @@ export function sceneRoomsLabel(project: Project, scene: Scene): string {
   return affectedRoomIds(project, scene).map(id => {
     const room = project.rooms.find(r => r.id === id)!;
     return project.rooms.filter(r => r.name === room.name).length > 1 ? `${room.name} (${room.floor})` : room.name;
-  }).join(', ') || 'Pomieszczenia do wyboru';
+  }).join(', ') || (homePorts(project).some(port => projectWide(port.device) && scene.actions.some(a => a.target === port.id))
+    ? 'Integracje projektu' : 'Pomieszczenia do wyboru');
 }
 
 export function sceneChoiceLabels(project: Project): Map<string, string> {

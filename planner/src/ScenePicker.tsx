@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './components';
-import { canWrite, homePorts } from './home-devices';
+import { canWrite, homePorts, projectWide } from './home-devices';
 import { MAX_SCENE_ACTIONS, canReceiveScene, sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
 import { addSceneRoom, affectedRoomIds, sceneChoiceLabels, sceneRoomIds } from './scene-rooms';
 import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
@@ -30,7 +30,9 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
   const [announcement, setAnnouncement] = useState('');
   const [limit, setLimit] = useState('');
   const labels = sceneChoiceLabels(project);
-  const ready = room && (room.circuits.some(canReceiveScene) || homePorts(project).some(c => canWrite(c) && c.device.roomIds.includes(room.id)));
+  const writes = homePorts(project).filter(canWrite);
+  const ready = room && (room.circuits.some(canReceiveScene) || writes.some(c => c.device.roomIds.includes(room.id)));
+  const global = writes.some(c => projectWide(c.device));
   useLayoutEffect(() => { setLimit(''); }, [room?.id]);
   useLayoutEffect(() => {
     if (!sceneId) setPickerOpen(true);
@@ -100,7 +102,12 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
     {project.scenes.length > 0 && <div className="view-switch scene-shortcuts" role="group" aria-label="Sceny projektu">
       {project.scenes.map(s => <button key={s.id} aria-pressed={s.id === expanded} onClick={() => activate(s, false)}><Icon name={s.icon} size={16}/>{labels.get(s.id)}</button>)}
     </div>}
-    {room && !ready && <div className="scene-prerequisite">
+    {global && <button type="button" className="outline full" disabled={project.scenes.length >= 100} onClick={e => {
+      const scene = newScene(['Nowa scena', 'Sparkles', 'Dom']);
+      edit(p => p.scenes.push(scene));
+      activate(scene, true, e.currentTarget);
+    }}><Icon name="Plus" size={16}/>Dodaj scenę integracji</button>}
+    {room && !ready && !global && <div className="scene-prerequisite">
       <p>{room.circuits.length ? 'Aby dodać scenę, ustaw obwód, którym można sterować.' : 'Najpierw dodaj obwód w pomieszczeniu „' + room.name + '”.'}</p>
       <button className="outline full" type="button" onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
     </div>}
@@ -124,7 +131,7 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
       {!project.scenes.length && <div className="scene-collection-empty"><Icon name="Layers" size={24}/><p>Tutaj pojawią się dodane sceny.</p></div>}
       {[...project.scenes].reverse().sort((a, b) => Number(b.id === expanded) - Number(a.id === expanded)).map(scene => {
         const roomIds = affectedRoomIds(project, scene);
-        const scope = roomIds.length === 1 ? project.rooms.find(r => r.id === roomIds[0])?.name : roomIds.length ? `Pomieszczenia: ${roomIds.length}` : 'Wybierz pomieszczenia';
+        const scope = roomIds.length === 1 ? project.rooms.find(r => r.id === roomIds[0])?.name : roomIds.length ? `Pomieszczenia: ${roomIds.length}` : global ? 'Integracje projektu' : 'Wybierz pomieszczenia';
         const open = expanded === scene.id;
         return <section className={`scene-card ${open ? 'is-open' : ''} ${arriving === scene.id ? 'is-arriving' : ''} ${landed === scene.id ? 'is-arrived' : ''}`} key={scene.id} data-scene-id={scene.id}>
           <h3><button type="button" ref={node => { if (node) cards.current.set(scene.id, node); else cards.current.delete(scene.id); }} className="scene-card-toggle" id={`${id}-${scene.id}-button`} aria-label={`Funkcje sceny ${scene.name}`} aria-expanded={open} aria-controls={`${id}-${scene.id}`} onClick={() => open ? setExpanded(null) : activate(scene, false)}><span className="scene-symbol"><Icon name={scene.icon} size={20}/></span><span><strong>{scene.name}</strong><small>{scope}</small></span>{landed === scene.id && transfer?.fresh && <span className="scene-added-label">Dodano</span>}<Icon name={open ? 'ChevronUp' : 'ChevronDown'} size={16}/></button></h3>

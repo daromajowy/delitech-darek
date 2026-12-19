@@ -1,4 +1,4 @@
-import { homePorts, canWrite, detachHomeReferences, type HomeDevice } from './home-devices';
+import { homePorts, canWrite, detachHomeReferences, type ReadingRule, type HomeDevice } from './home-devices';
 import { detachCommands, type KeyPress } from './key-commands';
 import { reviewItems } from './behavior';
 import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
@@ -82,7 +82,7 @@ export interface Point {
   placement?: Placement;
   detector?: DetectorConfig;
 }
-export type DetectorKind = 'motion' | 'presence' | 'window' | 'door';
+export type DetectorKind = 'motion' | 'presence' | 'multi' | 'window' | 'door';
 export type DetectorEvent = 'detected' | 'absent' | 'opened' | 'closed';
 export interface DetectorRule {
   id: string;
@@ -94,6 +94,8 @@ export interface DetectorRule {
 }
 export interface DetectorConfig {
   kind: DetectorKind;
+  humidity?: ReadingRule;
+  temp?: ReadingRule;
   connection: 'knx' | 'binary' | 'alarm' | 'undecided';
   manualOverride: boolean;
   rules: DetectorRule[];
@@ -150,6 +152,7 @@ export interface Project {
   submissions: { id: string; revision: number; createdAt: string }[];
   homeDevices?: HomeDevice[];
   nextHomeNumber?: number;
+  nextAccessPointNumber?: number;
   nextPointNumber?: number;
   nextCircuitNumber?: number;
   planView?: PlanView;
@@ -197,8 +200,8 @@ export const controls: Record<Category, string[]> = {
     "Do ustalenia",
   ],
   "Muzyka i kino": ["Do ustalenia", "Audio / multiroom", "Telewizor", "Projektor", "Amplituner", "Ekran projekcyjny"],
-  "Ochrona i dostęp": ["Do ustalenia", "Alarm", "Wideodomofon", "Brama wjazdowa", "Brama garażowa", "Furtka", "Kamera IP", "Czujnik zalania", "Czujnik dymu"],
-  "Energia i ładowanie": ["Do ustalenia", "Pomiar energii", "Fotowoltaika", "Magazyn energii", "Ładowarka samochodu", "Gniazdo sterowane"],
+  "Ochrona i dostęp": ["Do ustalenia", "Wideodomofon", "Brama wjazdowa", "Brama garażowa", "Furtka", "Kamera IP", "Czujnik zalania", "Czujnik dymu"],
+  "Energia i ładowanie": ["Do ustalenia", "Pomiar energii", "Gniazdo sterowane"],
   "Ogród i woda": ["Do ustalenia", "Nawadnianie", "Zawór wody", "Pompa", "Basen", "Robot koszący", "Czujnik wilgotności gleby"],
   Pozostałe: [
     "Gniazdo sterowane",
@@ -354,12 +357,8 @@ export function newProject(): Project {
       "Google Home",
       "Amazon Alexa",
       "Apple Home",
-      "Alarm",
       "Domofon",
       "Audio / multiroom",
-      "Pompa ciepła",
-      "Fotowoltaika",
-      "Ładowarka EV",
       "Robot koszący",
       "Podlewanie ogrodu",
     ].map((name) => ({
@@ -563,7 +562,7 @@ export function addControlPoint(p: Project, roomId: string, source?: Point, kind
   if (!source && kind) {
     Object.assign(pt, { name: detectorKinds[kind].label, sensor: detectorKinds[kind].label,
       deviceType: 'Czujnik', finish: 'Do ustalenia', height: null, bindings: [],
-      detector: { kind, connection: kind === 'motion' || kind === 'presence' ? 'knx' : 'undecided', manualOverride: true, rules: [] } });
+      detector: { kind, connection: kind === 'motion' || kind === 'presence' || kind === 'multi' ? 'knx' : 'undecided', manualOverride: true, rules: [] } });
   }
   const numbered = normalizeProject({ ...p, points: [...p.points, pt] });
   p.points = numbered.points;
@@ -573,7 +572,10 @@ export function addControlPoint(p: Project, roomId: string, source?: Point, kind
 
 export function detachDocument(p: Project, id: string) {
   p.attachments = p.attachments.filter(a => a.id !== id);
-  p.homeDevices?.forEach(d => { if (d.placement?.documentId === id) delete d.placement; });
+  p.homeDevices?.forEach(d => {
+    if (d.placement?.documentId === id) delete d.placement;
+    d.accessPoints?.forEach(ap => { if (ap.placement?.documentId === id) delete ap.placement; });
+  });
   p.floors?.forEach(f => { if (f.plan?.documentId === id) delete f.plan; });
   p.rooms.forEach(r => {
     if (r.planArea?.documentId === id) delete r.planArea;

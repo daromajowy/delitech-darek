@@ -20,7 +20,7 @@ function PointNav({ point, selected, choose }: { point: Point; selected: boolean
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `point-${point.id}`, data: { pointId: point.id } });
   return <div className={`point-nav ${selected ? "selected" : ""}`}>
     <button ref={setNodeRef} {...listeners} {...attributes} className="point-handle" title={`Przeciągnij ${point.code} na rzut`} aria-label={`Przeciągnij ${point.code} na rzut`}><Icon name="GripVertical" size={18}/></button>
-    <button onClick={choose} aria-pressed={selected} title={`${point.code} · ${point.name} · ${point.sensor}`}><strong>{point.code}</strong><span><span className="point-name">{point.name}</span><small>{point.sensor}</small></span><Icon name={point.detector ? pointIcon(point) : point.placement ? "MapPinCheck" : "MapPin"} size={16}/></button>
+    <button onClick={choose} aria-pressed={selected} title={`${point.code} · ${point.name} · ${point.sensor}`}><strong>{point.code}</strong><span><span className="point-name">{point.name}</span><small>{point.detector?.kind === 'multi' && point.name === point.sensor ? point.model || 'Czujnik 3 w 1' : point.sensor}</small></span><Icon name={point.detector ? pointIcon(point) : point.placement ? "MapPinCheck" : "MapPin"} size={16}/></button>
   </div>;
 }
 
@@ -72,7 +72,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
             const value = e.target.value; if (!value) return;
             const copy = structuredClone(project); const added = addControlPoint(copy, room.id, undefined, value === 'button' ? undefined : value as DetectorKind);
             edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); revealEditor();
-          }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label>
+          }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).filter(([value]) => value !== 'motion' && value !== 'presence').map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label>
         </section> : <button type="button" className="outline" disabled={!addRoom} onClick={() => addRoom?.()}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
       <section className="stage-map">
         {room?.planArea && <button className="quiet room-closeup" aria-pressed={closeUp} onClick={() => setCloseUp(!closeUp)}><Icon name="Scan" size={16}/>{closeUp ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}

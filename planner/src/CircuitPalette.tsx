@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Field, Icon, Select, Tool } from './components';
 import { homeCatalog, mountingRoom, type HomeDevice } from './home-devices';
-import { categoryLabels, circuitLimit, humiditySource, isIntegration } from './circuit-plan';
+import { detectorKinds } from './detector-config';
+import type { Point } from './model';
+import { categoryLabels, circuitLimit, humiditySource, multiSource, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
@@ -10,19 +12,21 @@ import type { CircuitTools } from './useCircuitTools';
 
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
 
-function HumidityTile({ room, tools, device, disabled }: Pick<Props, 'room' | 'tools'> & { device?: HomeDevice; disabled?: boolean }) {
-  const source = humiditySource(room, device?.id);
-  const drag = useDraggable({ id: 'humidity-' + (device?.id ?? 'new'), data: { circuit: source }, disabled });
+function ClimateSensorTile({ room, tools, device, disabled }: Pick<Props, 'room' | 'tools'> & { device?: HomeDevice | Point; disabled?: boolean }) {
+  const multi = !device || 'detector' in device;
+  const source = multi ? multiSource(room, device?.id) : humiditySource(room, device.id);
+  const label = multi ? detectorKinds.multi.label : homeCatalog.humidity.title;
+  const drag = useDraggable({ id: 'climate-sensor-' + (device?.id ?? 'new'), data: { circuit: source }, disabled });
   const selected = !!device && tools.sensor?.id === device.id;
-  const title = device ? `${device.code} · ${device.name} · ${device.placement ? 'Na rzucie' : 'Bez pozycji'}` : 'Dodaj czujnik wilgotności';
+  const title = device ? `${device.code} · ${device.name} · ${device.placement ? 'Na rzucie' : 'Bez pozycji'}` : 'Dodaj · ' + label;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} disabled={disabled}
     className={device ? 'circuit-tile circuit-choice' : 'outline humidity-add'} data-dragging={drag.isDragging}
     title={title + '. Kliknij lub przeciągnij na rzut.'} aria-label={title} aria-expanded={device ? selected : undefined}
     onClick={() => device ? tools.select(selected ? undefined : source) : tools.put(source, room.id)}>
-    <Icon name="GripVertical" size={12}/><Icon name={homeCatalog.humidity.icon} size={device ? 21 : 16}/>
-    {device ? <><strong>{device.name.trim() || homeCatalog.humidity.title}</strong>
+    <Icon name="GripVertical" size={12}/><Icon name={multi ? detectorKinds.multi.icon : homeCatalog.humidity.icon} size={device ? 21 : 16}/>
+    {device ? <><strong>{device.name.trim() || label}</strong>
       <small data-placed={!!device.placement}><Icon name={device.placement ? 'MapPinCheck' : 'MapPin'} size={12}/>{device.code}</small></>
-      : <>Czujnik wilgotności<Icon name="Plus" size={14}/></>}
+      : <>{label}<Icon name="Plus" size={14}/></>}
   </button>;
 }
 
@@ -48,7 +52,8 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
 export function CircuitPalette({ project, room, edit, tools, openHome }: Props & { openHome: (id: string) => void }) {
   const { current, item, sensor } = tools;
   const humidity = (project.homeDevices ?? []).filter(d => d.kind === 'humidity' && mountingRoom(project, d)?.id === room.id);
-  const devices = [...room.circuits, ...humidity];
+  const climateSensors = [...humidity, ...project.points.filter(pt => pt.roomId === room.id && pt.detector?.kind === 'multi')];
+  const devices = [...room.circuits, ...climateSensors];
   const kind = current?.kind;
   const integrated = kind && isIntegration(kind);
   const add = integrated ? 'Dodaj element' : kind === 'Klimat' ? 'Dodaj strefę' : 'Dodaj obwód';
@@ -94,7 +99,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       <p className="muted">{canPlace ? 'Przeciągnij funkcję lub obwód na rzut. Kliknij kafelek, aby go skonfigurować.' : 'Kliknij funkcję lub przeciągnij ją na pokój.'}</p>
     </div>
     <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
-      {categories.map(kind => <Tile key={kind} kind={kind} room={room} tools={tools} extra={kind === 'Klimat' ? humidity.length : 0}/>)}
+      {categories.map(kind => <Tile key={kind} kind={kind} room={room} tools={tools} extra={kind === 'Klimat' ? climateSensors.length : 0}/>)}
     </div>
     {kind && !item && !sensor && <div className="circuit-editor circuit-add" ref={editor}>
       <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia funkcji" onClick={() => tools.select()}/></div>
@@ -104,8 +109,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
         {placeButton}
       </div>
       {kind === 'Klimat' && <>
-        <HumidityTile room={room} tools={tools} disabled={(project.homeDevices?.length ?? 0) >= 250}/>
-        {(project.homeDevices?.length ?? 0) >= 250 && <small className="field-warning">W projekcie jest już 250 urządzeń.</small>}
+        <ClimateSensorTile room={room} tools={tools} disabled={project.points.length >= 500}/>
+        {project.points.length >= 500 && <small className="field-warning">W projekcie jest już 500 punktów.</small>}
       </>}
     </div>}
     <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{devices.length}</span></h3>
@@ -113,17 +118,17 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     </div>
     <div className="circuit-grid" role="group" aria-label="Obwody i urządzenia pomieszczenia">
       {room.circuits.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
-      {humidity.map(d => <HumidityTile key={d.id} device={d} room={room} tools={tools}/>)}
+      {climateSensors.map(d => <ClimateSensorTile key={d.id} device={d} room={room} tools={tools}/>)}
     </div>
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
-      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || homeCatalog.humidity.title}</h3>
+      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || ('detector' in sensor ? detectorKinds.multi.label : homeCatalog.humidity.title)}</h3>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
-      <small className="muted">{room.name} · Wilgotność względna (%)</small>
+      <small className="muted">{room.name} · {'detector' in sensor ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : 'Wilgotność względna (%)'}</small>
       <div className="row circuit-location">{placeButton}
         {sensor.placement && <button className="quiet" type="button" onClick={() => {
           tools.cancel();
           edit(p => {
-            const device = p.homeDevices?.find(d => d.id === sensor.id);
+            const device = 'detector' in sensor ? p.points.find(pt => pt.id === sensor.id) : p.homeDevices?.find(d => d.id === sensor.id);
             if (device) delete device.placement;
           });
         }}><Icon name="MapPinOff" size={15}/>Zdejmij z rzutu</button>}

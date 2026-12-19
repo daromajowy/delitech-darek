@@ -1,6 +1,7 @@
 import { commandsOf } from './key-commands';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
-import type { Category, Placement, Project, Room } from './model';
+import type { Category, Placement, Point, Project, Room } from './model';
+import { accessPointLocation, isNetwork, type AccessPoint } from './access-points';
 import { keepPosition } from './floors';
 
 export type HomeKind = keyof typeof catalog;
@@ -15,18 +16,41 @@ export type HomeDevice = {
   manufacturer: string; model: string; gateway: string; connection: string;
   roomIds: string[]; circuitIds: string[]; channels: HomeChannel[];
   placement?: Placement;
+  accessPoints?: AccessPoint[];
   notes: string; schedule: string; limits: string; priority: string; sourceId: string;
   boostMinutes: number; restart: string;
 };
 type ChannelSpec = { name: string; commands?: string[]; unit?: string; limit?: number[]; initial?: number; delta?: number };
-type Spec = { title: string; icon: string; sector: string; channels: Record<string, ChannelSpec> };
+type Spec = { title: string; scope?: string; previousTitle?: string; icon: string; sector: string; channels: Record<string, ChannelSpec> };
 export const homeCatalog: Record<HomeKind, Spec> = catalog;
+export const homeKinds = Object.keys(homeCatalog) as HomeKind[];
+// Historical devices stay readable and editable, but are no longer offered for new installations.
+export const roomKinds = homeKinds.filter(k => !homeCatalog[k].scope && !['humidity','co2','valve'].includes(k));
+export const integrationKind = (kind: HomeKind) => homeCatalog[kind].scope === 'project';
+export const isIntegration = (d: HomeDevice) => integrationKind(d.kind);
+// Old projects can retain explicit zones and a mounting room until the designer moves them.
+export const hasLegacyRooms = (d: HomeDevice) => isIntegration(d) && (!!d.locationRoomId || d.roomIds.length > 0);
+export const projectWide = (d: HomeDevice) => isIntegration(d) && !hasLegacyRooms(d);
+export const integrationScope = 'Integracja z KNX bez dostawy urządzenia';
+export function legacyKind(name: string) {
+  return homeKinds.find(k => integrationKind(k) && (homeCatalog[k].previousTitle === name || homeCatalog[k].title === name));
+}
+export function legacyLabel(name: string) {
+  const kind = legacyKind(name);
+  return kind ? homeCatalog[kind].title : name;
+}
+export function homeTitle(d: HomeDevice) {
+  const spec = homeCatalog[d.kind], name = d.name.trim();
+  if (!name || name === spec.previousTitle || name === spec.title) return spec.title;
+  return isIntegration(d) ? spec.title + ' · ' + name : name;
+}
 export const accessNames: Record<Access,string> = {
   pending: 'Do potwierdzenia', read: 'Odczyt', write: 'Sterowanie', both: 'Odczyt i sterowanie', off: 'Poza zakresem',
 };
 export const connectionOptions = ['Do potwierdzenia', 'KNX', 'Modbus RTU', 'Modbus TCP', 'BACnet', 'SG Ready', 'Styk bezpotencjałowy', 'API / IP', 'Inny'];
 const uuid = () => crypto.randomUUID();
 export function addHomeDevice(project: Project, kind: HomeKind, room?: Room) {
+  if (integrationKind(kind)) room = undefined;
   const devices = project.homeDevices ??= [];
   const number = Math.max(1, project.nextHomeNumber ?? 1, ...devices.map(d => Number(d.code.slice(2)) + 1));
   const spec = homeCatalog[kind];
@@ -42,7 +66,7 @@ export function addHomeDevice(project: Project, kind: HomeKind, room?: Room) {
   return d;
 }
 
-export const homeName = (d: HomeDevice) => d.code + ' · ' + (d.name.trim() || homeCatalog[d.kind].title);
+export const homeName = (d: HomeDevice) => d.code + ' · ' + homeTitle(d);
 export const zoneName = (room: Room) => room.name + ' · ' + room.floor;
 // Installation is independent of the rooms served. Older devices have only
 // text. Recognise the old default only when it names a single matching zone.
@@ -67,7 +91,16 @@ export function assignMountingRoom(p: Project, d: HomeDevice, id: string) {
   d.locationRoomId = id || null;
 }
 
+export function moveIntegrationToProject(p: Project, d: HomeDevice) {
+  if (!hasLegacyRooms(d)) return;
+  // Preserve the installation note without keeping a dependency on the room.
+  d.location = homeLocation(p, d);
+  d.locationRoomId = null;
+  d.roomIds = [];
+}
+
 export function homeLocation(p: Project, d: HomeDevice) {
+  if (projectWide(d)) return 'Cały projekt';
   const room = mountingRoom(p, d);
   if (!room) return d.location;
   return [zoneName(room), d.locationRoomId && d.location.trim()].filter(Boolean).join(' · ');
@@ -93,11 +126,51 @@ export function deviceAction(port: HomePort, command: string) {
   if (port.device.kind === 'valve') return 'Polecenie zamknięcia';
   return command;
 }
-export function defaultRule(port: HomePort, sceneId: string): ReadingRule {
+type Reading = Pick<HomePort, 'id' | 'field' | 'channel' | 'label' | 'icon'>;
+export type ReadingPort = Reading & {
+  ownerId: string; code: string; title: string; place: string; leak: boolean; measurement?: 'humidity' | 'temp';
+};
+export function pointReadings(project: Project, point: Point): ReadingPort[] {
+  const detector = point.detector;
+  if (detector?.kind !== 'multi') return [];
+  const room = project.rooms.find(r => r.id === point.roomId);
+  return (['humidity','temp'] as const).map(key => {
+    const id = point.id + '/' + key;
+    const spec = homeCatalog[key === 'humidity' ? 'humidity' : 'temperature'];
+    const field = spec.channels[key];
+    return { id, ownerId: point.id, measurement: key, icon: spec.icon, field,
+      channel: { id, key, access: 'read', rule: detector[key] }, leak: false,
+      label: [point.code, point.name, field.name].join(' · '), title: point.name, code: point.code ?? '', place: room ? zoneName(room) : '' };
+  });
+}
+export function readingPorts(p: Project): ReadingPort[] {
+  return [
+    ...homePorts(p).filter(port => canRead(port) && port.field.limit).map(port => ({
+      ...port, ownerId: port.device.id, code: port.device.code, title: homeTitle(port.device),
+      place: homeLocation(p,port.device), leak: port.device.kind === 'leak',
+    })),
+    ...p.points.flatMap(point => pointReadings(p, point)),
+  ];
+}
+export function setReadingRule(p: Project, port: ReadingPort, rule: ReadingRule) {
+  if (port.measurement) {
+    const sensor = p.points.find(pt => pt.id === port.ownerId)?.detector;
+    if (sensor?.kind === 'multi') sensor[port.measurement] = rule;
+  } else {
+    const channel = p.homeDevices?.find(d => d.id === port.ownerId)?.channels.find(c => c.id === port.id);
+    if (channel) channel.rule = rule;
+  }
+}
+export function measurementText(p: Project, port: ReadingPort) {
+  const rule = port.channel.rule;
+  return rule ? ruleText(port, p) + ' → ' + (p.scenes.find(s => s.id === rule.sceneId)?.name || 'Wybierz scenę')
+    : 'Odczyt · ' + port.field.unit;
+}
+export function defaultRule(port: Reading, sceneId: string): ReadingRule {
   return { direction: 'above', threshold: port.field.initial!, hysteresis: port.field.delta!, hold: 0,
     sceneId, clear: 'keep' };
 }
-export function ruleText(port: HomePort, project?: Project) {
+export function ruleText(port: Reading, project?: Project) {
   const rule = port.channel.rule;
   if (!rule) return '';
   const boost = project?.scenes.find(s => s.id === rule.sceneId)?.actions.some(a => a.action === 'Przewietrzanie');
@@ -109,6 +182,11 @@ export function ruleText(port: HomePort, project?: Project) {
     rule.clear === 'restore' ? 'po ustaniu przywróć poprzednie nastawy' : boost ? 'powrót po czasie i ustaniu warunku' : 'po ustaniu bez zmiany'].filter(Boolean).join(' · ');
 }
 export function detachHomeReferences(p: Project, removed: Set<string>) {
+  for (const pt of p.points) {
+    for (const rule of [pt.detector?.humidity, pt.detector?.temp]) {
+      if (rule && removed.has(rule.sceneId)) rule.sceneId = '';
+    }
+  }
   for (const d of p.homeDevices ?? []) {
     if (d.locationRoomId && removed.has(d.locationRoomId)) {
       d.locationRoomId = null;
@@ -131,8 +209,17 @@ export function portInUse(p: Project, id: string) {
 
 export function homeQuestions(p: Project, d: HomeDevice) {
   const questions: string[] = [];
-  if (!d.roomIds.length) questions.push('wybierz obsługiwane strefy');
-  if (!d.name.trim() || !homeLocation(p,d).trim()) questions.push('nazwa i lokalizacja');
+  if (isIntegration(d)) {
+    if (!d.name.trim()) questions.push('nazwa integracji');
+  } else {
+    if (!d.roomIds.length) questions.push('wybierz obsługiwane strefy');
+    if (!d.name.trim() || !homeLocation(p,d).trim()) questions.push('nazwa i lokalizacja');
+  }
+  if (isNetwork(d)) {
+    if (!d.notes.trim()) questions.push('określ zakres integracji sieci');
+    for (const ap of d.accessPoints ?? []) if (!ap.placement) questions.push(ap.code + ' · wskaż punkt dostępowy na rzucie');
+    return questions;
+  }
   if (!d.manufacturer.trim() || !d.model.trim() || d.connection === connectionOptions[0]) questions.push('producent, model i interfejs');
   if (!['KNX', connectionOptions[0]].includes(d.connection) && !d.gateway.trim()) questions.push('bramka lub sposób połączenia');
   const spec = homeCatalog[d.kind];
@@ -153,11 +240,20 @@ export function homeDetails(p: Project, d: HomeDevice) {
   const fields: {label: string; value: string}[] = [];
   const add = (label: string, value: string) => {if (value) fields.push({label, value})};
   const ports = homePorts(p);
-  add('Lokalizacja', homeLocation(p,d) || 'Do ustalenia');
-  if (d.placement) add('Rzut', `${d.code} · str. ${d.placement.page}`);
-  add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || 'Do ustalenia');
-  add('Urządzenie', [d.manufacturer, d.model].filter(Boolean).join(' · ') || 'Do ustalenia');
-  add('Interfejs i bramka', [d.connection, d.gateway].filter(Boolean).join(' · '));
+  if (isIntegration(d)) add('Zakres', integrationScope);
+  if (projectWide(d)) {
+    add('Poziom', 'Cały projekt');
+    add('Informacja o lokalizacji', d.location);
+  } else {
+    add('Lokalizacja', homeLocation(p,d) || (isIntegration(d) ? '' : 'Do ustalenia'));
+    if (d.placement) add('Rzut', `${d.code} · str. ${d.placement.page}`);
+    add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || (isIntegration(d) ? '' : 'Do ustalenia'));
+  }
+  add(isIntegration(d) ? 'System zewnętrzny' : 'Urządzenie', [d.manufacturer, d.model].filter(Boolean).join(' · ') || 'Do ustalenia');
+  if (!isNetwork(d)) add('Interfejs i bramka', [d.connection, d.gateway].filter(Boolean).join(' · '));
+  for (const ap of d.accessPoints ?? []) {
+    add(ap.code, [ap.name || 'Punkt dostępowy', accessPointLocation(p, ap), ap.model, ap.notes].filter(Boolean).join(' · '));
+  }
   add('Powiązane obwody', p.rooms.flatMap(r => r.circuits.filter(c => d.circuitIds.includes(c.id)).map(c => zoneName(r) + ' · ' + c.name)).join(', '));
   add('Źródło pomiaru', ports.find(port => port.id === d.sourceId)?.label ?? '');
   add('Priorytet energii', d.priority);

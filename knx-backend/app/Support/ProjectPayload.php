@@ -139,6 +139,7 @@ final class ProjectPayload
             $targets[$s['id']] = true;
         }
         $commands = HomeDevices::validate($p, $roomIds, $circuits, $targets, $addId, $text);
+        $sceneIds = array_diff_key($targets, $circuits);
         $targets += $commands;
         // The first command is stored in the legacy fields. Extra commands belong to
         // a single press, never to a scene action or a detector reaction.
@@ -235,7 +236,39 @@ final class ProjectPayload
             $position($p['planView'], true);
         }
         $rooms = array_column($p['rooms'], null, 'id');
+        $apNumbers = [];
         foreach ($p['homeDevices'] ?? [] as $device) {
+            if (array_key_exists('accessPoints', $device)) {
+                if (! in_array($device['kind'], ['lan', 'wifi'], true) || ! is_array($device['accessPoints']) || ! array_is_list($device['accessPoints'])) {
+                    self::fail('Punkty dostępowe można dodać do integracji LAN lub Wi-Fi.');
+                }
+                foreach ($device['accessPoints'] as $ap) {
+                    if (! is_array($ap) || count($apNumbers) >= 250) {
+                        self::fail('Nieprawidłowa lista punktów dostępowych.');
+                    }
+                    $addId($ap['id'] ?? null);
+                    $text($ap, ['code', 'name', 'model', 'notes']);
+                    if (! preg_match('/^AP-[0-9]{2,6}$/D', $ap['code'])) {
+                        self::fail('Nieprawidłowy numer punktu dostępowego.');
+                    }
+                    $number = (int) substr($ap['code'], 3);
+                    if ($number < 1 || isset($apNumbers[$number])) {
+                        self::fail('Numer punktu dostępowego musi być unikalny.');
+                    }
+                    $apNumbers[$number] = true;
+                    if (array_key_exists('placement', $ap)) {
+                        $pos = $ap['placement'];
+                        if (! is_array($pos) || ! is_string($pos['floorId'] ?? null)) {
+                            self::fail('Punkt dostępowy wymaga rzutu kondygnacji.');
+                        }
+                        $position($pos);
+                        $drawing = $floors[$pos['floorId']]['plan'] ?? null;
+                        if (! $drawing || $pos['documentId'] !== $drawing['documentId'] || $pos['page'] !== $drawing['page']) {
+                            self::fail('Punkt dostępowy nie pasuje do rzutu kondygnacji.');
+                        }
+                    }
+                }
+            }
             if (! array_key_exists('placement', $device)) {
                 continue;
             }
@@ -248,6 +281,12 @@ final class ProjectPayload
             $drawing = $owner['planArea'] ?? $floors[$owner['floorId'] ?? '']['plan'] ?? null;
             if (! $drawing || $pos['documentId'] !== ($drawing['documentId'] ?? null) || $pos['page'] !== ($drawing['page'] ?? null)) {
                 self::fail('Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.');
+            }
+        }
+        if ($apNumbers || array_key_exists('nextAccessPointNumber', $p)) {
+            $next = $p['nextAccessPointNumber'] ?? null;
+            if (! is_int($next) || $next <= max([0, ...array_keys($apNumbers)]) || $next > 1000000) {
+                self::fail('Nieprawidłowa numeracja punktów dostępowych.');
             }
         }
         foreach ($p['rooms'] as $room) {
@@ -288,7 +327,7 @@ final class ProjectPayload
             $bindings($pt['bindings'] ?? null, true);
             if (array_key_exists('detector', $pt)) {
                 $detector = $pt['detector'];
-                if (! in_array($detector['kind'] ?? null, ['motion', 'presence', 'window', 'door'], true)
+                if (! in_array($detector['kind'] ?? null, ['motion', 'presence', 'multi', 'window', 'door'], true)
                     || ! in_array($detector['connection'] ?? null, ['knx', 'binary', 'alarm', 'undecided'], true)
                     || ! is_bool($detector['manualOverride'] ?? null)) {
                     self::fail('Nieprawidłowy rodzaj lub podłączenie czujnika.');
@@ -300,7 +339,8 @@ final class ProjectPayload
                 if (! is_array($rules) || ! array_is_list($rules) || count($rules) > 16) {
                     self::fail('Czujnik może mieć do 16 reakcji.');
                 }
-                $events = in_array($detector['kind'], ['motion', 'presence'], true) ? ['detected', 'absent'] : ['opened', 'closed'];
+                HomeDevices::validateMeasurements($detector, $sceneIds);
+                $events = in_array($detector['kind'], ['motion', 'presence', 'multi'], true) ? ['detected', 'absent'] : ['opened', 'closed'];
                 foreach ($rules as $rule) {
                     $addId($rule['id'] ?? null);
                     if (! in_array($rule['event'] ?? null, $events, true)

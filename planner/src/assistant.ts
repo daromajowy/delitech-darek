@@ -22,14 +22,16 @@ const topics: Topic[] = [
     answer: 'Wybierz pokój. Przeciągnij kafelek funkcji na rzut, aby utworzyć obwód. Jeśli obwód już istnieje, przeciągnij jego kafelek z listy poniżej.' },
   { step: 1, question: 'Jak zbudować scenę?', to: 'scenes',
     answer: 'Najpierw dodaj obwody. W „Scenach” wybierz scenę i pokoje, określ działanie każdego obwodu, a potem kliknij „Sprawdź działanie”.' },
-  { step: 1, question: 'Gdzie jest czujnik wilgotności?', to: 'circuits',
-    answer: 'W „Obwodach” otwórz „Klimat” i przeciągnij „Czujnik wilgotności” na rzut. Sam pomiar nie steruje obwodem. Reakcję ustaw w „Urządzeniach domu”.' },
+  { step: 1, question: 'Jak dodać czujnik obecności, wilgotności i temperatury?', to: 'circuits',
+    answer: 'W „Obwodach” otwórz „Klimat”. Przeciągnij czujnik 3 w 1 na rzut. W „Sterowaniu” ustaw reakcje obecności oraz progi wilgotności i temperatury.' },
   { step: 1, question: 'Jak dodać pompę ciepła lub rekuperację?', to: 'home',
-    answer: 'W „Urządzeniach domu” dodaj urządzenie raz, a następnie zaznacz wszystkie obsługiwane pokoje. Wybierz dostępne funkcje i sposób połączenia.' },
+    answer: 'W „Urządzeniach domu” wybierz integrację projektu. Określ funkcje i interfejs. Możesz to zrobić bez pomieszczeń.' },
+  { step: 1, question: 'Jak rozmieścić punkty dostępowe Wi-Fi?', to: 'home',
+    answer: 'Wybierz integrację LAN lub Wi-Fi. Przeciągnij „Dodaj punkt dostępowy” na rzut. Strzałkami dopasuj położenie AP.' },
   { step: 2, question: 'Jak przypisać kilka obwodów do klawisza?', to: 'controls',
     answer: 'Wybierz przycisk i klawisz. Przy krótkim naciśnięciu lub przytrzymaniu użyj plusa „Dodaj kilka”, zaznacz obwody lub sceny i ustaw działanie dla każdego wyboru.' },
-  { step: 2, question: 'Jak ustawić reakcję czujki ruchu?', to: 'controls',
-    answer: 'Dodaj czujkę w wybranym pokoju. Ustaw sposób podłączenia, wybierz zdarzenie, warunek i działanie. Pamiętaj też o reakcji po ustaniu ruchu.' },
+  { step: 2, question: 'Jak ustawić reakcję na obecność?', to: 'controls',
+    answer: 'Wybierz czujnik 3 w 1 w pokoju. Ustaw sposób podłączenia, wybierz zdarzenie, warunek i działanie. Pamiętaj też o reakcji po ustaniu ruchu.' },
   { step: 3, question: 'Jak sprawdzić scenę lub przycisk?',
     answer: 'W panelu „Urządzenia” wybierz scenę lub klawisz. Prześledź efekt na schemacie, a następnie przełącz na „Rzut”, aby sprawdzić pomieszczenia.' },
   { step: 3, question: 'Czy symulacja steruje domem?',
@@ -52,6 +54,8 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   if (!p) return { short: 'Zacznij tutaj', title: 'Wybierz projekt', text: 'Kliknij „Nowy projekt” lub otwórz istniejący przez ikonę folderu w górnym pasku.' };
   const room = p.rooms.find(r => r.id === roomId) ?? (roomId || step >= 3 ? p.rooms[0] : undefined);
   const hasPlan = !!roomFloor(p, room)?.plan;
+  if (step === 1 && !room) return { short: 'Integracje', title: 'Zacznij od integracji projektu',
+    text: 'Dodaj system alarmowy, sieć lub inne integracje. Do ich konfiguracji nie potrzebujesz jeszcze pomieszczeń.', to: 'home' };
   if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Zacznij od pomieszczenia',
     text: 'Wybierz „Dodaj pomieszczenie” lub skorzystaj z szablonu. Rzut PDF możesz wczytać także później.', to: 'rooms' };
   if (step === 0 && room) {
@@ -61,6 +65,8 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
       text: hasPlan ? 'Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
         : 'Możesz już dodać obwody bez rzutu. Jeśli masz PDF, wczytaj go w tym kroku i zaznacz obrys pokoju.', to: 'circuits' };
   }
+  if (step === 1 && p.homeDevices?.length && homePorts(p).some(canWrite) && !p.scenes.length)
+    return { short: 'Ułóż scenę', title: 'Przygotuj scenę integracji', text: 'Wybierz funkcję sterowania w sekcji urządzeń domu. Pokoje możesz dodać później.', to: 'scenes' };
   if (step === 1 && room && !room.circuits.length && !p.homeDevices?.some(d => d.roomIds.includes(room.id)))
     return { short: 'Dodaj obwód', title: `Pierwszy obwód · ${room.name}`,
       text: hasPlan ? 'Przeciągnij kafelek „Światło” na rzut. Nadaj obwodowi nazwę, po której rozpoznasz go przy układaniu scen.'

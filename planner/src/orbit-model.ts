@@ -1,4 +1,4 @@
-import { canRead, deviceAction, homeLocation, homeName, homePort, homePorts, ruleText, type HomePort } from './home-devices';
+import { deviceAction, homeName, homePort, homePorts, readingPorts, ruleText, type ReadingPort } from './home-devices';
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
@@ -36,7 +36,7 @@ interface OptionLabel {
 
 export type OrbitOption = OptionLabel & (
   { kind: 'scene' | 'key'; command: Command; commands?: Command[] }
-  | { kind: 'reading'; command: Command; port: HomePort; source: OrbitSource }
+  | { kind: 'reading'; command: Command; port: ReadingPort; source: OrbitSource }
   | { kind: 'sensor'; pointId: string; event: DetectorEvent; eventLabel: string; source: OrbitSource; actions: Binding[] }
 );
 
@@ -58,7 +58,7 @@ function gestureCount(n: number) {
 
 function eventText(kind: DetectorKind, event: DetectorEvent) {
   if (kind === 'motion') return event === 'detected' ? 'Wykrycie ruchu' : 'Brak ruchu';
-  if (kind === 'presence') return event === 'detected' ? 'Wykrycie obecności' : 'Brak obecności';
+  if (kind === 'presence' || kind === 'multi') return event === 'detected' ? 'Wykrycie obecności' : 'Brak obecności';
   return `${event === 'opened' ? 'Otwarcie' : 'Zamknięcie'} ${kind === 'door' ? 'drzwi' : 'okna'}`;
 }
 
@@ -135,14 +135,14 @@ export function orbitOptions(project: Project): OrbitOption[] {
       if (binding.hold) add(binding.hold, true);
     });
   }
-  for (const port of homePorts(project)) {
+  for (const port of readingPorts(project)) {
     const target = port.channel.rule?.sceneId;
-    if (!target || !sceneMap.has(target) || !canRead(port)) continue;
+    if (!target || !sceneMap.has(target)) continue;
     const id = 'reading:' + port.id;
-    const { device, field, icon } = port;
-    const source = {id, code: device.code, device: device.name, place: homeLocation(project, device), key: field.name,
+    const { code, title, place, field, icon } = port;
+    const source = {id, code, device: title, place, key: field.name,
       gesture: ruleText(port).split(' · ')[0].slice(field.name.length).trim(), icon, touch: false};
-    devices.push({kind:'reading', id, title: field.name, detail: homeName(device) + ' · ' + sceneLabels.get(target),
+    devices.push({kind:'reading', id, title: field.name, detail: code + ' · ' + title + ' · ' + sceneLabels.get(target),
       port, icon, source, command: {target,action:startScene}});
     sceneSensorCounts.set(target, (sceneSensorCounts.get(target) ?? 0) + 1);
   }

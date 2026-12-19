@@ -206,6 +206,11 @@ class PlannerController extends Controller
             }
             unset($room);
             foreach ($data['homeDevices'] ?? [] as $index => $device) {
+                foreach ($device['accessPoints'] ?? [] as $n => $ap) {
+                    if (($ap['placement']['documentId'] ?? null) === $d->id) {
+                        unset($data['homeDevices'][$index]['accessPoints'][$n]['placement']);
+                    }
+                }
                 if (($device['placement']['documentId'] ?? null) === $d->id) {
                     unset($data['homeDevices'][$index]['placement']);
                 }

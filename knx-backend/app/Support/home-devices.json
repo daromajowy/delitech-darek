@@ -1,6 +1,8 @@
 {
   "heatPump": {
-    "title": "Pompa ciepła",
+    "title": "Integracja z pompą ciepła",
+    "scope": "project",
+    "previousTitle": "Pompa ciepła",
     "icon": "Heater",
     "sector": "Klimat",
     "channels": {
@@ -37,7 +39,9 @@
     }
   },
   "ventilation": {
-    "title": "Rekuperator",
+    "title": "Integracja z rekuperacją",
+    "scope": "project",
+    "previousTitle": "Rekuperator",
     "icon": "Fan",
     "sector": "Klimat",
     "channels": {
@@ -178,7 +182,9 @@
     }
   },
   "solar": {
-    "title": "Fotowoltaika",
+    "title": "Integracja z fotowoltaiką",
+    "scope": "project",
+    "previousTitle": "Fotowoltaika",
     "icon": "Sun",
     "sector": "Energia i ładowanie",
     "channels": {
@@ -234,7 +240,9 @@
     }
   },
   "storage": {
-    "title": "Magazyn energii",
+    "title": "Integracja z magazynem energii",
+    "scope": "project",
+    "previousTitle": "Magazyn energii",
     "icon": "BatteryCharging",
     "sector": "Energia i ładowanie",
     "channels": {
@@ -259,7 +267,9 @@
     }
   },
   "charger": {
-    "title": "Ładowarka EV",
+    "title": "Integracja z ładowarką EV",
+    "scope": "project",
+    "previousTitle": "Ładowarka EV",
     "icon": "PlugZap",
     "sector": "Energia i ładowanie",
     "channels": {
@@ -284,7 +294,9 @@
     }
   },
   "circulation": {
-    "title": "Cyrkulacja CWU",
+    "title": "Integracja z cyrkulacją CWU",
+    "scope": "project",
+    "previousTitle": "Cyrkulacja CWU",
     "icon": "RefreshCw",
     "sector": "Klimat",
     "channels": {
@@ -300,6 +312,46 @@
         "delta": 1
       }
     }
+  },
+  "alarm": {
+    "title": "Integracja z systemem alarmowym",
+    "scope": "project",
+    "previousTitle": "Alarm",
+    "icon": "ShieldCheck",
+    "sector": "Ochrona i dostęp",
+    "channels": {
+      "armed": { "name": "Czuwanie systemu", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 },
+      "alarm": { "name": "Alarm aktywny", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 },
+      "fault": { "name": "Awaria centrali", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 }
+    }
+  },
+  "monitoring": {
+    "title": "Integracja z monitoringiem",
+    "scope": "project",
+    "previousTitle": "Monitoring",
+    "icon": "Cctv",
+    "sector": "Ochrona i dostęp",
+    "channels": {
+      "motion": { "name": "Wykrycie ruchu", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 },
+      "offline": { "name": "Utrata sygnału wideo", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 },
+      "fault": { "name": "Awaria rejestratora", "unit": "0 / 1", "limit": [0,1], "initial": 1, "delta": 0 }
+    }
+  },
+  "lan": {
+    "title": "Integracja z siecią LAN",
+    "scope": "project",
+    "previousTitle": "LAN",
+    "icon": "Network",
+    "sector": "Pozostałe",
+    "channels": {}
+  },
+  "wifi": {
+    "title": "Integracja z siecią Wi-Fi",
+    "scope": "project",
+    "previousTitle": "Wi-Fi",
+    "icon": "Wifi",
+    "sector": "Pozostałe",
+    "channels": {}
   },
   "ac": {
     "title": "Klimatyzacja wielostrefowa",

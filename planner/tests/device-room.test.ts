@@ -32,6 +32,9 @@ function fixture() {
   rule.actions = [{ ...command, id: 'sensor-action' }];
   sensor.detector!.rules = [rule];
   const fan = addHomeDevice(p, 'ventilation', a);
+  // Recover the old per-room layout to exercise existing projects.
+  fan.locationRoomId = a.id;
+  fan.roomIds = [a.id];
   fan.circuitIds.push(lamp.id);
   return { p,a,b,c,lamp,other,scene,point:p.points[0],sensor,fan,plan };
 }

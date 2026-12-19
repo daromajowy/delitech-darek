@@ -1,6 +1,7 @@
 import type { DetectorEvent, DetectorKind, DetectorRule, Point } from './model';
 
 export const detectorKinds: Record<DetectorKind, { label: string; icon: string; events: DetectorEvent[] }> = {
+  multi: { label: 'Czujnik obecności, wilgotności i temperatury', icon: 'ScanEye', events: ['detected', 'absent'] },
   motion: { label: 'Czujka ruchu KNX', icon: 'Radar', events: ['detected', 'absent'] },
   presence: { label: 'Czujka obecności KNX', icon: 'ScanEye', events: ['detected', 'absent'] },
   window: { label: 'Kontaktron okna', icon: 'PanelsTopLeft', events: ['opened', 'closed'] },

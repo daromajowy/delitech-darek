@@ -1,5 +1,5 @@
 import { commandsOf } from './key-commands';
-import { canRead, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
+import { readingPorts, measurementText, pointReadings, isIntegration, legacyLabel, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
 import { reviewItems, type Command } from './behavior';
 import { circuitCodes } from './circuit-plan';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
@@ -34,7 +34,7 @@ function commandFields(actions: Binding[], describe: DescribeCommand): Agreement
   ));
 }
 
-function pointGroup(point: Point, file: (id: string) => string, describe: DescribeCommand): AgreementGroup {
+function pointGroup(p: Project, point: Point, file: (id: string) => string, describe: DescribeCommand): AgreementGroup {
   const detector = point.detector;
   const touch = isLsTouch(point);
   const finish = point.finish ? panelFinish(point.sensor, point.finish) : undefined;
@@ -50,6 +50,9 @@ function pointGroup(point: Point, file: (id: string) => string, describe: Descri
   if (detector) {
     fields.push(...details(['Podłączenie', detectorConnections[detector.connection]],
       ['Pierwszeństwo ręcznego sterowania', detector.manualOverride ? 'Tak' : 'Nie']));
+    for (const port of pointReadings(p, point)) {
+      fields.push({label: port.field.name, value: measurementText(p,port)});
+    }
     detector.rules.forEach((rule, index) => {
       fields.push({ label: `Reakcja ${index + 1}`, value: detectorRuleLabel(rule) });
       fields.push(...commandFields(rule.actions, describe));
@@ -99,9 +102,9 @@ function assignedSceneSources(p: Project, describePoint: (point: Point) => strin
   for (const scene of p.scenes) {
     for (const action of scene.actions) addSource(action, 'Inna scena', scene.name);
   }
-  for (const port of homePorts(p)) {
+  for (const port of readingPorts(p)) {
     const target = port.channel.rule?.sceneId;
-    if (target && canRead(port)) addSource({target, action: 'Uruchom scenę'}, homeName(port.device), ruleText(port, p));
+    if (target) addSource({target, action: 'Uruchom scenę'}, port.code + ' · ' + port.title, ruleText(port, p));
   }
   return sceneSources;
 }
@@ -127,6 +130,12 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
     ? join(room.name, floorOf(room)) : room.name]));
   const targets = new Map(p.rooms.flatMap(room => room.circuits.map(c => [c.id, join(roomNames.get(room.id), c.name)] as const)));
   const ports = homePorts(p);
+  const homeEntries = (integrations: boolean): AgreementEntry[] => (p.homeDevices ?? [])
+    .filter(d => isIntegration(d) === integrations).map(d => ({
+      title: homeName(d), meta: integrations ? undefined : homeCatalog[d.kind].title, icon: homeCatalog[d.kind].icon, fields: homeDetails(p, d),
+      groups: d.channels.some(c => c.access !== 'off') ? [{title: 'Funkcje', fields: ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
+        .map(port => ({label: port.field.name, value: homeFunctionDescription(p, port)}))}] : [],
+    }));
   ports.forEach(port => targets.set(port.id, port.label));
   p.scenes.forEach(scene => targets.set(scene.id, `Scena „${scene.name}”`));
   const describe: DescribeCommand = command => command.target
@@ -145,12 +154,12 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
         ['Kolor na rzucie', room.color && (roomPalette.find(c => c.fill === room.color)?.name ?? room.color)]),
       groups: [
         ...Array.from(circuitsByKind, ([title, fields]) => ({ title, fields, icon: categoryIcon[title] })),
-        ...p.points.filter(pt => pt.roomId === room.id).map(pt => pointGroup(pt, file, describe)),
+        ...p.points.filter(pt => pt.roomId === room.id).map(pt => pointGroup(p, pt, file, describe)),
       ],
     };
   });
   const unassigned = p.points.filter(pt => !roomNames.has(pt.roomId));
-  if (unassigned.length) roomEntries.push({ title: 'Punkty bez przypisanego pomieszczenia', fields: [], groups: unassigned.map(pt => pointGroup(pt, file, describe)) });
+  if (unassigned.length) roomEntries.push({ title: 'Punkty bez przypisanego pomieszczenia', fields: [], groups: unassigned.map(pt => pointGroup(p, pt, file, describe)) });
 
   const floors = [...(p.floors ?? [])];
   for (const room of p.rooms) {
@@ -196,16 +205,14 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
         ['Pierwszeństwo ręcznego sterowania', s.exception ? 'Tak' : 'Nie'], ['Uwagi i wyjątki', s.notes],
       ) };
     }) },
-    ...(p.homeDevices?.length ? [{
-      id: 'home', title: 'Urządzenia domu', icon: 'Cpu', empty: '', entries: p.homeDevices.map(d => ({
-        title: homeName(d), meta: homeCatalog[d.kind].title, icon: homeCatalog[d.kind].icon, fields: homeDetails(p, d),
-        groups: [{title: 'Funkcje', fields: ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
-          .map(port => ({label: port.field.name, value: homeFunctionDescription(p, port)}))}],
-      })),
+    ...(p.homeDevices?.some(d => !isIntegration(d)) ? [{
+      id: 'home', title: 'Urządzenia domu', icon: 'Cpu', empty: '', entries: homeEntries(false),
     }] : []),
-    { id: 'integrations', title: 'Integracje', icon: 'Network', empty: 'Brak wybranych integracji.', entries: p.integrations
-      .filter(i => i.enabled || i.model.trim() || i.notes.trim()).map(i => ({ title: i.name, meta: i.enabled ? 'W zakresie' : 'Poza zakresem',
-        fields: details(['Model lub interfejs', i.model], ['Zakres i uwagi', i.notes]), groups: [] })) },
+    { id: 'integrations', title: 'Integracje', icon: 'Network', empty: 'Brak wybranych integracji.', entries: [
+      ...homeEntries(true),
+      ...p.integrations.filter(i => i.enabled || i.model.trim() || i.notes.trim()).map(i => ({ title: legacyLabel(i.name), meta: i.enabled ? 'W zakresie' : 'Poza zakresem',
+        fields: details(['Model lub interfejs', i.model], ['Zakres i uwagi', i.notes]), groups: [] })),
+    ] },
     { id: 'documents', title: 'Pliki i przekazania', icon: 'FolderOpen', empty: 'Brak załączników i przekazanych wersji.', entries: documents },
     { id: 'pending', title: 'Do ustalenia', icon: 'ListTree', empty: 'Brak otwartych pozycji na liście projektu.', entries: Array.from(openItems,
       ([title, fields]) => ({ title, fields, groups: [] })) },

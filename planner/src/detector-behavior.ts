@@ -1,4 +1,4 @@
-import { canRead, homePort } from './home-devices';
+import { readingPorts, homePort } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
 import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate, unlockShades } from './detector-config';
@@ -126,9 +126,9 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
     readings: structuredClone(previous.readings ?? {}),
     automation: structuredClone(previous.automation ?? { paused: {}, shadeLocks: {} }) };
   const status = (readingStatus: string) => ({...result, readingStatus});
-  const port = homePort(project, id);
+  const port = readingPorts(project).find(item => item.id === id);
   const rule = port?.channel.rule;
-  if (!port || !canRead(port) || !port.field.limit || !rule || !project.scenes.some(s => s.id === rule.sceneId))
+  if (!port || !port.field.limit || !rule || !project.scenes.some(s => s.id === rule.sceneId))
     return status('Brak odczytu z przypisaną sceną.');
   const { value, seconds, manual } = context;
   const [min, max] = port.field.limit;
@@ -147,7 +147,7 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
     const before: Record<string, { value?: string; minSeconds: number }> = {};
     for (const target of result.changed) {
       const output = homePort(project, target);
-      if (output?.device.kind === 'valve' || port.device.kind === 'leak') continue;
+      if (output?.device.kind === 'valve' || port.leak) continue;
       const boost = output?.device.kind === 'ventilation' && result.values[target]?.startsWith('Przewietrzanie');
       if (rule.clear === 'restore' || boost) before[target] = {
         value: previous.values[target], minSeconds: boost ? output!.device.boostMinutes * 60 : 0,

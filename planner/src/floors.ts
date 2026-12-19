@@ -42,11 +42,12 @@ export function floorNameError(p: Project, name: string, id?: string): string {
   return '';
 }
 
-export function conflictingPlacements(p: Project, roomIds: string[], plan?: FloorPlan) {
+export function conflictingPlacements(p: Project, roomIds: string[], plan?: FloorPlan, floorId?: string) {
   const ids = new Set(roomIds);
   return p.rooms.filter(r => ids.has(r.id) && r.planArea && !samePlan(r.planArea, plan)).length
     + p.rooms.filter(r => ids.has(r.id)).flatMap(r => r.circuits).filter(c => c.placement && !samePlan(c.placement, plan)).length
     + p.points.filter(pt => ids.has(pt.roomId) && pt.placement && !samePlan(pt.placement, plan)).length
+    + (p.homeDevices ?? []).flatMap(d => d.accessPoints ?? []).filter(ap => ap.placement && ap.placement.floorId === floorId && !samePlan(ap.placement, plan)).length
     + (p.homeDevices ?? []).filter(d => d.locationRoomId && ids.has(d.locationRoomId) && d.placement && !samePlan(d.placement, plan)).length;
 }
 
@@ -67,6 +68,9 @@ export function setFloorPlan(p: Project, floorId: string, plan?: FloorPlan) {
   const floor = p.floors?.find(f => f.id === floorId);
   if (!floor || samePlan(floor.plan, plan)) return;
   clearOtherPlacements(p, p.rooms.filter(r => roomFloor(p, r)?.id === floorId).map(r => r.id), plan);
+  for (const d of p.homeDevices ?? []) {
+    for (const ap of d.accessPoints ?? []) if (ap.placement?.floorId === floorId && !samePlan(ap.placement, plan)) delete ap.placement;
+  }
   if (plan) floor.plan = { ...plan }; else delete floor.plan;
   delete p.planView;
 }
@@ -87,5 +91,5 @@ export function moveRoomToFloor(p: Project, roomId: string, floorId: string) {
 }
 
 export function planChangeMessage(count: number) {
-  return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów, czujników i punktów z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
+  return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów, czujników, punktów sterowania i AP z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
 }

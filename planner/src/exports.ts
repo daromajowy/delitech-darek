@@ -1,5 +1,6 @@
 import { commandsOf } from './key-commands';
-import { homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
+import { accessPointLocation } from './access-points';
+import { integrationScope, isIntegration, legacyLabel, measurementText, pointReadings, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
@@ -232,6 +233,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
         (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
           [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action])), true);
       if (!pt.detector.rules.length) text('Reakcje do ustalenia.', 8);
+      for (const port of pointReadings(p, pt)) text(port.field.name + ' · ' + measurementText(p, port), 8);
       if (pt.notes) text(pt.notes, 8);
       continue;
     }
@@ -309,9 +311,12 @@ export async function buildPdf(p: Project): Promise<Blob> {
     ]),
   );
   if (p.homeDevices?.length) {
-    title("Urządzenia domu");
     const ports = homePorts(p);
-    for (const d of p.homeDevices) {
+    for (const integration of [false, true]) {
+      const group = p.homeDevices.filter(d => isIntegration(d) === integration);
+      if (!group.length) continue;
+      title(integration ? "Integracje projektu" : "Urządzenia domu");
+      for (const d of group) {
       title(homeName(d));
       table(["Parametr", "Ustalenia projektowe"], [
         ["Rodzaj", homeCatalog[d.kind].title],
@@ -319,19 +324,22 @@ export async function buildPdf(p: Project): Promise<Blob> {
         ...ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
           .map(port => [port.field.name, homeFunctionDescription(p, port)]),
       ]);
+      }
     }
   }
-  title("Integracje");
+  if (p.integrations.some(i => i.enabled)) {
+  title("Pozostałe integracje");
   table(
     ["System", "Model / interfejs", "Oczekiwane działanie"],
     p.integrations
       .filter((i) => i.enabled)
       .map((i) => [
-        i.name,
+        legacyLabel(i.name),
         i.model || "Do ustalenia",
         i.notes || "Do ustalenia",
       ]),
   );
+  }
   title("Otwarte ustalenia");
   table(
     ["Lp.", "Do uzgodnienia"],
@@ -490,6 +498,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       const detector = pt.detector!;
       const reactions = detector.rules.flatMap(rule => (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
         [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action]));
+      for (const port of pointReadings(p, pt)) reactions.push([port.field.name, '', measurementText(p, port)]);
       return (reactions.length ? reactions : [['Do ustalenia', '', '']]).map(row => [
         p.rooms.find(r => r.id === pt.roomId)?.name ?? '', `${pt.code} · ${pt.name}`, pt.sensor, pt.model ?? '',
         detectorConnections[detector.connection], pt.height, pt.status, ...row, detector.manualOverride ? 'Tak' : 'Nie',
@@ -538,13 +547,15 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       homePorts(p).filter(port => port.channel.access !== 'off')
         .map(port => [homeName(port.device), port.field.name, homeFunctionDescription(p, port)]));
   }
-  sheet(
-    "Integracje",
-    ["System", "Model / interfejs", "Zakres"],
-    p.integrations
-      .filter((i) => i.enabled)
-      .map((i) => [i.name, i.model || "Do ustalenia", i.notes]),
-  );
+  sheet("Integracje", ["System", "Model / interfejs", "Zakres"], [
+    ...(p.homeDevices ?? []).filter(isIntegration).map(d => [homeName(d), [d.manufacturer, d.model, d.connection, d.gateway].filter(Boolean).join(' · '),
+      [integrationScope, d.notes].filter(Boolean).join(' · ')]),
+    ...p.integrations.filter(i => i.enabled).map(i => [legacyLabel(i.name), i.model || "Do ustalenia", i.notes]),
+  ]);
+  const aps = (p.homeDevices ?? []).flatMap(d => (d.accessPoints ?? []).map(ap =>
+    [ap.code, ap.name, homeName(d), accessPointLocation(p, ap), ap.model, ap.notes,
+      ap.placement?.x ?? '', ap.placement?.y ?? '']));
+  if (aps.length) sheet('Punkty dostępowe', ['Numer', 'Nazwa', 'Sieć', 'Lokalizacja', 'Model', 'Montaż i zasilanie', 'X', 'Y'], aps);
   sheet(
     "Do ustalenia",
     ["Lp.", "Kwestia"],
