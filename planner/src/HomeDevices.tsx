@@ -3,7 +3,8 @@ import { Icon, Field, Check, Tool } from './components';
 import { removeTargets, type Project, type Room, type Scene } from './model';
 import { MAX_SCENE_ACTIONS } from './behavior';
 import { sceneChoiceLabels } from './scene-rooms';
-import { accessNames, addHomeDevice, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
+import { RoomSelect } from './DeviceRoomField';
+import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
   homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
@@ -62,7 +63,7 @@ function HomeEditor({ project, device: d, edit, close }: {project: Project; devi
   const own = ports.filter(port => port.device.id === d.id);
   const others = ports.filter(port => port.device.id !== d.id && isMeter(port));
   const update: Update = fn => edit(p => { const current = p.homeDevices?.find(item => item.id === d.id); if (current) fn(current); });
-  const input = (key: 'name'|'manufacturer'|'model'|'location'|'gateway'|'notes'|'schedule'|'limits'|'restart', label: string, hint = '') =>
+  const input = (key: 'name'|'manufacturer'|'model'|'gateway'|'notes'|'schedule'|'limits'|'restart', label: string, hint = '') =>
     <Field label={label}><input value={d[key]} placeholder={hint} maxLength={key === 'notes' ? 1000 : 160} onChange={e => update(item => {item[key] = e.target.value})}/></Field>;
   const enable = (port: HomePort, access: Access) => {
     const loseCommand = canWrite(port) && !['write','both'].includes(access);
@@ -87,6 +88,7 @@ function HomeEditor({ project, device: d, edit, close }: {project: Project; devi
     close();
   };
   const questions = homeQuestions(project,d);
+  const installed = mountingRoom(project, d);
   const legacy = project.integrations.find(i => i.name === spec.title && i.enabled);
   const energy = spec.sector === 'Energia i ładowanie';
   const toggle = (ids: string[], id: string, checked: boolean) => checked ? [...new Set([...ids,id])] : ids.filter(value => value !== id);
@@ -97,7 +99,16 @@ function HomeEditor({ project, device: d, edit, close }: {project: Project; devi
       <button className="quiet" type="button" onClick={() => update(item => {item.model ||= legacy.model; item.notes ||= legacy.notes;})}>Uzupełnij puste pola z integracji</button></p>}
     <div className="home-form">
       {input('name','Nazwa urządzenia')}
-      {input('location','Lokalizacja','Np. pomieszczenie techniczne')}
+      <RoomSelect project={project} label="Pomieszczenie montażu" value={installed?.id ?? ''} empty="Bez przypisania"
+        change={id => update(item => assignMountingRoom(project, item, id))}/>
+      <small className="muted">Miejsce montażu możesz zmienić niezależnie od obsługiwanych stref.</small>
+      <Field label={installed ? 'Szczegóły lokalizacji' : 'Lokalizacja'}>
+        <input value={installed && !d.locationRoomId ? '' : d.location} placeholder={installed ? 'Np. szafa techniczna' : 'Np. na elewacji'} maxLength={160}
+          onChange={event => {
+            const text = event.currentTarget.value;
+            update(item => { item.locationRoomId = installed?.id ?? null; item.location = text; });
+          }}/>
+      </Field>
       <div className="home-pair">{input('manufacturer','Producent')}{input('model','Model')}</div>
       <Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
       {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}

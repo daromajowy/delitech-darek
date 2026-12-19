@@ -5,9 +5,8 @@ import { uid, type DetectorEvent, type DetectorRule, type Point, type Project } 
 import { detectorConditions, detectorConnections, detectorEvents, detectorKinds, newDetectorRule, pointIcon } from './detector-config';
 import type { DetectorContext } from './detector-behavior';
 
-export function DetectorEditor({ project, point, update, moveRoom }: {
+export function DetectorEditor({ project, point, update }: {
   project: Project; point: Point; update: (fn: (point: Point) => void) => void;
-  moveRoom?: (roomId: string) => void;
 }) {
   const detector = point.detector!;
   const kind = detectorKinds[detector.kind];
@@ -17,7 +16,6 @@ export function DetectorEditor({ project, point, update, moveRoom }: {
   return <div className="detector-editor">
     <div className="detector-kind"><Icon name={kind.icon} size={28}/><div><strong>{kind.label}</strong><small>Zdarzenie → reakcja domu</small></div></div>
     <Field label="Nazwa / miejsce"><input value={point.name} maxLength={150} onChange={e => update(pt => { pt.name = e.target.value; })}/></Field>
-    <Field label="Pomieszczenie"><select value={point.roomId} onChange={e => { const id = e.target.value; if (moveRoom) moveRoom(id); else update(pt => { pt.roomId = id; }); }}>{project.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></Field>
     <h3>Reakcje</h3>
     {!detector.rules.length && <p className="inline-info">Wybierz zdarzenie poniżej. Potem wskaż światło, ogrzewanie, osłonę lub scenę, która ma zareagować.</p>}
     {detector.rules.map((rule, index) => <section className="detector-rule" key={rule.id} aria-label={`Reakcja ${index + 1}`}>

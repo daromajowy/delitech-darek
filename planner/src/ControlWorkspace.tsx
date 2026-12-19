@@ -9,6 +9,7 @@ import { KeyActions } from './KeyActions';
 import { assignCommands, keyPressId } from './key-commands';
 import { actionOptions } from "./behavior";
 import { PlanBoard } from "./PlanBoard";
+import { DeviceRoomField } from './DeviceRoomField';
 import { DetectorEditor } from './DetectorEditor';
 import { detectorKinds, pointIcon } from './detector-config';
 import { useSidebarViewport } from "./useSidebarViewport";
@@ -81,11 +82,12 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
         {point ? <>
           <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => { if (confirm(`Usunąć ${point.code} wraz z funkcjami i pozycją na rzucie?`)) edit(p => { p.points = p.points.filter(x => x.id !== point.id); }); }}/></div></div>
           <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Ustawienia punktu sterowania" tabIndex={0}>
-          <>{point.detector ? <DetectorEditor project={project} point={point} update={update} moveRoom={id => { update(p => { p.roomId = id; }); selectRoom(id); select(point.id); }}/> : <>
+          {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
+            moved={to => { selectRoom(to.id); select(point.id); }}/>}
+          <>{point.detector ? <DetectorEditor project={project} point={point} update={update}/> : <>
           <small>{point.sensor}</small>
           <details className="flow-details model-settings" key={point.id}><summary><span><Icon name="Pencil" size={16}/>Zmień model i dane punktu</span><Icon name="ChevronDown" size={16}/></summary><div className="form-grid">
             <Field label="Nazwa punktu"><input value={point.name} maxLength={150} onChange={e => update(p => { p.name = e.target.value; })}/></Field>
-            <Field label="Pomieszczenie"><select value={point.roomId} onChange={e => { const id = e.target.value; update(p => { p.roomId = id; }); selectRoom(id); select(point.id); }}>{project.rooms.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
             <Field label="Rodzaj urządzenia"><Select value={point.deviceType ?? "Sensor KNX"} options={deviceTypes} onChange={v => update(p => { p.deviceType = v; })}/></Field>
             <Field label="Sensor / seria" wide><Select value={point.sensor} options={[...sensors.map(s => s.name), "Inny sensor / panel"]} onChange={v => update(p => selectSensor(p, v))}/></Field>
             {sensor?.description && <div className="field wide"><p className="small muted">{sensor.description}</p></div>}

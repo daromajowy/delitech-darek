@@ -49,6 +49,20 @@ function setRooms(scene: Scene, ids: string[]) {
   if (ids.length) scene.roomId = ids[0]; else delete scene.roomId;
 }
 
+// Run after changing the circuit owner. Keep rooms still served by another
+// action, explicit whole-house scopes and all unrelated room choices.
+export function moveCircuitSceneScope(project: Project, circuitId: string, from: string, to: string) {
+  for (const scene of project.scenes) {
+    if (!scene.actions.some(a => a.target === circuitId)) continue;
+    const ids = scene.roomIds ?? (scene.roomId ? [scene.roomId] : []);
+    if (!ids.includes(from) || ids.length === project.rooms.length) continue;
+    const stillUsed = affectedRoomIds(project, { ...scene, roomId: undefined, roomIds: [] }).includes(from);
+    // While both rooms are used, sceneRoomIds already derives the destination
+    // from its actions. Don't turn those implicit rooms into a whole-house choice.
+    if (!stillUsed) setRooms(scene, [...new Set(ids.map(id => id === from ? to : id))]);
+  }
+}
+
 export function addSceneRoom(project: Project, scene: Scene, roomId: string): void {
   if (!project.rooms.some(room => room.id === roomId)) return;
   setRooms(scene, [...new Set([...sceneRoomIds(project, scene), roomId])]);

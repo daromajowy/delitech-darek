@@ -80,6 +80,8 @@ class PlannerTest extends TestCase
         $p = $this->homePayload();
         $first = $this->save($p)->assertOk()->json('project');
         $this->assertSame($p['homeDevices'], $first['homeDevices']);
+        $first['homeDevices'][0]['locationRoomId'] = $first['rooms'][0]['id'];
+        $first['homeDevices'][1]['locationRoomId'] = null;
         $first['homeDevices'][0]['location'] = 'Kotłownia';
         $this->save($first)->assertOk();
         $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
@@ -100,6 +102,7 @@ class PlannerTest extends TestCase
             "$field.access" => 'both', "$field.rule.hold" => -1, "$field.rule.threshold" => 101,
             "$field.rule.sceneId" => $p['rooms'][0]['id'], "$field.rule.hysteresis" => -1,
             'homeDevices.0.sourceId' => $port['id'], 'homeDevices.0.roomIds.0' => (string) Str::uuid(),
+            'homeDevices.0.locationRoomId' => (string) Str::uuid(), 'homeDevices.1.locationRoomId' => [],
             'homeDevices.0.circuitIds.0' => $p['scenes'][0]['id'], 'homeDevices.1.code' => 'U-01',
             'scenes.0.actions.0.target' => $port['id'], 'points.0.bindings.0.target' => $port['id'],
             'points.0.bindings.0.hold.action' => 'Przewietrzanie', 'nextHomeNumber' => 1,

@@ -10,7 +10,7 @@ export type ReadingRule = {
 };
 export type HomeChannel = { id: string; key: string; access: Access; rule?: ReadingRule };
 export type HomeDevice = {
-  id: string; code: string; kind: HomeKind; name: string; location: string;
+  id: string; code: string; kind: HomeKind; name: string; location: string; locationRoomId?: string | null;
   manufacturer: string; model: string; gateway: string; connection: string;
   roomIds: string[]; circuitIds: string[]; channels: HomeChannel[];
   notes: string; schedule: string; limits: string; priority: string; sourceId: string;
@@ -30,7 +30,7 @@ export function addHomeDevice(project: Project, kind: HomeKind, room?: Room) {
   const spec = homeCatalog[kind];
   const d: HomeDevice = {
     id: uuid(), code: 'U-' + String(number).padStart(2, '0'), kind, name: spec.title,
-    location: room ? room.name : '', manufacturer: '', model: '', gateway: '', connection: connectionOptions[0],
+    locationRoomId: room?.id ?? null, location: '', manufacturer: '', model: '', gateway: '', connection: connectionOptions[0],
     roomIds: room ? [room.id] : [], circuitIds: [], notes: '', schedule: '', limits: '', priority: '',
     sourceId: '', boostMinutes: 15, restart: '',
     channels: Object.keys(spec.channels).map(key => ({ key, id: uuid(), access: 'pending' })),
@@ -42,6 +42,28 @@ export function addHomeDevice(project: Project, kind: HomeKind, room?: Room) {
 
 export const homeName = (d: HomeDevice) => d.code + ' · ' + (d.name.trim() || homeCatalog[d.kind].title);
 export const zoneName = (room: Room) => room.name + ' · ' + room.floor;
+// Installation is independent of the rooms served. Older devices have only
+// text. Recognise the old default only when it names a single matching zone.
+export function mountingRoom(p: Project, d: HomeDevice) {
+  if (d.locationRoomId !== undefined) return p.rooms.find(r => r.id === d.locationRoomId);
+  if (!d.location.trim() || d.roomIds.length !== 1) return;
+  const matches = p.rooms.filter(r => r.name === d.location);
+  return matches.length === 1 && matches[0].id === d.roomIds[0] ? matches[0] : undefined;
+}
+
+export function assignMountingRoom(p: Project, d: HomeDevice, id: string) {
+  if (id && !p.rooms.some(r => r.id === id)) return;
+  if (d.locationRoomId === undefined && mountingRoom(p, d)) d.location = '';
+  // An explicit choice of free text must not be interpreted as legacy data.
+  d.locationRoomId = id || null;
+}
+
+export function homeLocation(p: Project, d: HomeDevice) {
+  const room = mountingRoom(p, d);
+  if (!room) return d.location;
+  return [zoneName(room), d.locationRoomId && d.location.trim()].filter(Boolean).join(' · ');
+}
+
 export function homePorts(p: Project) {
   return (p.homeDevices ?? []).flatMap(device => {
     const spec = homeCatalog[device.kind];
@@ -79,6 +101,7 @@ export function ruleText(port: HomePort, project?: Project) {
 }
 export function detachHomeReferences(p: Project, removed: Set<string>) {
   for (const d of p.homeDevices ?? []) {
+    if (d.locationRoomId && removed.has(d.locationRoomId)) d.locationRoomId = null;
     d.roomIds = d.roomIds.filter(id => !removed.has(id));
     d.circuitIds = d.circuitIds.filter(id => !removed.has(id));
     if (removed.has(d.sourceId)) d.sourceId = '';
@@ -97,7 +120,7 @@ export function portInUse(p: Project, id: string) {
 export function homeQuestions(p: Project, d: HomeDevice) {
   const questions: string[] = [];
   if (!d.roomIds.length) questions.push('wybierz obsługiwane strefy');
-  if (!d.name.trim() || !d.location.trim()) questions.push('nazwa i lokalizacja');
+  if (!d.name.trim() || !homeLocation(p,d).trim()) questions.push('nazwa i lokalizacja');
   if (!d.manufacturer.trim() || !d.model.trim() || d.connection === connectionOptions[0]) questions.push('producent, model i interfejs');
   if (!['KNX', connectionOptions[0]].includes(d.connection) && !d.gateway.trim()) questions.push('bramka lub sposób połączenia');
   const spec = homeCatalog[d.kind];
@@ -118,7 +141,7 @@ export function homeDetails(p: Project, d: HomeDevice) {
   const fields: {label: string; value: string}[] = [];
   const add = (label: string, value: string) => {if (value) fields.push({label, value})};
   const ports = homePorts(p);
-  add('Lokalizacja', d.location || 'Do ustalenia');
+  add('Lokalizacja', homeLocation(p,d) || 'Do ustalenia');
   add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || 'Do ustalenia');
   add('Urządzenie', [d.manufacturer, d.model].filter(Boolean).join(' · ') || 'Do ustalenia');
   add('Interfejs i bramka', [d.connection, d.gateway].filter(Boolean).join(' · '));

@@ -36,6 +36,9 @@ final class HomeDevices
             if (! is_int($device['boostMinutes'] ?? null) || $device['boostMinutes'] < 1 || $device['boostMinutes'] > 1440) {
                 ProjectPayload::fail('Podaj czas przewietrzania od 1 do 1440 minut.');
             }
+            if (isset($device['locationRoomId'])) {
+                self::references([$device['locationRoomId']], $roomIds);
+            }
             self::references($device['roomIds'] ?? null, $roomIds);
             self::references($device['circuitIds'] ?? null, $circuits);
             if ($device['sourceId'] !== '') {

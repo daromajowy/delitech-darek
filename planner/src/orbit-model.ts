@@ -1,4 +1,4 @@
-import { canRead, deviceAction, homeName, homePort, homePorts, ruleText, type HomePort } from './home-devices';
+import { canRead, deviceAction, homeLocation, homeName, homePort, homePorts, ruleText, type HomePort } from './home-devices';
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
@@ -140,7 +140,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
     if (!target || !sceneMap.has(target) || !canRead(port)) continue;
     const id = 'reading:' + port.id;
     const { device, field, icon } = port;
-    const source = {id, code: device.code, device: device.name, place: device.location, key: field.name,
+    const source = {id, code: device.code, device: device.name, place: homeLocation(project, device), key: field.name,
       gesture: ruleText(port).split(' · ')[0].slice(field.name.length).trim(), icon, touch: false};
     devices.push({kind:'reading', id, title: field.name, detail: homeName(device) + ' · ' + sceneLabels.get(target),
       port, icon, source, command: {target,action:startScene}});

@@ -4,6 +4,7 @@ import { Field, Icon, Select, Tool } from './components';
 import { categoryLabels, circuitLimit, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
+import { DeviceRoomField } from './DeviceRoomField';
 import type { CircuitTools } from './useCircuitTools';
 
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
@@ -101,6 +102,11 @@ export function CircuitPalette({ project, room, edit, tools }: Props) {
         </div>
         {(!item.name.trim() || room.circuits.some(c => c.id !== item.id && c.name.trim().toLocaleLowerCase('pl') === item.name.trim().toLocaleLowerCase('pl'))) &&
           <small className="field-warning">Nadaj obwodowi unikalną nazwę w tym pomieszczeniu.</small>}
+        <DeviceRoomField project={project} device={item} room={room} edit={edit} moved={(to, reposition) => {
+          tools.select({ roomId: to.id, circuitId: item.id, kind: item.kind });
+          if (reposition) tools.startPlacing();
+          tools.setNotice(`Nowe pomieszczenie · ${to.name} · ${to.floor}`);
+        }}/>
         <Field label={integrated ? 'Urządzenie / funkcja' : 'Rodzaj sterowania'}>
           <Select value={item.control} options={[...new Set([item.control, ...controls[kind]])]} onChange={v => update(c => { c.control = v; })}/>
         </Field>

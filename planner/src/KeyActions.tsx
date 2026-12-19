@@ -4,7 +4,7 @@ import { circuitCodes } from './circuit-plan';
 import { ActionField } from './ActionField';
 import { Icon, Tool } from './components';
 import { actionOptions, resolveKeyCommands } from './behavior';
-import { canWrite, homeName, homePort, homePorts } from './home-devices';
+import { canWrite, homeLocation, homeName, homePort, homePorts } from './home-devices';
 import { commandsOf, MAX_KEY_TARGETS, type KeyCommand, type KeyPress } from './key-commands';
 import { categoryIcon, type Project } from './model';
 import { sceneChoiceLabels } from './scene-rooms';
@@ -32,7 +32,7 @@ function groupedTargets(project: Project, roomId: string): Group[] {
   for (const d of project.homeDevices ?? []) groups.push({
     id: d.id, title: homeName(d), kind: 'Urządzenia',
     rows: ports.filter(port => port.device.id === d.id).map(port => ({
-      id: port.id, name: port.field.name, icon: port.icon, detail: d.location || 'Urządzenie domu',
+      id: port.id, name: port.field.name, icon: port.icon, detail: homeLocation(project,d) || 'Urządzenie domu',
     })),
   });
   return groups;
