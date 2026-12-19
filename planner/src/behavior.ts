@@ -3,7 +3,7 @@ import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShad
 import { readingPorts, readingCommand, climateCommands, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { sceneRoomIds } from './scene-rooms';
-import { isExteriorHeating, isRoofWindow } from './circuit-catalog';
+import { hasSetpoint, isExteriorHeating, isRoofWindow, setpointMin, setpointMax, temperatureDown, temperatureUp } from './circuit-catalog';
 
 export type Command = Pick<Binding, 'target' | 'action'>;
 export const isDimmable = (c: Circuit) => c.kind === 'Oświetlenie' && ['Ściemnianie', 'DALI', 'RGBW'].includes(c.control);
@@ -56,7 +56,7 @@ const isSwitch = (c: Circuit) => c.kind === 'Oświetlenie' || isExteriorHeating(
 export function initialStateOptions(c: Circuit): string[] {
   if (c.control === 'Do ustalenia') return [];
   if (c.kind === 'Osłony') return ['Otwarte', 'Zamknięte'];
-  if (c.kind === 'Klimat') return ['Komfort', 'Eco'];
+  if (c.kind === 'Klimat') return hasSetpoint(c) ? climateCommands(c.control) : ['Komfort', 'Eco'];
   if (isSwitch(c)) return ['Wyłączone', 'Włączone', ...(isDimmable(c) ? ['10%', '20%', '50%', '100%'] : [])];
   const states: Record<string, string> = { ...integrationStates, Włącz: 'Włączone', Wyłącz: 'Wyłączone', Otwórz: 'Otwarte', Zamknij: 'Zamknięte' };
   return [...new Set(integrationCommands(c).filter(a => a !== 'Zwolnij elektrozaczep' && a !== wicketPulse).map(a => states[a]).filter(Boolean))];
@@ -80,6 +80,7 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
   } else if (c.kind === 'Osłony') values = [...(!scene && !detector ? ['Otwórz / zamknij'] : []), 'Otwórz', 'Zamknij', 'Stop'];
   else if (c.kind === 'Klimat') {
     values = climateCommands(c.control);
+    if (!scene && !detector && hasSetpoint(c)) values.splice(2, 0, temperatureUp, temperatureDown);
   }
   else values = integrationCommands(c);
   if (detector && c.kind === 'Klimat' && c.control !== 'Wentylacja') values.push(pauseClimate, restoreClimate);
@@ -110,7 +111,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
   if (c.control === 'Do ustalenia') return 'Ustal rodzaj sterowania obwodem';
   if (isDimmable(c) && percentage.test(command.action)) return;
   const t = command.action.match(temperature);
-  if (c.kind === 'Klimat' && c.control !== 'Wentylacja' && t && Number(t[1]) >= 10 && Number(t[1]) <= 30) return;
+  if (c.kind === 'Klimat' && c.control !== 'Wentylacja' && t && Number(t[1]) >= setpointMin && Number(t[1]) <= setpointMax) return;
   if (!circuitActions(c, scene, detector).includes(command.action)) return 'Działanie nie pasuje do rodzaju obwodu';
 }
 
@@ -232,6 +233,16 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
         break;
       case 'Stop': result.warnings.push(`${c.name}: Stop — końcowa pozycja wymaga informacji z napędu`); value = 'Zatrzymane · pozycja nieznana'; break;
       case 'Komfort': case 'Eco': value = cmd.action; break;
+      case temperatureUp: case temperatureDown: {
+        const current = Number(prev?.match(temperature)?.[1]);
+        const next = current + (cmd.action === temperatureUp ? 1 : -1);
+        if (!Number.isFinite(current) || current < setpointMin || current > setpointMax)
+          result.warnings.push(`${c.name} — wybierz początkową temperaturę zadaną i powtórz próbę.`);
+        else if (next < setpointMin || next > setpointMax)
+          result.warnings.push(`${c.name} — zmiana o 1°C przekroczyłaby zakres ${setpointMin}–${setpointMax}°C.`);
+        else value = next + '°C';
+        break;
+      }
       case 'Rozjaśnij': case 'Przyciemnij': {
         const level = prev === 'Wyłączone' ? 0 : prev?.match(percentage) ? parseInt(prev) : undefined;
         if (level === undefined) result.warnings.push(`${c.name}: ustal początkową jasność`);

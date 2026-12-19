@@ -5,6 +5,31 @@ export const MAX_FLOORS = 100;
 export const samePlan = (a?: FloorPlan, b?: FloorPlan) => a?.documentId === b?.documentId && a?.page === b?.page;
 export const roomFloor = (p: Project, room?: Room) => room && p.floors?.find(f => room.floorId ? f.id === room.floorId : f.name === room.floor);
 
+export const namedRoom = (room: Room) => !!room.name.trim() && room.name.trim() !== 'Nowe pomieszczenie';
+
+// Only assigned plan pages require a room inventory. A project attachment may be a specification.
+export function roomChecks(p: Project) {
+  return (p.floors ?? []).filter(f => f.plan).map(floor => {
+    const rooms = p.rooms.filter(r => roomFloor(p, r)?.id === floor.id);
+    const marked = rooms.filter(r => samePlan(r.planArea, floor.plan)).length;
+    const missing = rooms.find(r => !namedRoom(r) || !samePlan(r.planArea, floor.plan));
+    const ready = rooms.length > 0 && !missing;
+    return { floor, rooms, marked, missing, ready, complete: ready && floor.roomsConfirmed === true };
+  });
+}
+
+export function updateRoomChecks(before: Project, after: Project) {
+  for (const floor of after.floors ?? []) {
+    if (!floor.roomsConfirmed) continue;
+    const old = before.floors?.find(f => f.id === floor.id);
+    const ids = (p: Project) => p.rooms.filter(r => roomFloor(p,r)?.id === floor.id).map(r => r.id);
+    const members = new Set(ids(before));
+    const rooms = after.rooms.filter(r => roomFloor(after,r)?.id === floor.id);
+    if (!floor.plan || !samePlan(old?.plan,floor.plan) || rooms.length !== members.size ||
+      rooms.some(r => !members.has(r.id) || !namedRoom(r) || !samePlan(r.planArea,floor.plan))) delete floor.roomsConfirmed;
+  }
+}
+
 export function keepPosition(project: Project, from: Room, to: Room, pos?: Placement, exterior = false) {
   if (!pos) return true;
   const floor = roomFloor(project, to);
@@ -69,6 +94,7 @@ function clearOtherPlacements(p: Project, roomIds: string[], plan?: FloorPlan) {
 export function setFloorPlan(p: Project, floorId: string, plan?: FloorPlan) {
   const floor = p.floors?.find(f => f.id === floorId);
   if (!floor || samePlan(floor.plan, plan)) return;
+  delete floor.roomsConfirmed;
   clearOtherPlacements(p, p.rooms.filter(r => roomFloor(p, r)?.id === floorId).map(r => r.id), plan);
   for (const d of p.homeDevices ?? []) {
     for (const ap of [...d.accessPoints ?? [], ...d.cameras ?? []]) if (ap.placement?.floorId === floorId && !samePlan(ap.placement, plan)) delete ap.placement;

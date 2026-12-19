@@ -24,7 +24,7 @@ import { ProjectAgreements } from './ProjectAgreements';
 import { RoomPoints } from './RoomPoints';
 import { FloorEditor } from './FloorEditor';
 import { useSidebarViewport } from './useSidebarViewport';
-import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, roomFloor } from './floors';
+import { conflictingPlacements, MAX_FLOORS, moveRoomToFloor, namedRoom, roomChecks, roomFloor, samePlan } from './floors';
 import { assignRoomColors, roomColor, roomColorStyle, roomPalette } from './room-colors';
 import { availableSceneCircuits, MAX_SCENE_ACTIONS, type ReviewItem } from './behavior';
 import { duplicateRoom, emptyRoom, removeTargets, roomIcon, uid, type Attachment, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
@@ -34,13 +34,15 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
+  checkFloor?: {id:string};
   helpNavigation?: Ref<(to: Destination) => void>;
   project: Project; step: number; roomId: string; setRoomId: (id: string) => void; pointId: string; setPointId: (id: string) => void;
   sceneId: string; setSceneId: (id: string) => void; edit: Edit; upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
   go: (step: number) => void; openDetails: () => void; openHandoff: () => void;
 };
 
-export function RoomSidebar({ project, room, floor, selectFloor, select, addRoom, edit, upload, busy, title = 'Pomieszczenia' }: {
+export function RoomSidebar({ project, room, floor, selectFloor, select, addRoom, edit, upload, busy, title = 'Pomieszczenia', review }: {
+  review?: ReactNode;
   addRoom?: (name?: string) => void;
   project: Project; room?: Room; floor?: Floor; selectFloor: (id: string) => void; select: (id: string) => void;
   edit: Edit; upload: FlowProps['upload']; busy: boolean; title?: string;
@@ -64,11 +66,12 @@ export function RoomSidebar({ project, room, floor, selectFloor, select, addRoom
       <div className="room-add-options"><button type="button" onClick={() => { closeMenu(); addRoom?.(); }} disabled={!addRoom}><Icon name="DoorOpen" size={17}/>Dodaj pomieszczenie</button>
         <button type="button" onClick={() => { closeMenu(); setEditingFloor('new'); }} disabled={(project.floors?.length ?? 0) >= MAX_FLOORS}><Icon name="Building2" size={17}/>Dodaj kondygnację</button></div>
     </details></div>
+    {review}
     <div ref={list} className="room-sidebar-content" role="region" aria-label="Lista pomieszczeń" tabIndex={0}>
     {project.floors?.map(f => <section className={`nav-group floor-group ${f.id === floor?.id ? 'active-floor' : ''}`} key={f.id}>
       <div className="floor-group-heading"><button type="button" className="floor-select" aria-label={`Kondygnacja ${f.name}`} aria-pressed={f.id === floor?.id} onClick={() => selectFloor(f.id)}><Icon name="Building2" size={15}/><span>{f.name}</span></button><Tool icon="Pencil" label={`Ustawienia kondygnacji ${f.name}`} onClick={() => setEditingFloor(f.id)}/></div>
-      <button className="floor-plan-label" type="button" onClick={() => setEditingFloor(f.id)} title={project.attachments.find(a => a.id === f.plan?.documentId)?.name ?? 'Dodaj rzut kondygnacji'}><Icon name="FileText" size={12}/>{f.plan ? `PDF · strona ${f.plan.page}` : 'Dodaj rzut PDF'}</button>
-      {project.rooms.filter(r => roomFloor(project, r)?.id === f.id).map(r => <button key={r.id} className={`nav-entry ${r.id === room?.id ? 'selected' : ''}`} style={roomColorStyle(r)} aria-pressed={r.id === room?.id} onClick={() => select(r.id)}><Icon name={roomIcon(r.name)}/><span>{r.name}<small>{r.area === null ? 'Powierzchnia do ustalenia' : `${r.area} m²`}</small></span><i className={r.circuits.length ? 'complete' : 'pending'}/></button>)}
+      <button className="floor-plan-label" type="button" onClick={() => setEditingFloor(f.id)} title={project.attachments.find(a => a.id === f.plan?.documentId)?.name ?? 'Dodaj rzut kondygnacji'}><Icon name="FileText" size={12}/>{f.plan ? `PDF · strona ${f.plan.page}` : 'Dodaj rzut PDF'}{f.plan && (f.roomsConfirmed ? ' · gotowe' : ' · sprawdź pokoje')}</button>
+      {project.rooms.filter(r => roomFloor(project, r)?.id === f.id).map(r => <button key={r.id} className={`nav-entry ${r.id === room?.id ? 'selected' : ''}`} style={roomColorStyle(r)} aria-pressed={r.id === room?.id} onClick={() => select(r.id)}><Icon name={roomIcon(r.name)}/><span>{r.name}<small>{f.plan && review && !samePlan(f.plan,r.planArea) ? 'Brak obrysu' : r.area === null ? 'Powierzchnia do ustalenia' : `${r.area} m²`}</small></span><i className={(f.plan && review ? namedRoom(r) && samePlan(f.plan,r.planArea) : r.circuits.length) ? 'complete' : 'pending'}/></button>)}
       {!project.rooms.some(r => roomFloor(project, r)?.id === f.id) && <p className="floor-empty">Brak pomieszczeń</p>}
     </section>)}
     <div className="sidebar-actions"><button className="outline" onClick={() => addRoom?.()} disabled={!addRoom}><Icon name="Plus"/>Dodaj pomieszczenie</button><select value="" aria-label="Dodaj pomieszczenie z szablonu" disabled={!addRoom} onChange={e => { if (e.target.value) addRoom?.(e.target.value); }}><option value="">Z szablonu…</option>{['Salon', 'Kuchnia', 'Sypialnia', 'Łazienka', 'Gabinet', 'Taras'].map(n => <option key={n}>{n}</option>)}</select></div>
@@ -85,7 +88,7 @@ function RoomData({ project, room, edit, select }: { project: Project; room: Roo
       edit(p => { const copy = removeTargets(p, [room.id, ...room.circuits.map(c => c.id)]); copy.rooms = copy.rooms.filter(r => r.id !== room.id); copy.points = copy.points.filter(pt => pt.roomId !== room.id); copy.scenes.forEach(s => forgetSceneRoom(s, room.id)); Object.assign(p, copy); });
     }}/></div></div>
     <div className="room-data-fields">
-      <Field label="Nazwa pomieszczenia"><input value={room.name} maxLength={150} onChange={e => update(r => { r.name = e.target.value; })}/></Field>
+      <Field label="Nazwa pomieszczenia"><input data-guide="room-name" value={room.name} maxLength={150} onChange={e => update(r => { r.name = e.target.value; })}/></Field>
       <Field label="Kondygnacja"><select value={roomFloor(project, room)?.id ?? ''} onChange={e => {
         const floor = project.floors?.find(f => f.id === e.target.value);
         if (!floor || floor.id === roomFloor(project, room)?.id) return;
@@ -112,6 +115,21 @@ export function ProjectFlow(props: FlowProps) {
   const [zoomRoom, setZoomRoom] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(!project.rooms.length || !floor?.plan);
   const [properties, setProperties] = useState(false);
+  const [drawRequest, setDrawRequest] = useState<{roomId:string}>();
+  const [blocked,setBlocked] = useState(false);
+  const checks = roomChecks(project);
+  const check = checks.find(row => row.floor.id === floor?.id);
+  const pending = checks.find(row => !row.complete);
+  useEffect(() => {
+    if (!props.checkFloor) return;
+    setFloorId(props.checkFloor.id);
+    setRoomsOpen(true);
+    setBlocked(true);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.room-check')?.scrollIntoView({block:'nearest'}));
+  }, [props.checkFloor]);
+  useEffect(() => {
+    if (floor?.plan && step === 0 && !floor.roomsConfirmed) setRoomsOpen(true);
+  }, [floor?.plan?.documentId,floor?.plan?.page,floor?.id,step,floor?.roomsConfirmed]);
   const [inspectors, setInspectors] = useState({ functions: true, controls: true });
   const panel = step === 1 ? 'functions' : 'controls';
   const details = inspectors[panel];
@@ -200,16 +218,48 @@ export function ProjectFlow(props: FlowProps) {
     go(1);
   };
   if (step >= 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
-  const roomNavigation = roomsOpen && <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={chooseRoom} addRoom={addRoom} edit={edit} upload={upload} busy={busy}/>;
+  function workOn(next: Room) {
+    chooseRoom(next.id);
+    if (!namedRoom(next)) {
+      setProperties(true);
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement>('[data-guide="room-name"]');
+        input?.focus(); input?.select();
+      });
+    } else {
+      setDrawRequest({roomId:next.id});
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.plan-canvas')?.scrollIntoView({block:'nearest'}));
+    }
+  }
+  const needsRoom = check?.missing;
+  const review = step===0 && (check || pending) && <section className="room-check" data-complete={!pending} aria-label="Oznaczanie pomieszczeń">
+    <div className="row spread"><strong>{check?.floor.name ?? 'Rzuty'}</strong>
+      <small>{checks.filter(row=>row.complete).length}/{checks.length} kond.</small></div>
+    {blocked && pending && <small role="alert">Przed kolejnym krokiem uzupełnij wszystkie rzuty.</small>}
+    {check && <small aria-live="polite">Obrysy {check.marked} z {check.rooms.length}{check.complete && ' · potwierdzono'}</small>}
+    {check && !check.complete ? <>
+      {needsRoom && <button type="button" className="outline" data-guide="missing-room" onClick={()=>workOn(needsRoom)}>
+        {namedRoom(needsRoom) ? 'Oznacz · '+needsRoom.name : 'Nadaj nazwę pomieszczenia'}</button>}
+      {check.ready && <button type="button" className="primary" data-guide="confirm-rooms" onClick={()=>{
+        edit(p=>{const f=p.floors?.find(f=>f.id===check.floor.id);if(f) f.roomsConfirmed=true;});
+        setBlocked(false);
+        const next=checks.find(row=>!row.complete && row!==check);
+        if(next) selectFloor(next.floor.id);
+      }}>To wszystkie pomieszczenia</button>}
+      <button type="button" className="quiet" data-guide="add-room" disabled={!addRoom} onClick={()=>addRoom?.()}><Icon name="Plus" size={15}/>Dodaj pomieszczenie</button>
+    </> : pending ? <button type="button" className="outline" data-guide="next-floor" onClick={()=>selectFloor(pending.floor.id)}>Uzupełnij · {pending.floor.name}</button>
+    : <small>Wszystkie rzuty gotowe</small>}
+  </section>;
+  const roomNavigation = roomsOpen && <RoomSidebar review={review} project={project} room={room} floor={floor} selectFloor={selectFloor} select={chooseRoom} addRoom={addRoom} edit={edit} upload={upload} busy={busy}/>;
   const asideOpen = step === 0 ? properties && !!room : details;
   const header = <div className="stage-toolbar">
     <button className="quiet floor-switch" aria-pressed={roomsOpen} title="Pomieszczenia i kondygnacje" onClick={() => setRoomsOpen(!roomsOpen)}>
       <Icon name="Layers" size={16}/><span>{floor?.name || 'Pomieszczenia'}{step === 2 && room ? ' · ' + room.name : ''}</span><Icon name="ChevronDown" size={14}/>
     </button>
     {step === 1 && <div className="view-switch">
-      <button aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
+      <button data-guide="functions" aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
       <button aria-pressed={details && tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
-      <button aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
+      <button data-guide="scenes" aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
     </div>}
     {(step !== 0 || room) && <button className="quiet inspector-toggle" aria-expanded={asideOpen}
       onClick={() => step === 0 ? setProperties(!properties) : setDetails(!details)}>
@@ -228,7 +278,7 @@ export function ProjectFlow(props: FlowProps) {
       {step === 1 && room?.planArea && <button className="quiet room-closeup" aria-pressed={zoomRoom} onClick={() => setZoomRoom(!zoomRoom)}><Icon name="Scan" size={16}/>{zoomRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={step === 1 && tools === 'functions' ? circuits : undefined}
-        floorId={floor?.id} roomId={room?.id} selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
+        floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
       {step === 0 && room && !properties && <button className="room-caption" title="Edytuj pomieszczenie" onClick={() => setProperties(true)}>
         <Icon name={roomIcon(room.name)} size={18}/><span>{room.name}</span>
         {room.area != null && <em>{room.area.toLocaleString('pl')} m²</em>}<Icon name="Pencil" size={14}/>

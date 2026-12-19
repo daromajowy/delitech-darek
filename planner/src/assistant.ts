@@ -1,5 +1,5 @@
 import { reviewItems, type ReviewItem } from './behavior';
-import { roomFloor } from './floors';
+import { roomChecks, roomFloor } from './floors';
 import { canWrite, homePorts } from './home-devices';
 import type { Project } from './model';
 
@@ -14,6 +14,8 @@ export const destinations: Record<Exclude<Destination, ReviewItem>, string> = {
 
 type Topic = { step: number; question: string; answer: string; to?: Destination };
 const topics: Topic[] = [
+  { step: 0, question: 'Jak potwierdzić komplet pomieszczeń na każdym piętrze?', to: 'rooms',
+    answer: 'Dla każdej kondygnacji z PDF dodaj pokoje, nadaj im nazwy i zaznacz obrysy. Porównaj je z rzutem, a potem wybierz „To wszystkie pomieszczenia”. Nowy pokój otworzy listę do ponownego potwierdzenia.' },
   { step: 0, question: 'Jak dodać rzut PDF?', to: 'rooms',
     answer: 'Wybierz kondygnację, kliknij „Dodaj rzut PDF” i wskaż stronę z planem. Możesz też zacząć od listy pomieszczeń i dodać plik później.' },
   { step: 0, question: 'Jak zaznaczyć pokój o nietypowym kształcie?', to: 'rooms',
@@ -32,6 +34,8 @@ const topics: Topic[] = [
     answer: 'Kliknij ołówek przy nazwie projektu. W ustawieniach projektu właściciel może udostępnić projekt administratorom Delitech i cofnąć dostęp. Przekazanie briefu nie zmienia uprawnień.' },
   { step: 1, question: 'Jak rozmieścić punkty dostępowe Wi-Fi?', to: 'home',
     answer: 'Wybierz integrację LAN lub Wi-Fi. Przeciągnij „Dodaj punkt dostępowy” na rzut. Strzałkami dopasuj położenie AP.' },
+  { step: 2, question: 'Jak zmieniać temperaturę klawiszami o 1°C?', to: 'controls',
+    answer: 'W kroku 02 wybierz Klimat, a potem Sterowanie temperaturą. W kroku 03 wybierz tę strefę jako cel klawisza. Przypisz +1°C i −1°C do dwóch klawiszy lub do naciśnięcia i przytrzymania. W symulacji wybierz temperaturę początkową.' },
   { step: 2, question: 'Jak przypisać kilka obwodów do klawisza?', to: 'controls',
     answer: 'Wybierz przycisk i klawisz. Przy krótkim naciśnięciu lub przytrzymaniu użyj plusa „Dodaj kilka”, zaznacz obwody lub sceny i ustaw działanie dla każdego wyboru.' },
   { step: 2, question: 'Jak włączyć przewietrzanie po wzroście wilgotności?', to: 'controls',
@@ -66,7 +70,10 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
     text: 'Wybierz „Dodaj pomieszczenie” lub skorzystaj z szablonu. Rzut PDF możesz wczytać także później.', to: 'rooms' };
   if (step === 0 && room) {
     if (hasPlan && !room.planArea) return { short: 'Oznacz pokój', title: `Zaznacz obrys · ${room.name}`,
-      text: 'Wybierz „Prostokąt” i przeciągnij od rogu do rogu. Przy nieregularnym kształcie użyj narzędzia „Wielokąt”.' };
+      text: 'Wybierz „Prostokąt” i kliknij dwa przeciwległe narożniki. Przy nieregularnym kształcie użyj narzędzia „Wielokąt”.' };
+    const pending = roomChecks(p).find(row=>!row.complete);
+    if (pending) return { short: 'Sprawdź pokoje', title: pending.floor.name + ' · obrysy ' + pending.marked + '/' + pending.rooms.length,
+      text: 'Dodaj i oznacz wszystkie pokoje na rzucie, następnie potwierdź komplet pomieszczeń na tej kondygnacji.',to:'rooms' };
     return { short: 'Wybierz obwody', title: 'Zaplanuj funkcje pomieszczenia',
       text: hasPlan ? 'Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
         : 'Możesz już dodać obwody bez rzutu. Jeśli masz PDF, wczytaj go w tym kroku i zaznacz obrys pokoju.', to: 'circuits' };

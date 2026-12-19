@@ -8,7 +8,7 @@ import { sceneChoiceLabels } from './scene-rooms';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
 import type { JungModule, Rockers } from './sensor-layout';
-import { exteriorControls, roofWindow } from './circuit-catalog';
+import { exteriorControls, roofWindow, temperatureControl, temperatureDown, temperatureUp } from './circuit-catalog';
 export { categoryIcon } from './circuit-catalog';
 export { finishes } from './panel-finishes';
 export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Zewnętrzne" | "Pozostałe";
@@ -61,7 +61,7 @@ export interface PlanView {
   centerY: number;
 }
 export interface FloorPlan { documentId: string; page: number }
-export interface Floor { id: string; name: string; plan?: FloorPlan }
+export interface Floor { id: string; name: string; plan?: FloorPlan; roomsConfirmed?: boolean }
 export interface TouchPage {
   id: string;
   name: string;
@@ -201,7 +201,7 @@ export const controls: Record<Category, string[]> = {
   ],
   Klimat: [
     "Ogrzewanie podłogowe",
-    "Grzejnik",
+    temperatureControl,
     "Klimatyzacja",
     "Wentylacja",
     "Do ustalenia",
@@ -531,7 +531,7 @@ export const attachmentUrl = (project: string, id: string) =>
   `index.php?api=file&project=${encodeURIComponent(project)}&id=${encodeURIComponent(id)}`;
 
 export const deviceTypes = ["Sensor KNX", "Przycisk", "Panel dotykowy", "Czujnik", "Inne"];
-export const keyActions = ["Włącz / wyłącz", "Włącz", "Wyłącz", "Ściemnianie", "Rozjaśnij", "Przyciemnij", "Otwórz / zamknij", "Otwórz", "Zamknij", "Stop", "Temperatura", "Uruchom scenę", "Inna funkcja", "Do ustalenia"];
+export const keyActions = ["Włącz / wyłącz", "Włącz", "Wyłącz", "Ściemnianie", "Rozjaśnij", "Przyciemnij", "Otwórz / zamknij", "Otwórz", "Zamknij", "Stop", "Temperatura", temperatureUp, temperatureDown, "Uruchom scenę", "Inna funkcja", "Do ustalenia"];
 
 // Assign once, so placing another circuit in an earlier room never changes a printed reference.
 export function numberPlacedCircuits(p: Project) {
@@ -552,6 +552,9 @@ export function numberPlacedCircuits(p: Project) {
 export function normalizeProject(source: Project): Project {
   const p = structuredClone(source);
   normalizeFloors(p);
+  for (const room of p.rooms) for (const circuit of room.circuits) {
+    if (circuit.kind === 'Klimat' && circuit.control === 'Grzejnik') circuit.control = temperatureControl;
+  }
   numberPlacedCircuits(p);
   assignRoomColors(p.rooms);
   let next = Math.max(1, p.nextPointNumber ?? 1, ...p.points.map(pt => Number(pt.code?.match(/^P(\d+)$/)?.[1] ?? 0) + 1));

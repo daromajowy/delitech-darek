@@ -11,7 +11,7 @@ export function Handoff({project,support,exportFile,downloadJson,upload,removeFi
                     <h3>Podsumowanie projektu</h3>
                     <button
                       className="quiet"
-                      onClick={() => exportFile("pdf")}
+                      data-guide="export-pdf" onClick={() => exportFile("pdf")}
                       disabled={busy}
                     >
                       <Icon name="Download" />

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoStart, chapterStart, lessons, practicePosition, resumeStep } from '../src/training';
+import { autoStart, chapterOf, trainingComplete, resumeStep } from '../src/training';
 import { panelArtwork, panelKeyZones } from '../src/panel-artwork';
 import { addControlPoint, exampleProject, newPoint, normalizeProject } from '../src/model';
 import { assembleFrame, emptyBinding, f40, f50, ff, keyLabel, moduleAt, modules, sensorLabel, splitFrame, variants, type JungModule } from '../src/sensor-layout';
@@ -10,13 +10,10 @@ import ExcelJS from 'exceljs';
 test('only an unclaimed account starts automatically; closing or finishing does not repeat the tour',()=>{
   assert.equal(autoStart(null),true);
   for (const n of [undefined,0,9,22]) assert.equal(autoStart(n),false);
-  assert.equal(lessons.length,22);
-  assert.deepEqual([0,1,2,3,4].map(chapterStart),[0,3,11,18,20]);
+  assert.equal(trainingComplete,22);
+  assert.deepEqual([0,3,11,18,20].map(chapterOf),[0,1,2,3,4]);
   assert.equal(resumeStep(9),9);
   for (const n of [null,NaN,1.3,22,47,-2]) assert.equal(resumeStep(n),0);
-  assert.equal(practicePosition(.75,.11,false),null);
-  const a=practicePosition(.2,.2,false)!, b=practicePosition(142/300,92/267,true)!;
-  assert.ok(a.every((v,i)=>Math.abs(v-b[i])<.001));
 });
 test('each physical module offers only catalogue layouts and all clickable areas are disjoint',()=>{
   for (const [sensor,counts] of [[f40,[1,2,3,4]],[f50,[2,4,6,8]],[ff,[4,8,8]]] as const) {

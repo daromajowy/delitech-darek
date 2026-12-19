@@ -1,5 +1,6 @@
 import { deviceAction, homeName, homePort, homePorts, readingPorts, readingCommand, readingDestination, zoneStateId, ruleText, type ReadingPort } from './home-devices';
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
+import { isTemperatureStep, temperatureUp } from './circuit-catalog';
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
@@ -120,7 +121,10 @@ export function orbitOptions(project: Project): OrbitOption[] {
         const commands = commandsOf(press).filter(cmd => cmd.target);
         if (!commands.length) return;
         const [command] = commands;
-        const names = commands.map(c => sceneLabels.get(c.target) || circuits.get(c.target)?.name || homePort(project, c.target)?.label || 'Odbiornik do ustalenia');
+        const names = commands.map(c => {
+          const name = sceneLabels.get(c.target) || circuits.get(c.target)?.name || homePort(project, c.target)?.label || 'Odbiornik do ustalenia';
+          return isTemperatureStep(c.action) ? name + (c.action===temperatureUp ? ' +1°C' : ' −1°C') : name;
+        });
         const target = names.length > 1 ? (binding.label || slot.key) + ' · ' + gestureCount(names.length) : names[0];
         const id = keyPressId(point.id, binding.id, hold);
         const gesture = hold ? 'Przytrzymanie' : slot.touch ? 'Dotknięcie' : 'Naciśnięcie';

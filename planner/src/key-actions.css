@@ -8,6 +8,10 @@
 .app .key-actions .key-actions-add {padding:7px 10px;border-radius:8px;border:1px solid var(--accent);background:var(--soft);color:var(--ink);font-weight:500;font-size:12px;gap:4px;white-space:nowrap}
 .key-actions-add svg,.key-picker header .small,.key-picker .quiet svg {color:var(--accent)}
 .key-action-row {min-width:0}
+.temperature-actions {grid-column:1/-1;display:flex;gap:6px;margin-top:5px}
+.app .temperature-actions button {flex:1;min-height:36px;border-radius:7px;background:var(--tile);color:var(--ink);border:1px solid var(--label-edge);font-size:13px;font-weight:500;justify-content:center}
+.app .temperature-actions button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--soft)}
+.app .temperature-actions button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
 .key-action-row.is-multi {display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:3px;margin:5px 0;padding:5px;background:var(--hover);border-radius:9px;border:1px solid var(--label-edge)}
 .app .key-action-row .action-fields,.app .key-action-row .field {margin:0;min-width:0}
 .app .key-action-row .field select {max-width:100%;width:100%;min-width:0;text-overflow:ellipsis}

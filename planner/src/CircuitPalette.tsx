@@ -4,7 +4,7 @@ import { Field, Icon, Select, Tool } from './components';
 import { homeCatalog, mountingRoom, type HomeDevice } from './home-devices';
 import { detectorKinds } from './detector-config';
 import type { Point } from './model';
-import { circuitIcon, exteriorControls, roofWindow } from './circuit-catalog';
+import { circuitIcon, exteriorControls, roofWindow, temperatureControl } from './circuit-catalog';
 import { categoryLabels, changeCircuitControl, circuitLimit, humiditySource, multiSource, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
@@ -52,7 +52,7 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
   const title = item ? `${item.name} · ${item.control} · ${code || 'Bez pozycji'}` : kind;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
-    aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
+    data-kind={kind} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
     onClick={() => tools.select(selected ? undefined : source)}>
     <Icon name="GripVertical" size={12}/>
     <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
@@ -129,6 +129,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       {kind === 'Osłony' && <CircuitPreset kind={kind} control={roofWindow} room={room} tools={tools}/>}
       {room.circuits.length >= circuitLimit && <small className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</small>}
       {kind === 'Klimat' && <>
+        <CircuitPreset kind={kind} control={temperatureControl} room={room} tools={tools}/>
         <ClimateSensorTile room={room} tools={tools} disabled={project.points.length >= 500}/>
         {project.points.length >= 500 && <small className="field-warning">W projekcie jest już 500 punktów.</small>}
       </>}
@@ -178,6 +179,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
         </Field>
         {kind === 'Zewnętrzne' && item.control === 'Furtka' && <p className="small muted">Otwarcie wysyła impuls do elektrozaczepu. Stan furtki wymaga osobnego sygnału.</p>}
         {kind === 'Osłony' && item.control === roofWindow && <p className="small muted">Otwórz, zamknij lub zatrzymaj okno. Do scen dodaj je osobno.</p>}
+        {kind === 'Klimat' && item.control === temperatureControl && <p className="small muted">W kroku 03 przypisz klawiszom +1°C i −1°C lub ustaw konkretną temperaturę.</p>}
         {integrated && <p className="small muted">Zakres sterowania zależy od wybranego modelu i sposobu połączenia.</p>}
         <details className="flow-details compact" open={current.parameters || undefined}>
           <summary>Parametry i priorytet<Icon name="ChevronDown" size={14}/></summary>

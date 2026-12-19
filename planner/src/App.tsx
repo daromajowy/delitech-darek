@@ -12,6 +12,7 @@ import {
 import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
 import { ProjectFlow } from './ProjectFlow';
+import { roomChecks, updateRoomChecks } from './floors';
 import { PlannerAssistant } from './PlannerAssistant';
 import { Training } from './TrainingDialog';
 import { useTraining } from './useTraining';
@@ -47,7 +48,9 @@ export function App() {
     [ready, setReady] = useState(false),
     [step, setStep] = useState(0);
   const [isAdmin,setIsAdmin] = useState(false);
+  const [exported,setExported] = useState(0);
   const [trainingStep,setTrainingStep] = useState<number|null>();
+  const [checkFloor,setCheckFloor] = useState<{id:string}>();
   const [bar,setBar] = useState<HTMLDivElement|null>(null);
   const access = useBackofficeAccess(project?.id, isAdmin);
   const [projects, setProjects] = useState<ProjectRow[]>([]),
@@ -82,6 +85,7 @@ export function App() {
   };
   const adopt = (p: Project) => {
     p = normalizeProject(p);
+    setCheckFloor(undefined);
     current.current = p;
     setProject(p);
     lastSaved.current = businessData(p);
@@ -182,6 +186,7 @@ export function App() {
       if (!p) return p;
       const copy = structuredClone(p);
       fn(copy);
+      updateRoomChecks(p,copy);
       current.current = copy;
       return copy;
     });
@@ -268,6 +273,7 @@ export function App() {
           ? await exports.buildPdf(p)
           : await exports.buildXlsx(p);
       download(blob, `${p.name.replace(/[^\p{L}\d_-]/gu, "_")}-KNX.${format}`);
+      setExported(count => count + 1);
       setNotice(`Przygotowano plik ${format.toUpperCase()}.`);
     } catch (e) {
       report(e);
@@ -351,7 +357,21 @@ export function App() {
       setBusy(false);
     }
   }
+  const pending = project && roomChecks(project).find(row => !row.complete);
+  const returnToRooms = () => {
+    if (!pending) return;
+    setStep(0);
+    setShowHandoff(false);
+    setCheckFloor({id: pending.floor.id});
+    setRoomId(pending.missing?.id ?? pending.rooms[0]?.id ?? '');
+    setNotice('');
+  };
+  useEffect(() => {
+    if (pending && step > 0) returnToRooms();
+  }, [step,pending?.floor.id]);
+  const openHandoff = () => pending ? returnToRooms() : setShowHandoff(true);
   const go = (n: number) => {
+    if (n > 0 && pending) { returnToRooms(); return; }
     setStep(n);
     setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -450,7 +470,7 @@ export function App() {
               <span>Wstecz</span>
             </button>
             {step < steps.length - 1 ? (
-              <button className="primary" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
+              <button className="primary" data-guide="next" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
                 <span>Dalej</span>
                 <Icon name="ArrowRight" />
               </button>
@@ -459,7 +479,7 @@ export function App() {
                 className="primary"
                 aria-label="Przekaż do konsultacji"
                 title="Przekaż do konsultacji"
-                onClick={() => setShowHandoff(true)}
+                onClick={openHandoff}
                 disabled={busy}
               >
                 <Icon name="FolderOpen" />
@@ -554,15 +574,15 @@ export function App() {
           <main className={`workspace step-${step} unified-workspace`}>
             <div className="stage-heading"><span>0{step + 1}</span><h2>{steps[step]}</h2></div>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+              <ProjectFlow checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
-                edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={() => setShowHandoff(true)}/>
+                edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
             </PlanAppearanceProvider>
           </main>
         </>
       )}
       <div ref={setBar} className="help-slot"/>
-      {training.start!==null && <Training start={training.start} save={training.save} exit={training.exit} appearance={appearance}/>}
+      {training.start!==null && !authExpired && <Training project={project} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} busy={busy} exported={exported} start={training.start} go={go}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
@@ -587,7 +607,7 @@ export function App() {
           <div className="row end project-setup-actions"><button className="primary" onClick={() => setShowProjectDetails(false)}>Gotowe</button></div>
         </div>
       </Modal>}
-      {showProjects && ready && !newProjectDraft && training.start===null && (
+      {showProjects && ready && !newProjectDraft && (
         <Modal title="Projekty zespołu" onClose={() => setShowProjects(false)}>
           <div className="row project-actions">
             <ThemeSwitch {...appearance}/>
@@ -607,7 +627,7 @@ export function App() {
               <Icon name="House" />
               Projekt przykładowy
             </button>
-            <button type="button" className="outline" onClick={()=>training.launch()}><Icon name="Play"/>Za rękę{training.progress ? ' · Wznów' : ''}</button>
+            {training.start===null && <button type="button" className="outline" onClick={()=>training.launch()}><Icon name="Play"/>Za rękę{training.progress ? ' · Wznów' : ''}</button>}
           </div>
           <div className="project-list">
             {projects.map((p) => (

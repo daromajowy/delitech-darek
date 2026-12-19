@@ -1,4 +1,5 @@
 import { commandsOf } from './key-commands';
+import { setpoints } from './circuit-catalog';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
 import type { Category, Placement, Point, Project, Room } from './model';
 import { accessPointLocation, isNetwork, type AccessPoint, type MonitoringCamera } from './access-points';
@@ -167,7 +168,7 @@ export function setReadingRule(p: Project, port: ReadingPort, rule: ReadingRule)
 // The sensor supplies the zone. Moving or duplicating it must never leave a stale room ID behind.
 export const zoneStateId = (target: string, roomId: string) => target + '/room/' + roomId;
 export function climateCommands(control: string) {
-  return ['Komfort', 'Eco', ...(control === 'Wentylacja' ? [] : Array.from({ length: 21 }, (_, i) => (i + 10) + '°C'))];
+  return ['Komfort', 'Eco', ...(control === 'Wentylacja' ? [] : setpoints)];
 }
 export function measurementFunctions(p: Project) {
   return [

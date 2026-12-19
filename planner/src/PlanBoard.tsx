@@ -58,7 +58,8 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, circuits, pinTools, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+export function PlanBoard({ project, drawRequest, circuits, pinTools, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+  drawRequest?: {roomId:string};
   circuits?: CircuitTools;
   pinTools?: PinTools;
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
@@ -225,17 +226,20 @@ export function PlanBoard({ project, circuits, pinTools, point, select, edit, up
     saveRoomArea({ documentId: docId, page: pageNumber, x: Math.min(corner.x, pos.x), y: Math.min(corner.y, pos.y), width, height });
   }
   const previousRooms = useRef(project.rooms);
+  const previousDrawRequest = useRef(drawRequest);
   useEffect(() => {
     const added = room && !previousRooms.current.some(r => r.id === room.id);
     previousRooms.current = project.rooms;
-    const startRoom = added && roomMode && !readOnly && docId && !room.planArea;
+    const requested = drawRequest !== previousDrawRequest.current && drawRequest?.roomId === roomId;
+    previousDrawRequest.current = drawRequest;
+    const startRoom = (added || requested) && roomMode && !readOnly && docId && room && !samePlan(room.planArea, floor?.plan);
     drawingMode(startRoom ? 'room' : 'pan');
-  }, [roomId, docId, pageNumber, readOnly, roomMode]);
+  }, [roomId, docId, pageNumber, readOnly, roomMode, drawRequest]);
   useEffect(() => {
     clearTimeout(timer.current); liveView.current = undefined;
     const changedPointWithinRoom = viewedContext.current?.roomId === roomId && viewedContext.current?.pointId !== point?.id;
     viewedContext.current = { roomId, pointId: point?.id };
-    const position = reviewFocus ?? (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
+    const position = reviewFocus ?? (roomMode && !readOnly ? floor?.plan : undefined) ?? (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
     if (position && project.attachments.some(a => a.id === position.documentId)) { setDocId(position.documentId); setPageNumber(position.page); }
     else if (floor) { setDocId(''); setPageNumber(1); }
   }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page, focusRoom, reviewFocus?.documentId, reviewFocus?.page]);
@@ -349,7 +353,7 @@ export function PlanBoard({ project, circuits, pinTools, point, select, edit, up
     if (transform.current) moveCamera(transform.current, size.width / 2 - pageWidth * targetScale * (targetView?.centerX ?? 0.5),
       size.height / 2 - pageHeight * targetScale * (targetView?.centerY ?? 0.5), targetScale, 460);
   }
-  return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} aria-label="Rzut architektoniczny">
+  return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} data-mode={mode} data-corners={corner ? 1 : vertices.length} data-ready={sheetReady} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
       {reviewPageNavigation || <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>}
       {reviewMode && reviewFocus && <button className="quiet" type="button" aria-pressed={followEffects} onClick={() => setFollowEffects(!followEffects)}><Icon name="Scan" size={16}/>{followEffects ? 'Pełny rzut' : 'Zbliż działanie'}</button>}
@@ -462,7 +466,7 @@ export function PlanBoard({ project, circuits, pinTools, point, select, edit, up
         <span>Upuść tutaj funkcję, aby dodać obwód.</span>
         <small>Po dodaniu PDF-u w kroku 01 możesz wskazać pozycję.</small>
       </div>}
-      {!docId && !(circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Opcjonalnie · możesz od razu przejść dalej</small></>}</div>}
+      {!docId && !(circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Bez PDF możesz pracować na liście pomieszczeń</small></>}</div>}
       {(loading || (page && !sheetReady)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
       {failure && <div className="plan-message error" role="alert">{failure}</div>}
       {pinTools?.placing && <div className="circuit-place-hint" role="status">

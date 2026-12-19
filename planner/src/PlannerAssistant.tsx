@@ -2,7 +2,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GraduationCap, RotateCcw } from 'lucide-react';
 import type { useTraining } from './useTraining';
-import { lessons } from './training';
 import { ArrowLeft, ArrowRight, Bug, CheckCircle2, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, Search, X } from 'lucide-react';
 import { ApiError, isDemo, request } from './api';
 import { destinations, helpTopics, steps, suggestion, type Destination } from './assistant';
@@ -117,7 +116,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
 
   const title = reference ? 'Zapisano zgłoszenie' : form ? form.title : 'Asystent';
   const Emblem = reference ? CheckCircle2 : form ? form.Icon : MessageCircleQuestionMark;
-  const train = (reset=false) => { close(); training.launch(reset); };
+  const train = (reset=false) => { close(); if(reset && project) navigate('rooms'); training.launch(reset); };
   return <>
     {bar && ready && tip && training.start===null && createPortal(<aside className="help-strip" aria-label="Podpowiedź asystenta">
       <button type="button" className="strip-tip" popoverTarget={panelId} title={tip.text}>
@@ -165,7 +164,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
         </div>
       </form> : <>
         <div className="help-training">
-          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Za rękę<small>{training.progress ? `Wznów · ${training.progress+1} z ${lessons.length}` : 'Szkolenie na przykładowym projekcie'}</small></span><ChevronRight size={16}/></button>
+          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Za rękę<small>{training.progress ? 'Wznów w projekcie' : 'Prowadź mnie w projekcie'}</small></span><ChevronRight size={16}/></button>
           {!!training.progress && <button type="button" onClick={()=>train(true)}><RotateCcw size={15}/>Od początku</button>}
         </div>
         {training.warning && <p role="status">Nie udało się potwierdzić zapisu postępu szkolenia na koncie.</p>}

@@ -5,7 +5,7 @@ export function ProjectDetails({project, edit}: {project:Project; edit:(fn:(p:Pr
  return (<div className="form-grid">
                     <Field label="Nazwa inwestycji" wide>
                       <input
-                        value={project.name}
+                        data-guide="project-name" value={project.name}
                         maxLength={180}
                         required
                         placeholder="np. Apartament na Mokotowie"

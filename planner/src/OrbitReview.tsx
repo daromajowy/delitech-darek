@@ -13,6 +13,7 @@ import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
 import { FrameTabs } from './SensorPicker';
 import { keyPosition } from './sensor-layout';
+import { hasSetpoint, isTemperatureStep, setpoints } from './circuit-catalog';
 import { orbitCommands, orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
 
@@ -106,9 +107,10 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const events = selected?.kind === 'sensor' ? sensors.filter(o => o.pointId === selected.pointId) : [];
   const initials = selected?.kind === 'key' ? orbitCommands(selected).flatMap(cmd => {
     const direct = findCircuit(project,cmd.target);
+    if (direct && hasSetpoint(direct) && isTemperatureStep(cmd.action)) return [{direct,initialValues:setpoints,temperature:true}];
     if (!direct || !['Włącz / wyłącz','Otwórz / zamknij','Rozjaśnij','Przyciemnij'].includes(cmd.action)) return [];
     const initialValues = initialStateOptions(direct);
-    return initialValues.length ? [{direct,initialValues}] : [];
+    return initialValues.length ? [{direct,initialValues,temperature:false}] : [];
   }) : [];
 
   function launch(option: OrbitOption, selectionId = option.id) {
@@ -175,7 +177,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     if (source && selected.kind === 'scene') fromDiagram(source.id);
     else launch(selected);
   };
-  return <section className="orbit-workspace" aria-label="Symulacja działania domu">
+  return <section className="orbit-workspace" data-played={played} aria-label="Symulacja działania domu">
     <div className="stage-toolbar">
       <button className="quiet" aria-expanded={devicesOpen} onClick={() => setDevicesOpen(!devicesOpen)}><Icon name="PanelTop" size={16}/>Urządzenia</button>
       <button className="quiet" aria-expanded={resultsOpen} onClick={() => setResultsOpen(!resultsOpen)}><Icon name="ListTree" size={16}/>Wynik{played && simulation.warnings.length > 0 && ` (${simulation.warnings.length})`}</button>
@@ -233,9 +235,9 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
               <DetectorConditions context={context} onChange={next => { setContext(next); setTrial(null); }}/>
               <button type="button" className="quiet" onClick={() => launch(selected)}><Play size={13}/>Sprawdź w tych warunkach</button>
             </details>}
-          {!!initials.length && <div className="key-initials">{initials.map(({direct,initialValues}) => <label className="orbit-initial" key={direct.id}>Stan początkowy w symulacji · {direct.name}
-            <select value={simulation.values[direct.id] ?? ''} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
-              <option value="" disabled>Wybierz stan</option>{[...new Set([...initialValues, ...(simulation.values[direct.id] ? [simulation.values[direct.id]] : [])])].map(value => <option key={value}>{value}</option>)}
+          {!!initials.length && <div className="key-initials">{initials.map(({direct,initialValues,temperature}) => <label className="orbit-initial" key={direct.id}>{temperature?'Temperatura zadana w symulacji':'Stan początkowy w symulacji'} · {direct.name}
+            <select value={temperature && !simulation.values[direct.id]?.endsWith('°C') ? '' : simulation.values[direct.id] ?? ''} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
+              <option value="" disabled>{temperature?'Wybierz °C':'Wybierz stan'}</option>{[...new Set([...initialValues, ...(simulation.values[direct.id] && (!temperature || simulation.values[direct.id].endsWith('°C')) ? [simulation.values[direct.id]] : [])])].map(value => <option key={value}>{value}</option>)}
             </select></label>)}</div>}
         </>}
       </div>

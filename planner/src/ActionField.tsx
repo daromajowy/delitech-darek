@@ -3,6 +3,7 @@ import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable 
 import { Field, Select } from './components';
 import { type Command } from './behavior';
 import { targets, type Project } from './model';
+import { temperatureDown, temperatureUp } from './circuit-catalog';
 
 export function ActionField({ project, value, change, label, scene = false, detector = false, roomId, usedTargets, compact = false }: {
   usedTargets?: Set<string>;
@@ -31,6 +32,11 @@ export function ActionField({ project, value, change, label, scene = false, dete
     {value.target && usedTargets?.has(value.target) && <small className="field-warning">Ten cel ma kilka działań w jednej scenie. Wybierz inny obwód lub usuń powtórzenie.</small>}
     {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie"><Select label={`${label}: działanie`} value={value.action} options={current} onChange={action => change({ ...value, action })}/></Field>}
     {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => change({ ...value, action: `${e.target.value}%` })}/><output>{value.action}</output></label>}
+    {options.includes(temperatureUp) && <div className="temperature-actions" role="group" aria-label="Zmiana temperatury zadanej">
+      {[temperatureDown, temperatureUp].map(action => <button key={action} type="button" aria-pressed={value.action===action}
+        aria-label={action===temperatureDown ? 'Zmniejsz temperaturę o 1°C' : 'Zwiększ temperaturę o 1°C'}
+        onClick={()=>change({...value,action})}>{action===temperatureDown?'−1°C':'+1°C'}</button>)}
+    </div>}
     {problem && <small className="field-warning">{problem}. Zapisane ustawienie pozostaje do poprawy.</small>}
   </div>;
 }

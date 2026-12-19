@@ -1,6 +1,6 @@
 import { controls, newCircuit, type Category, type Circuit, type Placement, type Project, type Room } from './model';
 import { roomFloor, samePlan } from './floors';
-import { roofWindow } from './circuit-catalog';
+import { roofWindow, temperatureControl } from './circuit-catalog';
 import { mountingRoom } from './home-devices';
 import { pointInPolygon, roomVertices } from './room-geometry';
 
@@ -13,8 +13,9 @@ export const isIntegration = (kind: Category) => ['Muzyka i kino', 'Ochrona i do
 
 function circuitName(room: Room, item: Circuit) {
   const {kind, control} = item;
-  const specific = (kind === 'Zewnętrzne' && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
-  const base = specific ? control : kind === 'Zewnętrzne' ? 'Obwód zewnętrzny' :
+  const temperature = kind === 'Klimat' && control === temperatureControl;
+  const specific = temperature || (kind === 'Zewnętrzne' && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
+  const base = temperature ? 'Temperatura' : specific ? control : kind === 'Zewnętrzne' ? 'Obwód zewnętrzny' :
     kind === 'Klimat' ? 'Strefa' : kind === 'Osłony' ? 'Osłona' : kind === 'Pozostałe' ? 'Obwód' : categoryLabels[kind];
   const names = new Set(room.circuits.filter(c => c.id !== item.id).map(c => c.name.trim().toLocaleLowerCase('pl')));
   if (specific && !names.has(base.toLocaleLowerCase('pl'))) return base;
@@ -31,7 +32,8 @@ export function createRoomCircuit(room: Room, kind: Category, control?: string):
 }
 
 export function changeCircuitControl(room: Room, item: Circuit, control: string) {
-  const updateName = (item.kind === 'Zewnętrzne' || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow)))
+  const updateName = (item.kind === 'Zewnętrzne' || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow))
+    || (item.kind === 'Klimat' && [item.control, control].includes(temperatureControl)))
     && item.name === circuitName(room, item);
   item.control = control;
   if (updateName) item.name = circuitName(room, item);

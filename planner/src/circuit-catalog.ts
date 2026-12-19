@@ -1,6 +1,14 @@
 import type { Category, Circuit } from './model';
 
 export const roofWindow = 'Siłownik okna dachowego';
+export const temperatureControl = 'Sterowanie temperaturą';
+export const setpointMin = 10, setpointMax = 30;
+export const setpoints = Array.from({length: setpointMax - setpointMin + 1}, (_,i) => (i + setpointMin) + '°C');
+// Use a hyphen for the stored command: the embedded PDF font lacks U+2212.
+export const temperatureUp = 'Temperatura +1°C', temperatureDown = 'Temperatura -1°C';
+export const isTemperatureStep = (action: string) => action === temperatureUp || action === temperatureDown;
+export const hasSetpoint = (c: Pick<Circuit,'kind'|'control'>) => c.kind === 'Klimat'
+  && [temperatureControl, 'Ogrzewanie podłogowe', 'Klimatyzacja', 'Grzejnik'].includes(c.control);
 export const exteriorControls = [
   'Podgrzewanie podjazdu', 'Podgrzewanie schodów', 'Brama wjazdowa', 'Furtka', 'Brama garażowa',
 ] as const;
