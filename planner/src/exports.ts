@@ -14,6 +14,11 @@ import { isLsTouch, touchPages, touchBindingLabel } from "./touch-pages";
 import { sceneLaunchLabels } from './agreements';
 import { sceneRoomsLabel } from './scene-rooms';
 
+// The embedded font can omit inequality signs. Keep the threshold unambiguous in print.
+function pdfCondition(value: string) {
+  return value.replaceAll('≥', 'co najmniej').replaceAll('≤', 'co najwyżej');
+}
+
 async function base64(url: string) {
   const r = await fetch(url);
   if (!r.ok)
@@ -229,11 +234,15 @@ export async function buildPdf(p: Project): Promise<Blob> {
     y = Math.max(top + 37, my + 3);
     if (pt.detector) {
       text(`Podłączenie: ${detectorConnections[pt.detector.connection]} · Ręczne pierwszeństwo: ${pt.detector.manualOverride ? 'tak' : 'nie'}`, 8);
-      table(['Zdarzenie i warunek', 'Obwód / scena', 'Reakcja'], pt.detector.rules.flatMap(rule =>
+      if (pt.detector.rules.length) table(['Zdarzenie i warunek', 'Obwód / scena', 'Reakcja'], pt.detector.rules.flatMap(rule =>
         (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
           [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action])), true);
-      if (!pt.detector.rules.length) text('Reakcje do ustalenia.', 8);
-      for (const port of pointReadings(p, pt)) text(port.field.name + ' · ' + measurementText(p, port), 8);
+      const readings = pointReadings(p, pt);
+      if (!pt.detector.rules.length && !readings.some(port => port.channel.rule)) text('Reakcje do ustalenia.', 8);
+      for (const port of readings) {
+        const description = pdfCondition(measurementText(p, port));
+        text(port.channel.rule ? description : port.field.name + ' · ' + description, 8);
+      }
       if (pt.notes) text(pt.notes, 8);
       continue;
     }
@@ -320,9 +329,9 @@ export async function buildPdf(p: Project): Promise<Blob> {
       title(homeName(d));
       table(["Parametr", "Ustalenia projektowe"], [
         ["Rodzaj", homeCatalog[d.kind].title],
-        ...homeDetails(p, d).map(field => [field.label, field.value]),
+        ...homeDetails(p, d).map(field => [field.label, pdfCondition(field.value)]),
         ...ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
-          .map(port => [port.field.name, homeFunctionDescription(p, port)]),
+          .map(port => [port.field.name, pdfCondition(homeFunctionDescription(p, port))]),
       ]);
       }
     }
@@ -555,6 +564,11 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   const aps = (p.homeDevices ?? []).flatMap(d => (d.accessPoints ?? []).map(ap =>
     [ap.code, ap.name, homeName(d), accessPointLocation(p, ap), ap.model, ap.notes,
       ap.placement?.x ?? '', ap.placement?.y ?? '']));
+  const cameras = (p.homeDevices ?? []).flatMap(d => (d.cameras ?? []).map(camera =>
+    [camera.code, camera.name, homeName(d), accessPointLocation(p, camera), camera.model, camera.notes,
+     camera.direction, camera.fov, camera.placement?.x ?? '', camera.placement?.y ?? '']));
+  if (cameras.length) sheet('Kamery', ['Numer', 'Nazwa', 'Integracja', 'Lokalizacja', 'Model', 'Montaż i zasilanie',
+    'Kierunek (° od góry, zgodnie z ruchem wskazówek zegara)', 'Kąt widzenia (°)', 'X', 'Y'], cameras);
   if (aps.length) sheet('Punkty dostępowe', ['Numer', 'Nazwa', 'Sieć', 'Lokalizacja', 'Model', 'Montaż i zasilanie', 'X', 'Y'], aps);
   sheet(
     "Do ustalenia",

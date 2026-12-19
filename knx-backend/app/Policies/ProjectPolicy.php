@@ -34,6 +34,6 @@ class ProjectPolicy
 
     public function share(User $u, Project $p): bool
     {
-        return $u->isAdmin() || ($u->active && $p->owner_id === $u->id);
+        return $u->active && $p->owner_id === $u->id;
     }
 }

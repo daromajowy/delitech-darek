@@ -1,10 +1,10 @@
 import { isIntegration } from './home-devices';
-import { accessPoints } from './access-points';
+import { accessPoints, cameras } from './access-points';
 import { Brand, Check, Files, Icon } from './components';
 import { issues, sensors, summary, type Project } from './model';
 import { isDemo } from './api';
-export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
- project:Project; exportFile:(format:'pdf'|'xlsx')=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
+export function Handoff({project,support,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
+ project:Project; support:boolean; exportFile:(format:'pdf'|'xlsx')=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
 }) { return (<div className="brief-layout">
                 <section className="brief-preview">
                   <div className="row spread">
@@ -41,6 +41,7 @@ export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,
                         Obwody: summary(project).circuits,
                         ...(project.homeDevices?.some(d => !isIntegration(d)) ? { 'Urządzenia domu': project.homeDevices.filter(d => !isIntegration(d)).length } : {}),
                         ...(project.homeDevices?.some(isIntegration) ? { 'Integracje projektu': project.homeDevices.filter(isIntegration).length } : {}),
+                        ...(cameras(project).length ? { Kamery: cameras(project).length } : {}),
                         ...(accessPoints(project).length ? { 'Punkty dostępowe': accessPoints(project).length } : {}),
                         Sterowanie: summary(project).points,
                         Sceny: summary(project).scenes,
@@ -173,10 +174,11 @@ export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,
                       )}
                     </div>
                   </details>
+                  {support ? <p className="small muted">Dostęp do edycji nie obejmuje przekazania briefu za projektanta.</p> : <>
                   <h3>Przekazanie do zespołu</h3>{isDemo && <p className="inline-info">Podgląd GitHub: eksport działa, przekazanie wymaga konta w aplikacji produkcyjnej.</p>}
                   <p className="small muted">
                     Przekaż aktualną wersję do konsultacji, także z otwartymi ustaleniami. To nie
-                    jest zamówienie ani wysyłka e-mail.
+                    jest zamówienie ani wysyłka e-mail. Administratorom Delitech dostęp nadaje właściciel w ustawieniach projektu.
                   </p>
                   <Check
                     label="Potwierdzam przekazanie danych projektu do przygotowania konsultacji i wyceny."
@@ -190,7 +192,7 @@ export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,
                   >
                     <Icon name="Send" />
                     Przekaż brief
-                  </button>
+                  </button></>}
                   {project.submissions.length > 0 && (
                     <section className="receipt">
                       <Icon name="CircleCheck" />

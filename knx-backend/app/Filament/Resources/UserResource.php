@@ -33,8 +33,10 @@ class UserResource extends Resource
     {
         return $schema->components([
             TextInput::make('name')->label('Imię i nazwisko')->required()->maxLength(200),
-            TextInput::make('email')->label('E-mail')->email()->required()->unique(ignoreRecord: true)->maxLength(200)->dehydrateStateUsing(fn ($state) => strtolower(trim($state))),
-            TextInput::make('password')->label('Hasło')->password()->autocomplete('new-password')->rule(Password::min(12)->letters()->numbers())->dehydrated(fn ($state) => filled($state))->required(fn (string $operation) => $operation === 'create')->helperText('Minimum 12 znaków, litery i cyfry. Przy edycji pozostaw puste, aby zachować hasło.'),
+            TextInput::make('email')->label('E-mail')->email()->required()
+                ->disabled(fn (?User $record) => $record && ! $record->is(auth()->user()))->unique(ignoreRecord: true)->maxLength(200)->dehydrateStateUsing(fn ($state) => strtolower(trim($state))),
+            TextInput::make('password')->label('Hasło')->password()
+                ->visible(fn (?User $record) => ! $record || $record->is(auth()->user()))->autocomplete('new-password')->rule(Password::min(12)->letters()->numbers())->dehydrated(fn ($state) => filled($state))->required(fn (string $operation) => $operation === 'create')->helperText('Minimum 12 znaków, litery i cyfry. Przy edycji pozostaw puste, aby zachować hasło.'),
             Select::make('role')->label('Rola')->options(['member' => 'Projektant', 'admin' => 'Administrator'])->default('member')->required()->disabled(fn (?User $record) => $record?->id === auth()->id()),
             Toggle::make('active')->label('Zezwól na logowanie')->default(true)
                 ->visible(fn (string $operation): bool => $operation === 'create'),

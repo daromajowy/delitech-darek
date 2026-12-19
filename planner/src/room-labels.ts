@@ -59,7 +59,7 @@ export function layoutRoomLabels(sheet: HTMLElement, areas: RoomPlanArea[]) {
   const frame = sheet.getBoundingClientRect();
   if (!frame.width || !frame.height) return;
   const pixels = (p: PlanVertex) => ({ x: p.x * frame.width, y: p.y * frame.height });
-  const occupied = Array.from(sheet.querySelectorAll('.plan-marker, .circuit-pin'), pin => {
+  const occupied = Array.from(sheet.querySelectorAll('.plan-marker, .circuit-pin, .camera-handle'), pin => {
     const r = pin.getBoundingClientRect();
     const outline = pin.matches('.selected, [data-affected=true]') ? 4 : 0;
     return {

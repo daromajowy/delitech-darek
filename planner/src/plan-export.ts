@@ -2,7 +2,8 @@ import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } 
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
 import { markerColors } from './room-colors';
-import { accessPointRoom, accessPoints } from './access-points';
+import { accessPointRoom, accessPoints, cameras } from './access-points';
+import { cameraRadius, cameraRay, sectorPath } from './camera-geometry';
 import { circuitCodes } from './circuit-plan';
 import type { Project } from "./model";
 
@@ -14,6 +15,7 @@ function pdfColor(hex: string) {
 export async function appendPlans(brief: Blob, project: Project): Promise<Blob> {
   const codes = circuitCodes(project);
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
+  const placedCameras = cameras(project).filter(camera => camera.placement);
   const markers = [
     ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
       placement: c.placement, code: codes.get(c.id), colors: markerColors(r, 'circuit'), detector: false,
@@ -21,7 +23,7 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
     ...(project.homeDevices ?? []).filter(d => d.kind === 'humidity' && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
     })),
-    ...accessPoints(project).filter(ap => ap.placement).map(ap => ({
+    ...[...accessPoints(project), ...placedCameras].filter(ap => ap.placement).map(ap => ({
       placement: ap.placement, code: ap.code, colors: markerColors(accessPointRoom(project, ap), 'point'), detector: false,
     })),
     ...project.points.map(p => ({
@@ -61,6 +63,20 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
         const page = await pdf.getPage(n + 1), view = page.getViewport({ scale: 1 });
         const rotation = copy.getRotation().angle;
         const angle = rotation * Math.PI / 180;
+        // Draw fields below all labels. Use viewport coordinates so direction follows rotated or cropped plans.
+        for (const camera of placedCameras) {
+          const pos = camera.placement!;
+          if (pos.documentId !== id || pos.page !== n + 1) continue;
+          const vx = pos.x * view.width, vy = pos.y * view.height;
+          const [x,y] = view.convertToPdfPoint(vx,vy);
+          const ray = cameraRay(camera.direction, cameraRadius(view.width,view.height));
+          const [endX,endY] = view.convertToPdfPoint(vx + ray.x, vy + ray.y);
+          const radius = Math.hypot(endX - x, endY - y);
+          const color = pdfColor(markerColors(accessPointRoom(project,camera),'point').backgroundColor);
+          copy.drawSvgPath(sectorPath(camera,radius), { x, y, rotate: degrees(rotation), color, opacity:.15,
+            borderColor:color, borderWidth:.8, borderOpacity:.85 });
+          copy.drawLine({start:{x,y},end:{x:endX,y:endY}, color, thickness:.7, dashArray:[3,2]});
+        }
         for (const point of markers.filter(p => p.placement?.documentId === id && p.placement.page === n + 1)) {
           const pos = point.placement!, code = point.code || "P?";
           if (![pos.x, pos.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) throw new Error(`Nieprawidłowa pozycja ${code}.`);

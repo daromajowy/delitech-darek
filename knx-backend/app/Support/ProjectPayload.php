@@ -141,6 +141,7 @@ final class ProjectPayload
         $commands = HomeDevices::validate($p, $roomIds, $circuits, $targets, $addId, $text);
         $sceneIds = array_diff_key($targets, $circuits);
         $targets += $commands;
+        $measurementCommands = HomeDevices::measurementCommands($p, $commands);
         // The first command is stored in the legacy fields. Extra commands belong to
         // a single press, never to a scene action or a detector reaction.
         $validateExtra = function (array $press, bool $isKey) use ($targets, $commands, $text) {
@@ -236,35 +237,43 @@ final class ProjectPayload
             $position($p['planView'], true);
         }
         $rooms = array_column($p['rooms'], null, 'id');
-        $apNumbers = [];
+        $pinNumbers = ['accessPoints' => [], 'cameras' => []];
         foreach ($p['homeDevices'] ?? [] as $device) {
-            if (array_key_exists('accessPoints', $device)) {
-                if (! in_array($device['kind'], ['lan', 'wifi'], true) || ! is_array($device['accessPoints']) || ! array_is_list($device['accessPoints'])) {
-                    self::fail('Punkty dostępowe można dodać do integracji LAN lub Wi-Fi.');
+            foreach (['accessPoints' => 'AP', 'cameras' => 'K'] as $group => $prefix) {
+                if (! array_key_exists($group, $device)) {
+                    continue;
                 }
-                foreach ($device['accessPoints'] as $ap) {
-                    if (! is_array($ap) || count($apNumbers) >= 250) {
-                        self::fail('Nieprawidłowa lista punktów dostępowych.');
+                $kinds = $group === 'cameras' ? ['monitoring'] : ['lan', 'wifi'];
+                if (! in_array($device['kind'], $kinds, true) || ! is_array($device[$group]) || ! array_is_list($device[$group])) {
+                    self::fail($group === 'cameras' ? 'Kamery można dodać do integracji z monitoringiem.' : 'Punkty dostępowe można dodać do integracji LAN lub Wi-Fi.');
+                }
+                foreach ($device[$group] as $pin) {
+                    if (! is_array($pin) || count($pinNumbers[$group]) >= 250) {
+                        self::fail('Nieprawidłowa lista punktów integracji.');
                     }
-                    $addId($ap['id'] ?? null);
-                    $text($ap, ['code', 'name', 'model', 'notes']);
-                    if (! preg_match('/^AP-[0-9]{2,6}$/D', $ap['code'])) {
-                        self::fail('Nieprawidłowy numer punktu dostępowego.');
+                    $addId($pin['id'] ?? null);
+                    $text($pin, ['code', 'name', 'model', 'notes']);
+                    if (! preg_match('/^'.$prefix.'-([0-9]{2,6})$/D', $pin['code'], $matches)) {
+                        self::fail('Nieprawidłowy numer punktu integracji.');
                     }
-                    $number = (int) substr($ap['code'], 3);
-                    if ($number < 1 || isset($apNumbers[$number])) {
-                        self::fail('Numer punktu dostępowego musi być unikalny.');
+                    $number = (int) $matches[1];
+                    if ($number < 1 || isset($pinNumbers[$group][$number])) {
+                        self::fail('Numer punktu integracji musi być unikalny.');
                     }
-                    $apNumbers[$number] = true;
-                    if (array_key_exists('placement', $ap)) {
-                        $pos = $ap['placement'];
+                    $pinNumbers[$group][$number] = true;
+                    if ($group === 'cameras' && (! is_int($pin['direction'] ?? null) || $pin['direction'] < 0 || $pin['direction'] >= 360
+                        || ! is_int($pin['fov'] ?? null) || $pin['fov'] < 1 || $pin['fov'] > 360)) {
+                        self::fail('Podaj kierunek kamery od 0° do 359° i kąt widzenia od 1° do 360°.');
+                    }
+                    if (array_key_exists('placement', $pin)) {
+                        $pos = $pin['placement'];
                         if (! is_array($pos) || ! is_string($pos['floorId'] ?? null)) {
-                            self::fail('Punkt dostępowy wymaga rzutu kondygnacji.');
+                            self::fail('Pozycja wymaga rzutu kondygnacji.');
                         }
                         $position($pos);
                         $drawing = $floors[$pos['floorId']]['plan'] ?? null;
                         if (! $drawing || $pos['documentId'] !== $drawing['documentId'] || $pos['page'] !== $drawing['page']) {
-                            self::fail('Punkt dostępowy nie pasuje do rzutu kondygnacji.');
+                            self::fail('Pozycja nie pasuje do rzutu kondygnacji.');
                         }
                     }
                 }
@@ -283,10 +292,12 @@ final class ProjectPayload
                 self::fail('Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.');
             }
         }
-        if ($apNumbers || array_key_exists('nextAccessPointNumber', $p)) {
-            $next = $p['nextAccessPointNumber'] ?? null;
-            if (! is_int($next) || $next <= max([0, ...array_keys($apNumbers)]) || $next > 1000000) {
-                self::fail('Nieprawidłowa numeracja punktów dostępowych.');
+        foreach (['accessPoints' => 'nextAccessPointNumber', 'cameras' => 'nextCameraNumber'] as $group => $counter) {
+            if ($pinNumbers[$group] || array_key_exists($counter, $p)) {
+                $next = $p[$counter] ?? null;
+                if (! is_int($next) || $next <= max([0, ...array_keys($pinNumbers[$group])]) || $next > 1000000) {
+                    self::fail('Nieprawidłowa numeracja punktów integracji.');
+                }
             }
         }
         foreach ($p['rooms'] as $room) {
@@ -339,7 +350,7 @@ final class ProjectPayload
                 if (! is_array($rules) || ! array_is_list($rules) || count($rules) > 16) {
                     self::fail('Czujnik może mieć do 16 reakcji.');
                 }
-                HomeDevices::validateMeasurements($detector, $sceneIds);
+                HomeDevices::validateMeasurements($detector, $sceneIds, $measurementCommands);
                 $events = in_array($detector['kind'], ['motion', 'presence', 'multi'], true) ? ['detected', 'absent'] : ['opened', 'closed'];
                 foreach ($rules as $rule) {
                     $addId($rule['id'] ?? null);

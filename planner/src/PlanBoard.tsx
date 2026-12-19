@@ -1,5 +1,6 @@
-import { AccessPointPin, type APTools } from './AccessPoints';
-import type { APSource } from './access-points';
+import { IntegrationPin, type PinTools } from './AccessPoints';
+import { integrationPins, accessPointRoom, type PinSource } from './access-points';
+import { CameraField } from './CameraField';
 import { pointIcon } from './detector-config';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
@@ -57,9 +58,9 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, circuits, apTools, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+export function PlanBoard({ project, circuits, pinTools, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
   circuits?: CircuitTools;
-  apTools?: APTools;
+  pinTools?: PinTools;
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; dragging: boolean;
   floorId?: string; roomId?: string; selectRoom?: (id: string) => void; roomMode?: boolean; previewScene?: Project['scenes'][number]; readOnly?: boolean; focusRoom?: boolean;
@@ -79,7 +80,7 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
   const [mode, setMode] = useState<"pan" | "place" | "room" | "polygon">("pan");
   const [corner, setCorner] = useState<PlanVertex | null>(null);
   const [vertices, setVertices] = useState<PlanVertex[]>([]);
-  const pointer = usePlanPointer(!readOnly || !!circuits || !!apTools);
+  const pointer = usePlanPointer(!readOnly || !!circuits || !!pinTools);
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -256,20 +257,20 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
     const ratio = next / ref.state.scale;
     moveCamera(ref, size.width / 2 - (size.width / 2 - ref.state.positionX) * ratio, size.height / 2 - (size.height / 2 - ref.state.positionY) * ratio, next, 180);
   }
-  function dropAP(source: APSource, x: number, y: number) {
+  function dropIntegrationPin(source: PinSource, x: number, y: number) {
     const hit = Number.isFinite(x) && Number.isFinite(y) && sheet.current?.contains(document.elementFromPoint(x,y));
     const pos = hit && sheet.current && sheetReady && samePlan(floor?.plan, plan) && normalizedDrop(x,y,sheet.current.getBoundingClientRect());
-    apTools?.put(source, pos ? { ...plan, ...pos } : undefined);
+    pinTools?.put(source, pos ? { ...plan, ...pos } : undefined);
   }
   useDndMonitor({
     onDragStart(event) {
-      if (event.active.data.current?.ap) { apTools?.cancel(); apTools?.setDrag(event.active.data.current.ap); }
+      if (event.active.data.current?.integrationPin) { pinTools?.cancel(); pinTools?.setDrag(event.active.data.current.integrationPin); }
     },
-    onDragCancel(event) { if (event.active.data.current?.ap) apTools?.cancel(); },
+    onDragCancel(event) { if (event.active.data.current?.integrationPin) pinTools?.cancel(); },
     onDragEnd(event) {
-    if (event.active.data.current?.ap) {
+    if (event.active.data.current?.integrationPin) {
       const at = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
-      dropAP(event.active.data.current.ap, at.x, at.y);
+      dropIntegrationPin(event.active.data.current.integrationPin, at.x, at.y);
       return;
     }
     const id = event.active.data.current?.pointId as string | undefined;
@@ -290,10 +291,10 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
     // Font loading, responsive pin captions and scene results can resize
     // individual items even when the transform and the sheet stay unchanged.
     const observer = new ResizeObserver(update);
-    node.querySelectorAll('.room-label, .plan-marker, .circuit-pin').forEach(el => observer.observe(el));
+    node.querySelectorAll('.room-label, .plan-marker, .circuit-pin, .camera-handle').forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points, project.homeDevices,
-    point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id, circuits?.sensor?.id]);
+    pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : action.action]));
@@ -305,7 +306,7 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
     markers.filter(p => litPoints.has(p.id)).map(p => p.placement!), size, pageWidth, pageHeight, fit) : undefined;
   const drawing = mode === 'room' || mode === 'polygon';
   const svgPoints = (points: PlanVertex[]) => points.map(p => `${p.x * pageWidth},${p.y * pageHeight}`).join(' ');
-  const positioning = !!circuits?.placing || !!apTools?.placing;
+  const positioning = !!circuits?.placing || !!pinTools?.placing;
   const aiming = mode !== 'pan' || positioning || dragging;
   const roomArea = room?.planArea;
   const areaView = focusRoom && roomArea?.documentId === docId && roomArea.page === pageNumber ? {
@@ -379,9 +380,9 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
       </div>}
     </div>}
     <div className={`plan-canvas ${aiming ? "placing" : ""} ${drawing ? "drawing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
-      if (apTools?.placing && e.target === container.current && e.key === 'Enter') {
+      if (pinTools?.placing && e.target === container.current && e.key === 'Enter') {
         e.preventDefault();
-        if (sheetReady && samePlan(floor?.plan, plan)) apTools.put(apTools.placing, { ...plan, x: .5, y: .5 });
+        if (sheetReady && samePlan(floor?.plan, plan)) pinTools.put(pinTools.placing, { ...plan, x: .5, y: .5 });
         return;
       }
       if (circuits?.placing && e.target === container.current && e.key === 'Enter') {
@@ -396,7 +397,7 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
-        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "room-outline"], velocityDisabled: true }}
+        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle", "room-outline"], velocityDisabled: true }}
         doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={persistView}
         onInit={ref => setScale(ref.state.scale)}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
@@ -406,7 +407,7 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
               e.stopPropagation();
               if (!e.detail) return;
               const { x, y } = clickPosition(e.nativeEvent, pointer.current.last);
-              if (apTools?.placing) dropAP(apTools.placing, x, y);
+              if (pinTools?.placing) dropIntegrationPin(pinTools.placing, x, y);
               else if (circuits?.placing) circuitDrop.placeAt(x, y);
               else if (mode === 'place' && point) place(point.id, x, y);
               else if (drawing) markRoom(x, y, pointer.current.last?.pointerType === 'touch');
@@ -419,6 +420,17 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
             </svg>
+            {project.homeDevices?.flatMap(device => (device.cameras ?? []).map(camera => {
+              const pos = camera.placement;
+              if (!pos || (floor && pos.floorId !== floor.id) || !samePlan(pos, plan)) return null;
+              const active = pinTools?.editor === device.id && pinTools.active === camera.id && !aiming;
+              return <CameraField key={camera.id} width={pageWidth} height={pageHeight} scale={scale} camera={camera}
+                color={markerColors(accessPointRoom(project,camera), 'point').borderColor}
+                adjust={active ? lens => edit(p => {
+                  const target = p.homeDevices?.find(d => d.id === device.id)?.cameras?.find(c => c.id === camera.id);
+                  if (target) { target.direction = lens.direction; target.fov = lens.fov; }
+                }) : undefined}/>;
+            }))}
             {markedRooms.map(r => {
               const effects = activeFocus?.roomEffects?.[r.id] ?? r.circuits.flatMap(c => preview.has(c.id) ? [preview.get(c.id)!] : []);
               return <span key={r.id} data-room-id={r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-label ${r.id === roomId ? 'selected' : ''}`} style={{ ...roomColorStyle(r), width: 'max-content', transform: `translate(-50%, -50%) scale(${1 / scale})` }}>
@@ -432,8 +444,8 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
               ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
                   position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}
-            {project.homeDevices?.flatMap(d => d.accessPoints?.map(ap => ap.placement && (!floor || ap.placement.floorId === floor.id) && samePlan(ap.placement, plan)
-              ? <AccessPointPin key={ap.id} ap={ap} networkId={d.id} project={project} tools={apTools} scale={scale}/> : null) ?? [])}
+            {project.homeDevices?.flatMap(d => integrationPins(d).map(item => item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
+              ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
             {project.homeDevices?.map(d => {
               const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
               if (d.kind !== 'humidity' || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
@@ -453,16 +465,16 @@ export function PlanBoard({ project, circuits, apTools, point, select, edit, upl
       {!docId && !(circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Opcjonalnie · możesz od razu przejść dalej</small></>}</div>}
       {(loading || (page && !sheetReady)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
       {failure && <div className="plan-message error" role="alert">{failure}</div>}
-      {apTools?.placing && <div className="circuit-place-hint" role="status">
-        <span>Wskaż punkt dostępowy na rzucie lub naciśnij Enter</span>
-        <button type="button" className="quiet" onClick={apTools.cancel}>Anuluj</button>
+      {pinTools?.placing && <div className="circuit-place-hint" role="status">
+        <span>Wskaż {pinTools.placing.kind === 'camera' ? 'kamerę' : 'punkt dostępowy'} na rzucie lub naciśnij Enter</span>
+        <button type="button" className="quiet" onClick={pinTools.cancel}>Anuluj</button>
       </div>}
       {circuits?.placing && <div className="circuit-place-hint" role="status">
         <span>{assignedPage ? 'Wskaż miejsce na rzucie lub naciśnij Enter' : 'Wróć do strony przypisanej do pokoju.'}</span>
         <button type="button" className="quiet" onClick={circuits.cancel}>Anuluj</button>
       </div>}
       {page && <div className="plan-floating-tools">
-        <button className={`tool ${!aiming ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={!aiming} onClick={() => { circuits?.cancel(); apTools?.cancel(); drawingMode("pan"); }}><Icon name="Hand"/></button>
+        <button className={`tool ${!aiming ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={!aiming} onClick={() => { circuits?.cancel(); pinTools?.cancel(); drawingMode("pan"); }}><Icon name="Hand"/></button>
         {!readOnly && !roomMode && <button className={`tool ${mode === "place" ? "selected" : ""}`} disabled={!point} title="Wskaż pozycję wybranego punktu" aria-label="Wskaż pozycję wybranego punktu" aria-pressed={mode === "place"} onClick={() => drawingMode("place")}><Icon name="MapPinPlus"/></button>}
         <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
         <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>

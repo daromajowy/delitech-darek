@@ -1,5 +1,5 @@
 import type { DetectorSimulation } from './detector-behavior';
-import { homePorts } from './home-devices';
+import { homePorts, zoneStateId } from './home-devices';
 import { roomFloor } from './floors';
 import type { FloorPlan, Project, Room } from './model';
 
@@ -45,10 +45,14 @@ export function reviewPlanTargets(project: Project, result?: DetectorSimulation,
 
   const changed = new Set(result.changed);
   const executed = new Set([...changed, ...Object.keys(result.controlEffects ?? {})]);
-  const shared = homePorts(project).filter(port => executed.has(port.id));
+  const ports = homePorts(project);
+  const shared = ports.filter(port => executed.has(port.id));
+  const zoned = ports.filter(port => port.device.kind === 'ventilation' && port.channel.key === 'mode');
   for (const room of project.rooms) {
     const circuits = [
       ...room.circuits.filter(circuit => executed.has(circuit.id)),
+      ...zoned.filter(port => executed.has(zoneStateId(port.id,room.id)))
+        .map(port => ({id:zoneStateId(port.id,room.id),name:'Rekuperacja · ' + port.device.code})),
       ...shared.filter(port => port.device.roomIds.includes(room.id)).map(port => ({ id: port.id, name: port.label })),
     ];
     if (!circuits.length) continue;

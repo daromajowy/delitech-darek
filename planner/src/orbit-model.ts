@@ -1,4 +1,4 @@
-import { deviceAction, homeName, homePort, homePorts, readingPorts, ruleText, type ReadingPort } from './home-devices';
+import { deviceAction, homeName, homePort, homePorts, readingPorts, readingCommand, readingDestination, zoneStateId, ruleText, type ReadingPort } from './home-devices';
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
@@ -136,15 +136,16 @@ export function orbitOptions(project: Project): OrbitOption[] {
     });
   }
   for (const port of readingPorts(project)) {
-    const target = port.channel.rule?.sceneId;
-    if (!target || !sceneMap.has(target)) continue;
+    const command = readingCommand(project,port);
+    if (!command) continue;
+    const target = command.target;
     const id = 'reading:' + port.id;
     const { code, title, place, field, icon } = port;
     const source = {id, code, device: title, place, key: field.name,
       gesture: ruleText(port).split(' · ')[0].slice(field.name.length).trim(), icon, touch: false};
-    devices.push({kind:'reading', id, title: field.name, detail: code + ' · ' + title + ' · ' + sceneLabels.get(target),
-      port, icon, source, command: {target,action:startScene}});
-    sceneSensorCounts.set(target, (sceneSensorCounts.get(target) ?? 0) + 1);
+    devices.push({kind:'reading', id, title: field.name, detail: code + ' · ' + title + ' · ' + (sceneLabels.get(target) ?? readingDestination(project,port)),
+      port, icon, source, command, pointId:port.measurement ? port.ownerId : undefined});
+    if (sceneMap.has(target)) sceneSensorCounts.set(target, (sceneSensorCounts.get(target) ?? 0) + 1);
   }
   return [
     ...project.scenes.map(scene => ({
@@ -200,6 +201,7 @@ export function orbitCommands(option: OrbitOption): Command[] {
 
 export function orbitModel(project: Project, options: OrbitOption[], selected: OrbitOption, result?: DetectorSimulation): OrbitModel {
   const sensor = selected.kind === 'sensor';
+  const zone = selected.kind === 'reading' && selected.port.channel.rule?.command?.scope === 'room' ? selected.port.roomId : undefined;
   const roots = orbitCommands(selected);
   const group = selected.kind === 'key' && roots.length > 1 ? {
     count: roots.length,
@@ -223,14 +225,15 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
   const ports = homePorts(project);
   for (const device of project.homeDevices ?? []) {
     const effects = ports.filter(port => port.device.id === device.id && actions.has(port.id)).map(port => {
-      const executed = result?.changed.includes(port.id);
+      const stateId = zone ? zoneStateId(port.id,zone) : port.id;
+      const executed = result?.changed.includes(stateId);
       const value = result
-        ? executed ? result.values[port.id] || 'Poprzedni tryb nieznany'
-          : ['Bez zmiany', result.values[port.id]].filter(Boolean).join(' · ')
+        ? executed ? result.values[stateId] || 'Poprzedni tryb nieznany'
+          : ['Bez zmiany', result.values[stateId]].filter(Boolean).join(' · ')
         : [...actions.get(port.id)!].map(action => deviceAction(port,action)).join(' · ');
       return { label: port.field.name, category: port.category, value, icon: port.icon, executed };
     });
-    if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: device.roomIds, icon: effects[0].icon, effects});
+    if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: zone ? [zone] : device.roomIds, icon: effects[0].icon, effects});
   }
   return { kind: selected.kind, ...(group ? {group} : {}), title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
     icon: selected.icon, inputs: sources.flatMap(option => option.source ?? []), rooms };

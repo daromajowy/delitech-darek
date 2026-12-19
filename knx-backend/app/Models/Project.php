@@ -18,7 +18,8 @@ class Project extends Model
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'revision' => 'integer'];
+        return ['payload' => 'array', 'revision' => 'integer', 'owner_id' => 'integer',
+            'backoffice_shared_at' => 'datetime', 'backoffice_access_version' => 'integer'];
     }
 
     public function owner(): BelongsTo
@@ -51,16 +52,34 @@ class Project extends Model
         if (! $user->active) {
             return $q->whereRaw('1 = 0');
         }
-        if ($user->isAdmin()) {
-            return $q;
-        }
 
-        return $q->where(fn (Builder $s) => $s->where('owner_id', $user->id)->orWhereHas('members', fn (Builder $m) => $m->where('users.id', $user->id)));
+        return $q->where(function (Builder $visible) use ($user) {
+            $visible->where('owner_id', $user->id);
+            if ($user->isAdmin()) {
+                // Older collaborator entries must never substitute for the owner's explicit grant.
+                $visible->orWhereNotNull('backoffice_shared_at');
+            } else {
+                $visible->orWhereHas('members', fn (Builder $m) => $m->where('users.id', $user->id));
+            }
+        });
     }
 
     public function canEdit(User $user): bool
     {
-        return $user->active && ($user->isAdmin() || $this->owner_id === $user->id || $this->members()->whereKey($user->id)->exists());
+        return $this->exists && self::accessibleTo($user)->whereKey($this->id)->exists();
+    }
+
+    /** Access is independent of the editable project and all its snapshots. */
+    public function plannerAccess(User $user): array
+    {
+        $owner = $this->owner_id === $user->id;
+
+        return [
+            'owner' => $owner,
+            'asSupport' => ! $owner && $user->isAdmin(),
+            'shared' => $this->backoffice_shared_at !== null,
+            'version' => (int) $this->backoffice_access_version,
+        ];
     }
 
     public function documentList(): array

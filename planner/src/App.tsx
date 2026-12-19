@@ -14,6 +14,7 @@ import { normalizeProject, detachDocument, exampleProject, newProject, issues, u
 import { ProjectFlow } from './ProjectFlow';
 import { PlannerAssistant } from './PlannerAssistant';
 import { steps, type Destination } from './assistant';
+import { ProjectAccess, useBackofficeAccess } from './ProjectAccess';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
@@ -43,6 +44,8 @@ export function App() {
   const [project, setProject] = useState<Project | null>(null),
     [ready, setReady] = useState(false),
     [step, setStep] = useState(0);
+  const [isAdmin,setIsAdmin] = useState(false);
+  const access = useBackofficeAccess(project?.id, isAdmin);
   const [projects, setProjects] = useState<ProjectRow[]>([]),
     [showProjects, setShowProjects] = useState(false),
     [busy, setBusy] = useState(false);
@@ -95,7 +98,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     session()
-      .then(() => refreshProjects())
+      .then(info => { if (mounted) setIsAdmin(info.user?.role === 'admin'); return refreshProjects(); })
       .then(async (rows) => {
         if (!mounted) return;
         setReady(true);
@@ -113,7 +116,7 @@ export function App() {
       mounted = false;
     };
   }, []);
-  const dirty = !!project && businessData(project) !== saved;
+  const dirty = !!project && !access?.closed && businessData(project) !== saved;
   useEffect(() => {
     const prevent = (e: BeforeUnloadEvent) => {
       if (dirty) {
@@ -331,7 +334,7 @@ export function App() {
       setProject(merged);
       setConsent(false);
       setNotice(
-        "Brief przekazany do obszaru zespołu Delitech Automatyka. Kopia tej wersji została zachowana.",
+        "Zachowano kopię briefu. Dostęp Delitech ustawisz osobno w ustawieniach projektu.",
       );
       setPendingSubmit(false);
     } catch (e) {
@@ -345,6 +348,11 @@ export function App() {
     setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  if (access?.closed) return <div className="app"><main className="empty-start">
+    <Icon name="ShieldCheck" size={40}/><h1>Dostęp do projektu wygasł</h1>
+    <p>Nie można już przeglądać ani zapisywać tego projektu.</p>
+    <a className="primary" href="/editor?new=1">Wróć do moich projektów</a>
+  </main></div>;
   return (
     <div className="app">
       <header className={`topbar${project ? " has-project" : ""}`}>
@@ -358,9 +366,9 @@ export function App() {
             <div className="project-identity">
               <h1 title={project.name}>{project.name}</h1>
               <span title={project.studio || "Pracownia do uzupełnienia"}>
-                {project.studio || "Pracownia do uzupełnienia"}
+                {access?.support ? 'Delitech · dostęp do edycji' : project.studio || "Pracownia do uzupełnienia"}
               </span>
-              <Tool icon="Pencil" label="Edytuj dane inwestycji" onClick={() => setShowProjectDetails(true)}/>
+              <Tool icon="Pencil" label="Ustawienia projektu" onClick={() => setShowProjectDetails(true)}/>
             </div>
             <div className="save-area">
               <button
@@ -545,7 +553,7 @@ export function App() {
         </>
       )}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
-        <Handoff project={project} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
+        <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
       </Modal>}
       {newProjectDraft && <Modal title="Nowy projekt" onClose={() => { if (!creating.current) setNewProjectDraft(null); }}>
@@ -561,8 +569,9 @@ export function App() {
           </div>
         </form>
       </Modal>}
-      {showProjectDetails && project && <Modal title="Dane inwestycji" onClose={() => setShowProjectDetails(false)}>
+      {showProjectDetails && project && <Modal title="Ustawienia projektu" onClose={() => setShowProjectDetails(false)}>
         <div className="project-setup">
+          <ProjectAccess key={project.id} id={project.id} name={project.name}/>
           <ProjectDetails project={project} edit={edit}/>
           <div className="row end project-setup-actions"><button className="primary" onClick={() => setShowProjectDetails(false)}>Gotowe</button></div>
         </div>
@@ -611,7 +620,7 @@ export function App() {
           </div>
           <p className="small muted">
             Widzisz swoje projekty oraz projekty udostępnione Twojemu kontu.
-            Współpracowników dodasz w panelu. Administrator Delitech Automatyka ma dostęp do briefów i projektów.
+            Współpracowników dodasz w panelu. Dostęp administratorom Delitech nadaje właściciel w ustawieniach danego projektu.
           </p>
         </Modal>
       )}
@@ -623,7 +632,7 @@ export function App() {
           <p>
             Zachowamy kopię projektu <strong>{project.name}</strong> wraz z
             listą {issues(project).length} otwartych ustaleń. Późniejsze zmiany
-            nie zmienią przekazanej wersji.
+            nie zmienią przekazanej wersji. Ta czynność nie zmienia dostępu Delitech.
           </p>
           <div className="row end">
             <button className="outline" onClick={() => setPendingSubmit(false)}>

@@ -43,7 +43,7 @@ export async function request<T>(
   return data as T;
 }
 export async function session() {
-  const result = await request<{ csrf: string; workspace: string }>("session");
+  const result = await request<{ csrf: string; workspace: string; user?: {role: string} }>("session");
   csrf = result.csrf;
   return result;
 }

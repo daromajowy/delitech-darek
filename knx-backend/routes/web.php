@@ -8,6 +8,7 @@ use App\Http\Middleware\WorkspaceAccess;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 Route::get('/', fn () => redirect()->route('planner'));
 Route::get('/planner/{entry?}', fn (Request $request) => redirect()->route('planner', $request->query()))
@@ -19,7 +20,15 @@ Route::middleware(['auth', 'auth.session', WorkspaceAccess::class])->group(funct
         Route::get('/inquiries/{inquiry}', [InquiryController::class, 'show'])->name('inquiries.show');
         Route::get('/inquiries/{inquiry}/files/{index}', [InquiryController::class, 'download'])->name('inquiries.download');
     });
-    Route::get('/editor', fn () => view('planner'))->name('planner');
+    Route::get('/editor', function (Request $request) {
+        if ($request->has('project')) {
+            $id = $request->query('project');
+            abort_unless(is_string($id) && Str::isUuid($id)
+                && Project::accessibleTo($request->user())->whereKey($id)->exists(), 404);
+        }
+
+        return view('planner');
+    })->name('planner');
     Route::match(['GET', 'PUT', 'POST'], '/api', [PlannerController::class, 'dispatch'])->middleware('throttle:180,1');
     Route::get('/projects/{project}/download', function (Request $r, string $project) {
         $p = Project::accessibleTo($r->user())->findOrFail($project);

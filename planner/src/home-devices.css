@@ -11,10 +11,34 @@
 .home-tile span {display:flex;align-items:flex-start;justify-content:center;min-height:2.5em;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
 .home-tile > svg:last-child {position:absolute;right:4px;top:4px;color:var(--muted)}
 .app .home-tile:hover,.app .home-tile:focus-visible {border-color:var(--accent);background:var(--soft)}
-.app .home-devices .home-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 15px}
-.app .home-devices .home-tile {min-height:62px;padding:8px 13px 8px 8px;display:flex;flex-direction:row;justify-content:flex-start;gap:7px;text-align:left;font-size:12px;line-height:1.32}
-.app .home-devices .home-tile > svg:first-child {flex:none}
-.app .home-devices .home-tile span {display:block;min-height:0;min-width:0}
+.app .home-devices .home-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0 15px}
+.app .home-devices .home-tile {min-width:0;min-height:84px;gap:6px;padding:12px 3px 6px;text-align:center;line-height:1.24}
+.app .home-devices .home-tile > svg:first-child {flex:none;width:21px;height:21px}
+.app .home-devices .home-tile span {text-wrap:balance;min-width:0;hyphens:manual}
+.app .plan-sheet .camera-sector {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.app .plan-sheet .camera-handle {
+  position:absolute;display:grid;place-items:center;z-index:4;width:24px;height:24px;min-width:0;min-height:0;
+  touch-action:none;user-select:none;cursor:grab;color:#192111;background:var(--highlight);
+  border:1.5px solid #293520;padding:0;border-radius:50%;box-shadow:0 1px 5px #10140888;
+}
+.app .plan-sheet .camera-handle.fov {width:20px;height:20px;color:var(--ink);background:var(--surface);border-color:var(--accent)}
+.app .plan-sheet .camera-handle:active {cursor:grabbing}
+.app .plan-sheet .camera-handle:focus-visible {outline:2px solid var(--ink);outline-offset:3px}
+.app .plan-sheet .camera-handle svg {pointer-events:none}
+.app .plan-sheet .circuit-pin[data-camera-id] {border-radius:8px}
+.camera-settings {background:var(--hover);padding:10px 11px;border:1px solid var(--label-edge);border-radius:9px;display:grid;gap:7px;min-width:0}
+.camera-settings small {color:var(--muted);font-size:11px}
+.camera-angle {display:grid;grid-template-columns:78px minmax(46px,1fr) 68px;align-items:center;font-size:12px;gap:7px}
+.camera-angle label {display:flex;align-items:center;gap:3px;color:var(--muted)}
+.app .camera-angle input[type=number] {text-align:right;width:58px;min-width:0;padding:5px 3px;height:32px;font-size:13px;font-variant-numeric:tabular-nums}
+.app .camera-angle input[type=range] {width:100%;margin:0;padding:0;min-width:0;accent-color:var(--accent);height:26px;cursor:pointer;touch-action:pan-y}
+.app .camera-angle small {grid-column:1/-1}
+@media (max-width:375px) {
+  .app .home-devices .home-tile {font-size:10px;padding-inline:1px}
+  .app .home-devices .home-grid {gap:4px}
+  .camera-settings {padding:8px 5px}
+  .camera-angle {grid-template-columns:72px minmax(40px,1fr) 62px;gap:4px;font-size:11px}
+}
 .home-info strong {color:var(--accent)}
 .home-info p {margin:5px 0}
 .ap-list {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
@@ -24,10 +48,6 @@
 .app .ap-list .home-form {margin-top:10px}
 .app .plan-sheet .circuit-pin[data-ap-id] {border-radius:8px}
 .app .function-panel .humidity-add {white-space:normal;text-align:left}
-@media (max-width:375px) {
-  .app .home-devices .home-tile {font-size:11px;gap:4px;padding-inline:5px 10px}
-  .app .home-devices .home-tile > svg:first-child {width:16px}
-}
 .home-list,.home-form,.home-condition,.home-editor,.home-scene,.home-choices {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .app .home-list .quiet,.app .home-rule-link {width:100%;display:flex;text-align:left;gap:9px;white-space:normal;padding:11px;background:var(--hover);border-radius:8px}
 .home-list button > span,.home-rule-link > span {flex:1;min-width:0;overflow-wrap:anywhere}
@@ -40,6 +60,14 @@
 .home-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .home-port,.home-info,.home-trial {padding:12px;border:1px solid var(--label-edge);background:var(--hover);border-radius:9px;min-width:0}
 .home-condition {margin-top:11px;gap:8px}
+.measure-summary {display:block;margin-top:3px;color:var(--muted);font-size:11px;font-weight:400;line-height:1.35}
+.app .detector-editor .home-condition {min-width:0;margin-bottom:8px}
+.app .detector-editor .home-condition .field {min-width:0}
+.app .detector-editor .home-condition :is(input[type=number],select) {width:100%;min-width:0;text-overflow:ellipsis}
+.app .detector-editor .home-condition small {font-size:12px;line-height:1.42;overflow-wrap:anywhere}
+.app .detector-editor .measurement-choice {color:var(--accent)}
+.app .detector-editor .boost-setup {white-space:normal;height:auto;line-height:1.4;padding:8px}
+.app .detector-editor .boost-setup svg {flex:none}
 .home-scene {padding:3px 0 9px;border-bottom:1px solid var(--line);margin-bottom:10px}
 .home-trial {margin:10px 0;font-size:12px;display:grid;gap:9px}
 .home-trial p {margin:0;line-height:1.4}

@@ -21,6 +21,9 @@ class EditUser extends EditRecord
         unset($data['active']);
         if ($this->getRecord()->is(auth()->user())) {
             unset($data['role']);
+        } else {
+            // Managing workspace availability does not confer control of another login.
+            unset($data['email'], $data['password']);
         }
 
         return $data;

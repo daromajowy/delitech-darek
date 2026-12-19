@@ -1,4 +1,4 @@
-import { AccessPointList, type APTools } from './AccessPoints';
+import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
 import { detectorKinds } from './detector-config';
 import { useState } from 'react';
@@ -9,7 +9,7 @@ import { sceneChoiceLabels } from './scene-rooms';
 import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
 import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
-  homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, homeKinds, roomKinds, integrationKind,
+  measurementFunctions, readingDestination, setupBoost, homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, homeKinds, roomKinds, integrationKind,
   hasLegacyRooms, projectWide, isIntegration, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
@@ -28,7 +28,59 @@ function NumberField({ label, value, min, max, change, step = 'any' }: {
     {draft !== undefined && !valid(draft) && <small className="field-warning">Wpisz wartość od {min} do {max}. Pozostaje {value}.</small>}</Field>;
 }
 
-export function ReadingEditor({ project, port, change }: {
+function MeasurementAction({ project, port, rule, change, edit }: {
+  project: Project; port: ReadingPort; rule: ReadingRule; change: (next: ReadingRule) => void; edit: Edit;
+}) {
+  const functions = measurementFunctions(project);
+  const fans = project.homeDevices?.filter(d => d.kind === 'ventilation') ?? [];
+  const ready = functions.filter(item => item.device?.kind === 'ventilation');
+  const boost = rule.command?.action === 'Przewietrzanie';
+  const empty = !rule.command && !rule.sceneId;
+  const shortcut = fans.length === 0 ? (project.homeDevices?.length ?? 0) < 250
+    : fans.length === 1 && fans[0].channels.some(c => c.key === 'mode' && c.access === 'pending');
+  const select = (choice: string) => {
+    const next = { ...rule };
+    delete next.command;
+    const [target,action] = choice.split(':');
+    next.sceneId = action ? '' : target;
+    if (action) next.command = {target,action};
+    change(next);
+  };
+  return <>
+    <Field label="Funkcja lub scena">
+      <select aria-label={port.field.name + ' · funkcja lub scena'} value={rule.command ? rule.command.target + ':' + rule.command.action : rule.sceneId}
+        onChange={e => select(e.target.value)}>
+        <option value="">Wybierz reakcję…</option>
+        {functions.map(item => <optgroup key={item.target} label={item.title}>
+          {item.actions.map(action => <option key={action} value={item.target + ':' + action}>{item.device?.code || item.title} · {action}</option>)}
+        </optgroup>)}
+        {project.scenes.length > 0 && <optgroup label="Sceny">
+          {[...sceneChoiceLabels(project)].map(([id,title]) => <option key={id} value={id}>{title}</option>)}
+        </optgroup>}
+      </select>
+    </Field>
+    {empty && ready.length === 1 && <button className="outline full" type="button" onClick={() => select(ready[0].target + ':Przewietrzanie')}>
+      <Icon name="Fan" size={16}/>Przewietrzanie · {ready[0].device!.code}
+    </button>}
+    {empty && shortcut && <button type="button" className="outline full boost-setup" onClick={() => edit(p => setupBoost(p,port,rule))}>
+      <Icon name="Fan" size={16}/>{fans.length ? 'Włącz sterowanie rekuperacją i wybierz przewietrzanie' : 'Dodaj rekuperację i wybierz przewietrzanie'}
+    </button>}
+    {empty && !shortcut && !ready.length && <small>W kroku 02 otwórz integrację z rekuperacją i włącz sterowanie dla „Trybu wentylacji”.</small>}
+    {boost && <Field label="Zakres przewietrzania"><select value={rule.command?.scope ?? 'unit'}
+      onChange={e => {
+        const command = { ...rule.command! };
+        if (e.target.value === 'room') command.scope = 'room'; else delete command.scope;
+        change({...rule,command});
+      }}>
+      <option value="unit">Cała centrala</option>
+      <option value="room">Pomieszczenie czujnika · {port.place}</option>
+    </select></Field>}
+    {rule.command && <small className="measurement-choice">{readingDestination(project,port)}</small>}
+  </>;
+}
+
+export function ReadingEditor({ project, port, change, edit }: {
+  edit?: Edit;
   project: Project; port: HomePort | ReadingPort; change: (rule?: ReadingRule) => void;
 }) {
   const { field, channel } = port;
@@ -42,13 +94,15 @@ export function ReadingEditor({ project, port, change }: {
   const binary = field.unit === '0 / 1';
   const [min, max] = field.limit!;
   return <div className="home-condition">
-    <Check label="Uruchom scenę przy odczycie" checked={!!rule} onChange={on => change(on ? defaultRule(port, '') : undefined)}/>
+    <Check label={edit ? 'Włącz reakcję na pomiar' : 'Uruchom scenę przy odczycie'} checked={!!rule} onChange={on => change(on ? defaultRule(port, '') : undefined)}/>
     {rule && <>
+      {edit && 'measurement' in port ? <MeasurementAction project={project} port={port} rule={rule} change={change} edit={edit}/> : <>
       <Field label="Scena po spełnieniu warunku"><select value={rule.sceneId} onChange={e => set(v => {v.sceneId = e.target.value})}>
         <option value="">Wybierz scenę…</option>
         {[...sceneChoiceLabels(project)].map(([id,title]) => <option key={id} value={id}>{title}</option>)}
       </select></Field>
       {!project.scenes.length && <p className="small muted">Dodaj scenę w zakładce „Sceny”, a następnie przypisz odczyt.</p>}
+      </>}
       {binary ? <small>Sygnał aktywny (1) uruchamia scenę, nieaktywny (0) kończy warunek.</small> : <>
         <Field label="Kierunek"><select value={rule.direction} onChange={e => set(v => {v.direction = e.target.value as ReadingRule['direction']})}>
           <option value="above">Co najmniej (≥)</option><option value="below">Co najwyżej (≤)</option>
@@ -59,7 +113,7 @@ export function ReadingEditor({ project, port, change }: {
         </div>
       </>}
       <NumberField label="Czas utrzymania · s" min={0} max={86400} step="1" value={rule.hold} change={n => set(v => {v.hold = n})}/>
-      {(!('device' in port) || port.device.kind !== 'leak') && <Check label="Po ustaniu przywróć poprzednie nastawy" checked={rule.clear === 'restore'}
+      {rule.command?.action !== 'Przewietrzanie' && (!('device' in port) || port.device.kind !== 'leak') && <Check label="Po ustaniu przywróć poprzednie nastawy" checked={rule.clear === 'restore'}
         onChange={on => set(v => {v.clear = on ? 'restore' : 'keep'})}/>}
       <small>{ruleText(port, project)}. Wartości są założeniem projektu.</small>
     </>}
@@ -68,8 +122,8 @@ export function ReadingEditor({ project, port, change }: {
 
 type PlaceHumidity = (room: Room, device: HomeDevice) => void;
 
-function HomeEditor({ project, device: d, edit, close, place, apTools }: {
-  apTools: APTools;
+function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
+  pinTools: PinTools;
   project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceHumidity;
 }) {
   const spec = homeCatalog[d.kind];
@@ -94,7 +148,8 @@ function HomeEditor({ project, device: d, edit, close, place, apTools }: {
     });
   };
   const remove = () => {
-    const impact = d.accessPoints?.length ? ' wraz z punktami AP na rzutach (' + d.accessPoints.length + ')?' : ' i odłączyć powiązane funkcje?';
+    const impact = d.cameras?.length ? ' wraz z kamerami na rzutach (' + d.cameras.length + ') i odłączyć powiązane funkcje?' :
+      d.accessPoints?.length ? ' wraz z punktami AP na rzutach (' + d.accessPoints.length + ')?' : ' i odłączyć powiązane funkcje?';
     if (!confirm('Usunąć ' + homeName(d) + impact)) return;
     edit(p => {
       Object.assign(p, removeTargets(p,d.channels.map(c => c.id)));
@@ -121,7 +176,7 @@ function HomeEditor({ project, device: d, edit, close, place, apTools }: {
           update(item => moveIntegrationToProject(project, item));
       }}>Przenieś do całego projektu</button>}
     </div>}
-    {network && <AccessPointList project={project} network={d} tools={apTools} edit={edit}/>}
+    {(network || d.kind === 'monitoring') && <IntegrationPinList project={project} device={d} tools={pinTools} edit={edit}/>}
     {legacy && <p className="home-info">W integracjach jest już wpis „{legacy.name}”{legacy.model ? ' · ' + legacy.model : ''}.
       <button className="quiet" type="button" onClick={() => update(item => {item.model ||= legacy.model; item.notes ||= legacy.notes;})}>Uzupełnij puste pola z integracji</button></p>}
     <div className="home-form">
@@ -204,8 +259,14 @@ function HomeEditor({ project, device: d, edit, close, place, apTools }: {
   </section>;
 }
 
-export function HomeDevicesPanel({project, room, edit, selected, select, place, apTools, addMulti}: {
-  apTools: APTools; addMulti: () => void;
+const tileLabels: Partial<Record<HomeKind,string>> = {
+  heatPump: 'Pompa ciepła', ventilation: 'Rekuperacja', solar: 'Fotowoltaika', storage: 'Magazyn energii',
+  charger: 'Ładowarka EV', circulation: 'Cyrkulacja CWU', alarm: 'Alarm', monitoring: 'Monitoring',
+  lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', ac: 'Klimatyzacja',
+};
+
+export function HomeDevicesPanel({project, room, edit, selected, select, place, pinTools, addMulti}: {
+  pinTools: PinTools; addMulti: () => void;
   project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceHumidity;
 }) {
   const devices = project.homeDevices ?? [];
@@ -225,27 +286,27 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
   const tile = (kind: HomeKind) => {
     const spec = homeCatalog[kind];
     const action = integrationKind(kind) ? 'Dodaj · ' : 'Dodaj urządzenie · ';
-    return <button type="button" className="home-tile" key={kind} aria-label={action + spec.title}
+    return <button type="button" className="home-tile" key={kind} title={spec.title} aria-label={action + spec.title}
       disabled={devices.length >= 250} onClick={() => add(kind)}>
-      <Icon name={spec.icon} size={20}/><span>{spec.title.replace('Wi-Fi', 'Wi‑Fi')}</span><Icon name="Plus" size={12}/>
+      <Icon name={spec.icon} size={20}/><span>{tileLabels[kind] ?? spec.title}</span><Icon name="Plus" size={12}/>
     </button>;
   };
   return <aside className="right-panel flow-context home-devices" aria-label="Urządzenia domu" key={current?.id || 'devices'}>
-    {current ? <HomeEditor apTools={apTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
+    {current ? <HomeEditor pinTools={pinTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
       <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{count}</span></header>
       <h4>Integracje projektu</h4>
       <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
       <div className="home-grid integration-grid">{homeKinds.filter(integrationKind).map(tile)}</div>
       <h4>Urządzenia i czujniki</h4>
       <div className="home-grid room-device-grid">
-        <button type="button" className="home-tile" onClick={addMulti} disabled={!room || project.points.length >= 500} aria-label={'Dodaj · ' + detectorKinds.multi.label}>
-          <Icon name="ScanEye"/><span>{detectorKinds.multi.label}</span><Icon name="Plus" size={12}/>
+        <button type="button" className="home-tile" onClick={addMulti} title={detectorKinds.multi.label} disabled={!room || project.points.length >= 500} aria-label={'Dodaj · ' + detectorKinds.multi.label}>
+          <Icon name="ScanEye"/><span>Czujnik 3 w 1</span><Icon name="Plus" size={12}/>
         </button>{roomKinds.map(tile)}
       </div>
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
       <div className="home-list">{devices.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
-        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
+        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {d.kind === 'monitoring' ? 'Kamery · ' + (d.cameras?.length ?? 0) : isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
         {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}
       {multi.map(pt => {
         const owner = project.rooms.find(r => r.id === pt.roomId);
@@ -269,7 +330,7 @@ export function HomeSceneActions({project, scene, edit, open, renderAction}: {
   const actions = scene.actions.filter(a => writes.some(port => port.id === a.target));
   const available = writes.filter(port => !actions.some(action => action.target === port.id));
   const linked = readings.filter(port => port.channel.rule?.sceneId === scene.id);
-  const free = readings.filter(port => !port.channel.rule?.sceneId);
+  const free = readings.filter(port => !port.channel.rule?.sceneId && !port.channel.rule?.command);
   return <section className="home-scene">
     <h4><Icon name="Cpu" size={16}/>Urządzenia domu</h4>
     <div className="scene-actions">{actions.map(a => renderAction(a))}</div>

@@ -1,4 +1,4 @@
-import { APOverlay, useAccessPoints } from './AccessPoints';
+import { PinOverlay, useIntegrationPins } from './AccessPoints';
 import { RoomStrip } from './PlanNavigation';
 import { pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
@@ -155,7 +155,7 @@ export function ProjectFlow(props: FlowProps) {
     }
     setHomeId(id); setTools('home'); setDetails(true);
   };
-  const apTools = useAccessPoints(project, floor, edit, step === 1 && tools === 'home' && details ? homeId : '', openHome);
+  const pinTools = useIntegrationPins(project, floor, edit, step === 1 && tools === 'home' && details ? homeId : '', openHome);
   const showFunctions = () => { setTools('functions'); setDetails(true); };
   const rooms = project.rooms.filter(r => roomFloor(project, r)?.id === floor?.id);
   const circuits = useCircuitTools(project, rooms, room, edit, chooseRoom,
@@ -226,7 +226,7 @@ export function ProjectFlow(props: FlowProps) {
     {roomNavigation}
     <section className="stage-map">
       {step === 1 && room?.planArea && <button className="quiet room-closeup" aria-pressed={zoomRoom} onClick={() => setZoomRoom(!zoomRoom)}><Icon name="Scan" size={16}/>{zoomRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
-      <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!apTools.drag} apTools={step === 1 && tools !== 'scenes' ? apTools : undefined}
+      <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={step === 1 && tools === 'functions' ? circuits : undefined}
         floorId={floor?.id} roomId={room?.id} selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
       {step === 0 && room && !properties && <button className="room-caption" title="Edytuj pomieszczenie" onClick={() => setProperties(true)}>
@@ -237,7 +237,7 @@ export function ProjectFlow(props: FlowProps) {
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
     </aside>}
-    {step === 1 && details && tools === 'home' && <HomeDevicesPanel apTools={apTools} addMulti={() => {
+    {step === 1 && details && tools === 'home' && <HomeDevicesPanel pinTools={pinTools} addMulti={() => {
       if (room) { showFunctions(); circuits.put(multiSource(room), room.id); }
     }} project={project} edit={edit} room={room} selected={homeId} select={openHome}
       place={(owner, device) => {
@@ -248,7 +248,7 @@ export function ProjectFlow(props: FlowProps) {
     {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
     <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} addRoom={addRoom}
       inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>
-  </div>{step === 1 && apTools.drag && <APOverlay tools={apTools}/>}{step === 1 && tools === 'functions' && !apTools.drag && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
+  </div>{step === 1 && pinTools.drag && <PinOverlay tools={pinTools}/>}{step === 1 && tools === 'functions' && !pinTools.drag && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
 }
 
 // Scroll only the scene sidebar on desktop, keeping the floor plan in place.

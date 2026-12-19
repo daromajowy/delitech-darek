@@ -74,6 +74,9 @@ export function clonePointControls(point: Point, targetIds = new Map<string, str
       ...structuredClone(action), id: crypto.randomUUID(), target: targetIds.get(action.target) ?? action.target,
     })),
   })) } : undefined;
+  for (const rule of [detector?.humidity, detector?.temp]) {
+    if (rule?.command) rule.command.target = targetIds.get(rule.command.target) ?? rule.command.target;
+  }
   return { bindings, ...(panelPages ? { panelPages } : {}), ...(detector ? { detector } : {}) };
 }
 

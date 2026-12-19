@@ -109,7 +109,28 @@ final class HomeDevices
         }
     }
 
-    public static function validateMeasurements(array $detector, array $scenes): void
+    public static function measurementCommands(array $project, array $commands): array
+    {
+        foreach ($project['homeDevices'] ?? [] as $device) {
+            if ($device['kind'] === 'valve') {
+                foreach ($device['channels'] as $channel) {
+                    unset($commands[$channel['id']]);
+                }
+            }
+        }
+        foreach ($project['rooms'] as $room) {
+            foreach ($room['circuits'] as $circuit) {
+                if ($circuit['kind'] === 'Klimat' && $circuit['control'] !== 'Do ustalenia') {
+                    $temperatures = $circuit['control'] === 'Wentylacja' ? [] : array_map(fn (int $value) => $value.'°C', range(10, 30));
+                    $commands[$circuit['id']] = ['Komfort', 'Eco', ...$temperatures];
+                }
+            }
+        }
+
+        return $commands;
+    }
+
+    public static function validateMeasurements(array $detector, array $scenes, array $commands): void
     {
         foreach (['humidity' => 'humidity', 'temp' => 'temperature'] as $key => $kind) {
             if (! array_key_exists($key, $detector)) {
@@ -119,11 +140,11 @@ final class HomeDevices
                 ProjectPayload::fail('Pomiary wymagają czujnika obecności, wilgotności i temperatury.');
             }
             $catalog ??= json_decode(file_get_contents(__DIR__.'/home-devices.json'), true, flags: JSON_THROW_ON_ERROR);
-            self::rule($detector[$key], $catalog[$kind]['channels'][$key], $scenes);
+            self::rule($detector[$key], $catalog[$kind]['channels'][$key], $scenes, $commands);
         }
     }
 
-    private static function rule(mixed $rule, array $field, array $scenes): void
+    private static function rule(mixed $rule, array $field, array $scenes, array $commands = []): void
     {
         if (! is_array($rule) || ! is_string($rule['sceneId'] ?? null)
             || ($rule['sceneId'] !== '' && ! isset($scenes[$rule['sceneId']]))
@@ -131,6 +152,16 @@ final class HomeDevices
             || ! in_array($rule['clear'] ?? null, ['keep', 'restore'], true)
             || ! is_int($rule['hold'] ?? null) || $rule['hold'] < 0 || $rule['hold'] > 86400) {
             ProjectPayload::fail('Nieprawidłowy warunek uruchomienia sceny.');
+        }
+        if (array_key_exists('command', $rule)) {
+            $cmd = $rule['command'];
+            if ($rule['sceneId'] !== '' || ! is_array($cmd) || ! is_string($cmd['target'] ?? null)
+                || ! is_string($cmd['action'] ?? null) || $cmd['action'] === 'Do ustalenia'
+                || ! in_array($cmd['action'], $commands[$cmd['target']] ?? [], true)
+                || array_diff(array_keys($cmd), ['target', 'action', 'scope'])
+                || (array_key_exists('scope', $cmd) && ($cmd['scope'] !== 'room' || $cmd['action'] !== 'Przewietrzanie'))) {
+                ProjectPayload::fail('Wybierz dostępną funkcję pomiaru albo scenę.');
+            }
         }
         [$min, $max] = $field['limit'];
         foreach (['threshold', 'hysteresis'] as $name) {

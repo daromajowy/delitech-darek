@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react';
 import { useDraggable, DragOverlay } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
 import { Icon, Field, Tool } from './components';
-import { accessPointLimit, accessPointLocation, accessPointRoom, accessPoints, putAccessPoint, type AccessPoint, type APSource } from './access-points';
+import { pinLimit, accessPointLocation, accessPointRoom, accessPoints, cameras, integrationPins, putIntegrationPin,
+  type AccessPoint, type PinSource } from './access-points';
+import { LensControls } from './CameraField';
 import { nudgeHint, nudgePlacement } from './plan-position';
 import { markerColors } from './room-colors';
 import type { Floor, Placement, Project } from './model';
 import type { HomeDevice } from './home-devices';
 
 type Edit = (fn: (p: Project) => void) => void;
-export function useAccessPoints(project: Project, floor: Floor | undefined, edit: Edit, editor: string, open: (id: string) => void) {
-  const [placing, setPlacing] = useState<APSource>();
-  const [drag, setDrag] = useState<APSource>();
+export function useIntegrationPins(project: Project, floor: Floor | undefined, edit: Edit, editor: string, open: (id: string) => void) {
+  const [placing, setPlacing] = useState<PinSource>();
+  const [drag, setDrag] = useState<PinSource>();
   const [notice, setNotice] = useState('');
   const [active, setActive] = useState('');
   const cancel = () => { setDrag(undefined); setPlacing(undefined); setNotice(''); };
@@ -22,100 +24,121 @@ export function useAccessPoints(project: Project, floor: Floor | undefined, edit
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [placing]);
-  function start(source: APSource) {
+  function save(source: PinSource, pos?: Placement) {
+    const id = source.pinId ?? crypto.randomUUID();
+    edit(p => putIntegrationPin(p, source, floor, pos, id));
+    if (source.kind === 'camera') setActive(id);
     cancel();
-    if (!floor?.plan) {
-      edit(p => putAccessPoint(p, source));
-      return;
-    }
+  }
+  function start(source: PinSource) {
+    cancel();
+    if (!floor?.plan) { save(source); return; }
     setPlacing(source);
     const canvas = document.querySelector<HTMLElement>('.flow-step-1 .plan-canvas');
     canvas?.focus({ preventScroll: true });
     canvas?.scrollIntoView({ block: 'nearest' });
   }
-  function put(source: APSource, pos?: Placement) {
+  function put(source: PinSource, pos?: Placement) {
     setDrag(undefined);
     if (!pos || !floor?.plan) {
       setNotice('Wskaż miejsce na rzucie wybranej kondygnacji.');
       return;
     }
-    edit(p => putAccessPoint(p, source, floor, pos));
-    cancel();
+    save(source, pos);
   }
-  return { floor, placing, drag, setDrag, start, put, cancel, notice, active, setActive, open };
+  return { floor, placing, drag, setDrag, start, put, cancel, notice, active, setActive, editor, open };
 }
-export type APTools = ReturnType<typeof useAccessPoints>;
+export type PinTools = ReturnType<typeof useIntegrationPins>;
 
-function APHandle({ source, tools, disabled, ap }: { source: APSource; tools: APTools; disabled?: boolean; ap?: AccessPoint }) {
-  const drag = useDraggable({ id: 'ap-button-' + (source.apId || source.networkId), data: { ap: source }, disabled: disabled || !tools.floor?.plan });
-  const title = ap ? (ap.placement ? 'Przenieś na rzucie' : 'Wskaż na rzucie') : 'Dodaj punkt dostępowy';
+function PinHandle({ source, tools, disabled, item }: { source: PinSource; tools: PinTools; disabled?: boolean; item?: AccessPoint }) {
+  const camera = source.kind === 'camera';
+  const drag = useDraggable({ id: 'pin-button-' + (source.pinId || source.deviceId), data: { integrationPin: source }, disabled: disabled || !tools.floor?.plan });
+  const title = item ? (item.placement ? 'Przenieś na rzucie' : 'Wskaż na rzucie') : camera ? 'Dodaj kamerę' : 'Dodaj punkt dostępowy';
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} className="outline ap-handle"
-    disabled={disabled} aria-disabled={!!disabled} aria-label={ap ? ap.code + ' · ' + title : title}
+    disabled={disabled} aria-disabled={!!disabled} aria-label={item ? item.code + ' · ' + title : title}
     onClick={() => tools.start(source)}>
-    <Icon name={tools.floor?.plan ? 'GripVertical' : 'Plus'} size={15}/><Icon name="Wifi" size={17}/>{title}
+    <Icon name={tools.floor?.plan ? 'GripVertical' : 'Plus'} size={15}/><Icon name={camera ? 'Cctv' : 'Wifi'} size={17}/>{title}
   </button>;
 }
 
-export function AccessPointList({ project, network, tools, edit }: { project: Project; network: HomeDevice; tools: APTools; edit: Edit }) {
-  const all = network.accessPoints ?? [];
-  const full = accessPoints(project).length >= accessPointLimit;
-  const update = (id: string, fn: (ap: AccessPoint) => void) => edit(p => {
-    const ap = p.homeDevices?.find(d => d.id === network.id)?.accessPoints?.find(a => a.id === id);
-    if (ap) fn(ap);
+export function IntegrationPinList({ project, device, tools, edit }: { project: Project; device: HomeDevice; tools: PinTools; edit: Edit }) {
+  const camera = device.kind === 'monitoring';
+  const all = integrationPins(device);
+  const full = (camera ? cameras(project) : accessPoints(project)).length >= pinLimit;
+  const source: PinSource = { deviceId: device.id, kind: camera ? 'camera' : 'ap' };
+  const title = camera ? 'Kamery' : 'Punkty dostępowe Wi-Fi';
+  const update = (id: string, fn: (item: AccessPoint) => void) => edit(p => {
+    const owner = p.homeDevices?.find(d => d.id === device.id);
+    const pin = owner && integrationPins(owner).find(a => a.id === id);
+    if (pin) fn(pin);
   });
-  return <section className="ap-list" aria-label="Punkty dostępowe Wi-Fi">
-    <h4>Punkty dostępowe Wi-Fi · {all.length}</h4>
-    <p className="small muted">{tools.floor?.plan ? 'Przeciągnij przycisk na rzut lub kliknij i wskaż miejsce. Pokój rozpoznamy po obrysie.' : 'Możesz dodać punkty teraz. Aby je rozmieścić, wczytaj rzut kondygnacji w kroku 01.'}</p>
-    <APHandle source={{networkId: network.id}} tools={tools} disabled={full}/>
-    {full && <small>Limit projektu to {accessPointLimit} punktów dostępowych.</small>}
+  return <section className="ap-list" aria-label={title}>
+    <h4>{title} · {all.length}</h4>
+    <p className="small muted">{tools.floor?.plan ? camera
+      ? 'Przeciągnij kamerę na rzut lub kliknij i wskaż miejsce. Strzałką ustaw kierunek, bocznym uchwytem zmień kąt.'
+      : 'Przeciągnij przycisk na rzut lub kliknij i wskaż miejsce. Pokój rozpoznamy po obrysie.'
+      : 'Aby rozmieścić ' + (camera ? 'kamery' : 'punkty') + ', wczytaj rzut kondygnacji w kroku 01. Możesz dodać je już teraz.'}</p>
+    <PinHandle source={source} tools={tools} disabled={full}/>
+    {full && <small>Limit projektu to {pinLimit} {camera ? 'kamer' : 'punktów dostępowych'}.</small>}
     {tools.notice && <small role="status">{tools.notice}</small>}
-    {all.map(ap => <details className="flow-details" key={ap.id} open={tools.active === ap.id}>
-      <summary onClick={e => { e.preventDefault(); tools.setActive(tools.active === ap.id ? '' : ap.id); }}>
-        <Icon name="Wifi" size={16}/><span>{ap.code} · {ap.name || 'Punkt dostępowy'}<small>{accessPointLocation(project,ap)}</small></span><Icon name="ChevronDown" size={15}/>
-      </summary>
-      <div className="home-form">
-        <Field label="Nazwa AP"><input maxLength={100} value={ap.name} onChange={e => { const name = e.target.value; update(ap.id,a => { a.name = name; }); }}/></Field>
-        <Field label="Model AP"><input maxLength={160} value={ap.model} onChange={e => { const model = e.target.value; update(ap.id,a => { a.model = model; }); }}/></Field>
-        <Field label="Montaż i zasilanie"><input maxLength={500} placeholder="Np. sufit, PoE" value={ap.notes} onChange={e => { const notes = e.target.value; update(ap.id,a => { a.notes = notes; }); }}/></Field>
-        {tools.floor?.plan && <APHandle source={{networkId: network.id, apId: ap.id}} tools={tools} ap={ap}/>}
-        <div className="row spread">
-          {ap.placement && <button className="quiet" type="button" onClick={() => { tools.cancel(); update(ap.id,a => {delete a.placement;}); }}>Zdejmij z rzutu</button>}
-          <Tool icon="Trash2" label={'Usuń ' + ap.code} onClick={() => {
-            if (!confirm('Usunąć punkt ' + ap.code + ' z projektu i rzutu?')) return;
-            tools.cancel();
-            edit(p => {
-              const d = p.homeDevices?.find(d => d.id === network.id);
-              if (d) d.accessPoints = d.accessPoints?.filter(a => a.id !== ap.id);
-            });
-          }}/>
+    {all.map(item => {
+      const lens = device.cameras?.find(c => c.id === item.id);
+      return <details className="flow-details" key={item.id} open={tools.active === item.id}>
+        <summary onClick={e => { e.preventDefault(); tools.setActive(tools.active === item.id ? '' : item.id); }}>
+          <Icon name={camera ? 'Cctv' : 'Wifi'} size={16}/><span>{item.code} · {item.name || (camera ? 'Kamera' : 'Punkt dostępowy')}
+          <small>{accessPointLocation(project,item)}{lens && ` · ${lens.direction}° / ${lens.fov}°`}</small></span><Icon name="ChevronDown" size={15}/>
+        </summary>
+        <div className="home-form">
+          {lens && <LensControls camera={lens} change={patch => update(item.id, pin => Object.assign(pin,patch))}/>}
+          <Field label={camera ? 'Nazwa kamery' : 'Nazwa AP'}><input maxLength={100} value={item.name} onChange={e => { const name = e.target.value; update(item.id,a => { a.name = name; }); }}/></Field>
+          <Field label={camera ? 'Model kamery' : 'Model AP'}><input maxLength={160} value={item.model} onChange={e => { const model = e.target.value; update(item.id,a => { a.model = model; }); }}/></Field>
+          <Field label="Montaż i zasilanie"><input maxLength={500} placeholder="Np. sufit, PoE" value={item.notes} onChange={e => { const notes = e.target.value; update(item.id,a => { a.notes = notes; }); }}/></Field>
+          {tools.floor?.plan && <PinHandle source={{...source, pinId:item.id}} tools={tools} item={item}/>}
+          <div className="row spread">
+            {item.placement && <button className="quiet" type="button" onClick={() => { tools.cancel(); update(item.id,a => {delete a.placement;}); }}>Zdejmij z rzutu</button>}
+            <Tool icon="Trash2" label={'Usuń ' + item.code} onClick={() => {
+              if (!confirm((camera ? 'Usunąć kamerę ' : 'Usunąć punkt ') + item.code + ' z projektu i rzutu?')) return;
+              tools.cancel();
+              edit(p => {
+                const d = p.homeDevices?.find(d => d.id === device.id);
+                if (!d) return;
+                if (camera) d.cameras = d.cameras?.filter(a => a.id !== item.id);
+                else d.accessPoints = d.accessPoints?.filter(a => a.id !== item.id);
+              });
+            }}/>
+          </div>
         </div>
-      </div>
-    </details>)}
+      </details>;
+    })}
   </section>;
 }
 
-export function AccessPointPin({ ap, project, networkId, tools, scale }: {
-  ap: AccessPoint; project: Project; networkId: string; tools?: APTools; scale: number;
+export function IntegrationPin({ item, project, device, tools, scale }: {
+  item: AccessPoint; project: Project; device: HomeDevice; tools?: PinTools; scale: number;
 }) {
-  const source = { networkId, apId: ap.id };
-  const drag = useDraggable({ id: 'ap-pin-' + ap.id, data: { ap: source }, disabled: !tools });
-  const pos = ap.placement!;
-  const label = [ap.code, ap.name, accessPointLocation(project,ap)].filter(Boolean).join(' · ');
-  const style = { ...markerColors(accessPointRoom(project,ap), 'point'), left: pos.x * 100 + '%', top: pos.y * 100 + '%',
+  const lens = device.cameras?.find(c => c.id === item.id);
+  const source: PinSource = { deviceId:device.id, pinId:item.id, kind: lens ? 'camera' : 'ap' };
+  const drag = useDraggable({ id: 'integration-pin-' + item.id, data: { integrationPin: source }, disabled: !tools });
+  const pos = item.placement!;
+  const label = [item.code, item.name, accessPointLocation(project,item), lens && `kierunek ${lens.direction}°, kąt widzenia ${lens.fov}°`].filter(Boolean).join(' · ');
+  const style = { ...markerColors(accessPointRoom(project,item), 'point'), left: pos.x * 100 + '%', top: pos.y * 100 + '%',
     transform: `translate(-50%, -50%) scale(${1/scale})`, opacity: drag.isDragging ? .4 : 1 };
-  const content = <><Icon name="Wifi" size={15}/><span>{ap.code}</span></>;
-  if (!tools) return <span className="circuit-pin" data-ap-id={ap.id} role="img" aria-label={label} style={style}>{content}</span>;
-  return <button type="button" className="circuit-pin" data-ap-id={ap.id} style={style} ref={drag.setNodeRef}
+  const content = <><Icon name={lens ? 'Cctv' : 'Wifi'} size={15}/><span>{item.code}</span></>;
+  const attrs = lens ? { 'data-camera-id':item.id } : { 'data-ap-id':item.id };
+  if (!tools) return <span className="circuit-pin" {...attrs} role="img" aria-label={label} style={style}>{content}</span>;
+  return <button type="button" className="circuit-pin" {...attrs} style={style} ref={drag.setNodeRef}
     {...drag.attributes} {...drag.listeners} aria-label={label} title={label + ' · ' + nudgeHint}
-    onClick={event => {event.stopPropagation(); tools.open(networkId); tools.setActive(ap.id);}}
+    aria-pressed={tools.editor === device.id && tools.active === item.id}
+    onClick={event => {event.stopPropagation(); tools.open(device.id); tools.setActive(item.id);}}
     onKeyDown={event => {
       const moved = nudgePlacement(pos, event.currentTarget.parentElement!.getBoundingClientRect(), event.key, event.shiftKey);
       if (!moved) return;
       event.stopPropagation(); event.preventDefault(); tools.put(source, moved);
     }}>{content}</button>;
 }
-export function APOverlay({ tools }: { tools: APTools }) {
+export function PinOverlay({ tools }: { tools: PinTools }) {
+  const camera = tools.drag?.kind === 'camera';
   return createPortal(<DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
-    {tools.drag && <div className="circuit-ghost"><Icon name="Wifi" size={16}/>Punkt dostępowy</div>}
+    {tools.drag && <div className="circuit-ghost"><Icon name={camera ? 'Cctv' : 'Wifi'} size={16}/>{camera ? 'Kamera' : 'Punkt dostępowy'}</div>}
   </DragOverlay>, document.body);
 }

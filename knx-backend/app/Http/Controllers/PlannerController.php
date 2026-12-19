@@ -23,6 +23,7 @@ class PlannerController extends Controller
     {
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
+            'project-access' => 'GET', 'set-project-access' => 'PUT',
             'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
         abort_unless(is_string($action) && isset($methods[$action]), 404);
@@ -32,6 +33,8 @@ class PlannerController extends Controller
             'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role')],
             'projects' => ['projects' => Project::accessibleTo($r->user())->latest('updated_at')->limit(200)->get()->map(fn ($p) => collect($p->toPlanner())->only(['id', 'name', 'studio', 'revision', 'updatedAt', 'submissions']))],
             'project' => ['project' => $this->project($r, $r->query('id'))->toPlanner()],
+            'project-access' => $this->project($r, $r->query('id'))->plannerAccess($r->user()),
+            'set-project-access' => $this->setProjectAccess($r),
             'save' => $this->save($r), 'upload' => $this->upload($r), 'file' => $this->file($r),
             'remove-file' => $this->detach($r), 'submit' => $this->submit($r),
             'submission' => $this->submission($r), 'logout' => $this->logout($r),
@@ -78,6 +81,28 @@ class PlannerController extends Controller
         return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
     }
 
+    private function setProjectAccess(Request $r): array
+    {
+        $id = $r->input('id');
+        ProjectPayload::identifier($id);
+
+        return DB::transaction(function () use ($r, $id) {
+            $project = Project::where('owner_id', $r->user()->id)->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($r->user()->can('share', $project), 403);
+            $allow = $r->input('allow');
+            $version = $r->input('version');
+            abort_unless(is_bool($allow) && is_int($version) && $version >= 0, 422, 'Nieprawidłowa decyzja o dostępie.');
+            abort_unless($version === (int) $project->backoffice_access_version, 409, 'Dostęp zmieniono w innym oknie. Sprawdź aktualny stan.');
+            if ($allow !== ($project->backoffice_shared_at !== null)) {
+                $project->backoffice_shared_at = $allow ? now() : null;
+                $project->backoffice_access_version++;
+                $project->save();
+            }
+
+            return $project->plannerAccess($r->user());
+        });
+    }
+
     private function assertRevision(Project $p, mixed $revision): void
     {
         abort_unless(is_numeric($revision) && (string) (int) $revision === (string) $revision && $p->revision === (int) $revision,
@@ -122,7 +147,8 @@ class PlannerController extends Controller
             ProjectPayload::validate($data);
             $p->name = trim($data['name']);
             $p->studio = $data['studio'];
-            $p->payload = collect($data)->except(['attachments', 'submissions', 'owner_id', 'revision', 'updatedAt'])->all();
+            $p->payload = collect($data)->except(['attachments', 'submissions', 'owner_id', 'revision', 'updatedAt',
+                'backoffice_shared_at', 'backoffice_access_version', 'backofficeAccess', 'projectAccess', 'members', 'ownerId'])->all();
 
             return $this->record($p, $r->user());
         });
@@ -206,9 +232,11 @@ class PlannerController extends Controller
             }
             unset($room);
             foreach ($data['homeDevices'] ?? [] as $index => $device) {
-                foreach ($device['accessPoints'] ?? [] as $n => $ap) {
-                    if (($ap['placement']['documentId'] ?? null) === $d->id) {
-                        unset($data['homeDevices'][$index]['accessPoints'][$n]['placement']);
+                foreach (['accessPoints', 'cameras'] as $group) {
+                    foreach ($device[$group] ?? [] as $n => $pin) {
+                        if (($pin['placement']['documentId'] ?? null) === $d->id) {
+                            unset($data['homeDevices'][$index][$group][$n]['placement']);
+                        }
                     }
                 }
                 if (($device['placement']['documentId'] ?? null) === $d->id) {
@@ -240,6 +268,7 @@ class PlannerController extends Controller
 
         return DB::transaction(function () use ($r) {
             $p = $this->project($r, $r->input('id'), true);
+            abort_if($r->user()->isAdmin() && $p->owner_id !== $r->user()->id, 403, 'Dostęp do edycji nie obejmuje przekazania briefu za projektanta.');
             $existing = $p->submissions()->find($r->input('submissionId'));
             if ($existing) {
                 return ['project' => $p->toPlanner()];

@@ -1,4 +1,4 @@
-import { readingPorts, homePort } from './home-devices';
+import { readingPorts, homePort, readingCommand, zoneStateId, deviceAction } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
 import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate, unlockShades } from './detector-config';
@@ -128,8 +128,9 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
   const status = (readingStatus: string) => ({...result, readingStatus});
   const port = readingPorts(project).find(item => item.id === id);
   const rule = port?.channel.rule;
-  if (!port || !port.field.limit || !rule || !project.scenes.some(s => s.id === rule.sceneId))
-    return status('Brak odczytu z przypisaną sceną.');
+  const command = port && readingCommand(project,port);
+  if (!port || !port.field.limit || !rule || !command)
+    return status('Brak odczytu z przypisaną funkcją lub sceną.');
   const { value, seconds, manual } = context;
   const [min, max] = port.field.limit;
   if (value === null) return status('Brak odczytu. Bez nowego polecenia. Sprawdź ustalenia dla awarii.');
@@ -140,21 +141,40 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
   if (!active) {
     if (distance < 0) return status('Warunek niespełniony.');
     if (seconds < rule.hold) return status(`Do uruchomienia pozostało ${rule.hold - seconds} s.`);
-    const apply = automationCommands(project, id, manual, result);
-    apply({target: rule.sceneId, action: 'Uruchom scenę'}, new Set());
+    if (manual && port.manualOverride) return status('Pierwszeństwo sterowania ręcznego. Bez nowego polecenia.');
+    const zone = command.scope === 'room' && port.roomId ? zoneStateId(command.target, port.roomId) : undefined;
+    if (zone) {
+      // The room channel has an independent state. Never issue a global boost for a zone.
+      const fan = homePort(project, command.target)!;
+      result.values[zone] = deviceAction(fan, command.action);
+      result.changed.push(zone);
+    } else {
+      const apply = automationCommands(project, id, manual, result);
+      apply(command, new Set());
+    }
     finishAutomation(result);
     if (!result.changed.length) return status(result.warnings[0] || 'Brak poleceń do wykonania.');
     const before: Record<string, { value?: string; minSeconds: number }> = {};
     for (const target of result.changed) {
-      const output = homePort(project, target);
+      const output = homePort(project, zone ? command.target : target);
       if (output?.device.kind === 'valve' || port.leak) continue;
       const boost = output?.device.kind === 'ventilation' && result.values[target]?.startsWith('Przewietrzanie');
-      if (rule.clear === 'restore' || boost) before[target] = {
-        value: previous.values[target], minSeconds: boost ? output!.device.boostMinutes * 60 : 0,
-      };
+      if (rule.clear === 'restore' || boost) {
+        const saved: {value?:string; minSeconds:number} = { value: previous.values[target], minSeconds: boost ? output!.device.boostMinutes * 60 : 0 };
+        // If two measurements request the same boost, only the last to clear restores the original mode.
+        if (boost) for (const [other,state] of Object.entries(previous.readings ?? {})) {
+          const prior = state.before[target];
+          if (prior?.minSeconds > 0) {
+            saved.value = prior.value;
+            result.readings![other].before[target] = {...prior};
+          }
+        }
+        before[target] = saved;
+      }
     }
     result.readings![id] = {before};
-    return status('Warunek spełniony. Wywołano scenę w symulacji.');
+    return status(rule.command ? 'Warunek spełniony. Symulacja · ' + command.action + (zone ? ' · ' + port.place : '')
+      : 'Warunek spełniony. Wywołano scenę w symulacji.');
   }
   if (distance >= 0 || distance > -rule.hysteresis)
     return status('Warunek nadal aktywny. Bez powtórnego wywołania.');
@@ -162,6 +182,11 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
   for (const [target, saved] of Object.entries(active.before)) {
     if (manual) { delete active.before[target]; continue; }
     if (seconds < saved.minSeconds) { wait = Math.max(wait, saved.minSeconds - seconds); continue; }
+    if (saved.minSeconds && Object.entries(result.readings!).some(([other,state]) => other !== id && state.before[target]?.minSeconds)) {
+      delete active.before[target];
+      result.warnings.push('Inny pomiar nadal wymaga przewietrzania.');
+      continue;
+    }
     if (saved.value === undefined) {
       delete result.values[target];
       result.warnings.push('Poprzednia nastawa nie była ustalona.');

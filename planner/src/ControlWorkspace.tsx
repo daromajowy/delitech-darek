@@ -84,7 +84,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Ustawienia punktu sterowania" tabIndex={0}>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
-          <>{point.detector ? <DetectorEditor project={project} point={point} update={update}/> : <>
+          <>{point.detector ? <DetectorEditor project={project} point={point} update={update} edit={edit}/> : <>
           <small>{point.sensor}</small>
           <details className="flow-details model-settings" key={point.id}><summary><span><Icon name="Pencil" size={16}/>Zmień model i dane punktu</span><Icon name="ChevronDown" size={16}/></summary><div className="form-grid">
             <Field label="Nazwa punktu"><input value={point.name} maxLength={150} onChange={e => update(p => { p.name = e.target.value; })}/></Field>

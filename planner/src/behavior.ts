@@ -1,6 +1,6 @@
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
-import { readingPorts, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
+import { readingPorts, readingCommand, climateCommands, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { sceneRoomIds } from './scene-rooms';
 
@@ -69,8 +69,7 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
     if (isDimmable(c)) values.push(...Array.from({ length: 11 }, (_, i) => `${i * 10}%`), ...(!scene && !detector ? ['Rozjaśnij', 'Przyciemnij', 'Ściemnianie'] : []));
   } else if (c.kind === 'Osłony') values = [...(!scene && !detector ? ['Otwórz / zamknij'] : []), 'Otwórz', 'Zamknij', 'Stop'];
   else if (c.kind === 'Klimat') {
-    values = ['Komfort', 'Eco'];
-    if (c.control !== 'Wentylacja') values.push(...Array.from({ length: 21 }, (_, i) => `${i + 10}°C`));
+    values = climateCommands(c.control);
   }
   else values = integrationCommands(c);
   if (detector && c.kind === 'Klimat' && c.control !== 'Wentylacja') values.push(pauseClimate, restoreClimate);
@@ -279,9 +278,13 @@ export function reviewItems(p: Project): ReviewItem[] {
     });
     if (pt.detector) {
       if (pt.detector.connection === 'undecided') add(`${pt.code}: sposób podłączenia czujnika`, 2, { pointId: pt.id });
-      if (pt.detector.kind === 'multi' && [pt.detector.humidity, pt.detector.temp].some(rule => rule && !p.scenes.some(s => s.id === rule.sceneId)))
-        add(`${pt.code}: przypisz scenę do pomiaru`, 2, { pointId: pt.id });
-      if (!pt.detector.rules.length) add(`${pt.code}: dodaj reakcję czujnika`, 2, { pointId: pt.id });
+      const measures = readings.filter(port => port.measurement && port.ownerId === pt.id && port.channel.rule);
+      for (const port of measures) {
+        const cmd = readingCommand(p,port);
+        if (!cmd) add(`${pt.code} · ${port.field.name}: przypisz funkcję lub scenę`, 2, {pointId:pt.id});
+        if (cmd?.scope === 'room') add(`${pt.code} · ${port.place}: potwierdź niezależne przewietrzanie strefy`, 2, {pointId:pt.id});
+      }
+      if (!pt.detector.rules.length && !measures.length) add(`${pt.code}: dodaj reakcję czujnika`, 2, { pointId: pt.id });
       pt.detector.rules.forEach(rule => {
         if (!rule.actions.length) add(`${pt.code}: ${detectorRuleLabel(rule)} — brak działań`, 2, { pointId: pt.id });
         rule.actions.forEach(action => {

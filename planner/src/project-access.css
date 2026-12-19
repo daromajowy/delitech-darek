@@ -1,0 +1,10 @@
+.support-access {padding:14px 16px;margin:0 0 18px;border:1px solid var(--label-edge);border-radius:11px;background:var(--hover);color:var(--ink)}
+.support-access header {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.support-access strong {font-size:15px;font-weight:500}
+.support-access :is(svg,[role=status]) {color:var(--accent)}
+.support-access header span {margin-left:auto;background:var(--surface);color:var(--muted);padding:4px 8px;font-size:12px;border-radius:6px}
+.support-access header span[data-on=true] {color:var(--accent);background:var(--soft)}
+.support-access p {font-size:13px;line-height:1.45;margin:8px 0 10px}
+.support-access .row {display:flex;flex-wrap:wrap;gap:8px}
+.app .support-access button {font-size:13px;height:auto;white-space:normal;min-height:36px}
+.app .support-access .outline {color:var(--accent)}

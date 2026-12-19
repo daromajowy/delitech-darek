@@ -1,12 +1,14 @@
 import { commandsOf } from './key-commands';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
 import type { Category, Placement, Point, Project, Room } from './model';
-import { accessPointLocation, isNetwork, type AccessPoint } from './access-points';
+import { accessPointLocation, isNetwork, type AccessPoint, type MonitoringCamera } from './access-points';
 import { keepPosition } from './floors';
 
 export type HomeKind = keyof typeof catalog;
 export type Access = 'pending' | 'read' | 'write' | 'both' | 'off';
+export type MeasurementCommand = { target: string; action: string; scope?: 'room' };
 export type ReadingRule = {
+  command?: MeasurementCommand;
   direction: 'above' | 'below'; threshold: number; hysteresis: number; hold: number;
   sceneId: string; clear: 'keep' | 'restore';
 };
@@ -17,6 +19,7 @@ export type HomeDevice = {
   roomIds: string[]; circuitIds: string[]; channels: HomeChannel[];
   placement?: Placement;
   accessPoints?: AccessPoint[];
+  cameras?: MonitoringCamera[];
   notes: string; schedule: string; limits: string; priority: string; sourceId: string;
   boostMinutes: number; restart: string;
 };
@@ -128,7 +131,7 @@ export function deviceAction(port: HomePort, command: string) {
 }
 type Reading = Pick<HomePort, 'id' | 'field' | 'channel' | 'label' | 'icon'>;
 export type ReadingPort = Reading & {
-  ownerId: string; code: string; title: string; place: string; leak: boolean; measurement?: 'humidity' | 'temp';
+  ownerId: string; code: string; title: string; place: string; leak: boolean; roomId?: string; manualOverride?: boolean; measurement?: 'humidity' | 'temp';
 };
 export function pointReadings(project: Project, point: Point): ReadingPort[] {
   const detector = point.detector;
@@ -138,7 +141,7 @@ export function pointReadings(project: Project, point: Point): ReadingPort[] {
     const id = point.id + '/' + key;
     const spec = homeCatalog[key === 'humidity' ? 'humidity' : 'temperature'];
     const field = spec.channels[key];
-    return { id, ownerId: point.id, measurement: key, icon: spec.icon, field,
+    return { id, ownerId: point.id, roomId:room?.id, manualOverride:detector.manualOverride, measurement: key, icon: spec.icon, field,
       channel: { id, key, access: 'read', rule: detector[key] }, leak: false,
       label: [point.code, point.name, field.name].join(' · '), title: point.name, code: point.code ?? '', place: room ? zoneName(room) : '' };
   });
@@ -161,9 +164,66 @@ export function setReadingRule(p: Project, port: ReadingPort, rule: ReadingRule)
     if (channel) channel.rule = rule;
   }
 }
+// The sensor supplies the zone. Moving or duplicating it must never leave a stale room ID behind.
+export const zoneStateId = (target: string, roomId: string) => target + '/room/' + roomId;
+export function climateCommands(control: string) {
+  return ['Komfort', 'Eco', ...(control === 'Wentylacja' ? [] : Array.from({ length: 21 }, (_, i) => (i + 10) + '°C'))];
+}
+export function measurementFunctions(p: Project) {
+  return [
+    ...homePorts(p).filter(port => canWrite(port) && port.device.kind !== 'valve').map(port => ({
+      target: port.id, title: port.label, actions: port.field.commands!, device: port.device,
+    })),
+    ...p.rooms.flatMap(r => r.circuits.filter(c => c.kind === 'Klimat' && c.control !== 'Do ustalenia')
+      .map(c => ({target:c.id, title:zoneName(r) + ' · ' + c.name, actions:climateCommands(c.control), device:undefined}))),
+  ];
+}
+
+export function readingCommand(p: Project, port: ReadingPort): MeasurementCommand | undefined {
+  const rule = port.channel.rule;
+  if (!rule) return;
+  if (!rule.command) {
+    if (p.scenes.some(s => s.id === rule.sceneId)) return {target:rule.sceneId, action:'Uruchom scenę'};
+    return;
+  }
+  if (!port.measurement || rule.sceneId) return;
+  const command = rule.command;
+  const output = measurementFunctions(p).find(item => item.target === command.target);
+  if (!output?.actions.includes(command.action)) return;
+  if (command.scope && (command.scope !== 'room' || command.action !== 'Przewietrzanie' || !port.roomId)) return;
+  return command;
+}
+
+export function readingDestination(p: Project, port: ReadingPort) {
+  const rule = port.channel.rule;
+  const command = rule?.command;
+  if (!command) return p.scenes.find(s => s.id === rule?.sceneId)?.name || 'Wybierz funkcję lub scenę';
+  const output = measurementFunctions(p).find(item => item.target === command.target);
+  if (!output || !readingCommand(p, port)) return 'Wybierz funkcję lub scenę';
+  if (command.action === 'Przewietrzanie') {
+    const scope = command.scope === 'room' ? 'Strefa czujnika · ' + port.place + ' (wymaga sterowania strefowego)' : 'Cała centrala';
+    return [output.title, command.action + ' · ' + output.device!.boostMinutes + ' min', scope].join(' · ');
+  }
+  return output.title + ' · ' + command.action;
+}
+
+// An explicit shortcut in the editor can set up the first write channel.
+// Never change read-only or excluded channels, or pick between several systems.
+export function setupBoost(p: Project, port: ReadingPort, rule: ReadingRule) {
+  const point = p.points.find(pt => pt.id === port.ownerId);
+  if (!port.measurement || point?.detector?.kind !== 'multi' || rule.sceneId || rule.command) return;
+  const systems = p.homeDevices?.filter(d => d.kind === 'ventilation') ?? [];
+  if (systems.length > 1 || (!systems.length && (p.homeDevices?.length ?? 0) >= 250)) return;
+  const system = systems[0] ?? addHomeDevice(p,'ventilation');
+  const mode = system.channels.find(c => c.key === 'mode');
+  if (mode?.access !== 'pending') return;
+  mode.access = 'write';
+  setReadingRule(p,port,{...rule,command:{target:mode.id, action:'Przewietrzanie'}});
+}
+
 export function measurementText(p: Project, port: ReadingPort) {
   const rule = port.channel.rule;
-  return rule ? ruleText(port, p) + ' → ' + (p.scenes.find(s => s.id === rule.sceneId)?.name || 'Wybierz scenę')
+  return rule ? ruleText(port, p) + ' → ' + readingDestination(p, port)
     : 'Odczyt · ' + port.field.unit;
 }
 export function defaultRule(port: Reading, sceneId: string): ReadingRule {
@@ -173,18 +233,19 @@ export function defaultRule(port: Reading, sceneId: string): ReadingRule {
 export function ruleText(port: Reading, project?: Project) {
   const rule = port.channel.rule;
   if (!rule) return '';
-  const boost = project?.scenes.find(s => s.id === rule.sceneId)?.actions.some(a => a.action === 'Przewietrzanie');
+  const boost = rule.command?.action === 'Przewietrzanie' || project?.scenes.find(s => s.id === rule.sceneId)?.actions.some(a => a.action === 'Przewietrzanie');
   const sign = rule.direction === 'above' ? '≥' : '≤';
   const unit = port.field.unit === '0 / 1' ? '' : ' ' + port.field.unit;
   return [port.field.name + ' ' + sign + ' ' + rule.threshold + unit,
     rule.hysteresis ? 'histereza ' + rule.hysteresis + unit : '',
     rule.hold ? 'przez ' + rule.hold + ' s' : 'bez zwłoki',
-    rule.clear === 'restore' ? 'po ustaniu przywróć poprzednie nastawy' : boost ? 'powrót po czasie i ustaniu warunku' : 'po ustaniu bez zmiany'].filter(Boolean).join(' · ');
+    boost ? 'powrót po czasie i ustaniu warunku' : rule.clear === 'restore' ? 'po ustaniu przywróć poprzednie nastawy' : 'po ustaniu bez zmiany'].filter(Boolean).join(' · ');
 }
 export function detachHomeReferences(p: Project, removed: Set<string>) {
   for (const pt of p.points) {
     for (const rule of [pt.detector?.humidity, pt.detector?.temp]) {
       if (rule && removed.has(rule.sceneId)) rule.sceneId = '';
+      if (rule?.command && removed.has(rule.command.target)) delete rule.command;
     }
   }
   for (const d of p.homeDevices ?? []) {
@@ -203,7 +264,8 @@ export function detachHomeReferences(p: Project, removed: Set<string>) {
 
 export function portInUse(p: Project, id: string) {
   return p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(cmd => cmd.target === id))
-      || pt.detector?.rules.some(rule => rule.actions.some(a => a.target === id)))
+      || pt.detector?.rules.some(rule => rule.actions.some(a => a.target === id))
+      || pt.detector?.humidity?.command?.target === id || pt.detector?.temp?.command?.target === id)
     || p.scenes.some(s => s.actions.some(a => a.target === id));
 }
 
@@ -220,6 +282,7 @@ export function homeQuestions(p: Project, d: HomeDevice) {
     for (const ap of d.accessPoints ?? []) if (!ap.placement) questions.push(ap.code + ' · wskaż punkt dostępowy na rzucie');
     return questions;
   }
+  for (const camera of d.cameras ?? []) if (!camera.placement) questions.push(camera.code + ' · wskaż kamerę na rzucie');
   if (!d.manufacturer.trim() || !d.model.trim() || d.connection === connectionOptions[0]) questions.push('producent, model i interfejs');
   if (!['KNX', connectionOptions[0]].includes(d.connection) && !d.gateway.trim()) questions.push('bramka lub sposób połączenia');
   const spec = homeCatalog[d.kind];
@@ -254,6 +317,11 @@ export function homeDetails(p: Project, d: HomeDevice) {
   for (const ap of d.accessPoints ?? []) {
     add(ap.code, [ap.name || 'Punkt dostępowy', accessPointLocation(p, ap), ap.model, ap.notes].filter(Boolean).join(' · '));
   }
+  for (const camera of d.cameras ?? []) {
+    add(camera.code, [camera.name || 'Kamera', accessPointLocation(p, camera), 'kierunek ' + camera.direction + '°',
+      'kąt widzenia ' + camera.fov + '°', camera.model, camera.notes].filter(Boolean).join(' · '));
+  }
+  if (d.cameras?.length) add('Pola widzenia', '0° oznacza górę rzutu, 90° prawo. Długość sektora jest umowna, bez uwzględnienia przeszkód.');
   add('Powiązane obwody', p.rooms.flatMap(r => r.circuits.filter(c => d.circuitIds.includes(c.id)).map(c => zoneName(r) + ' · ' + c.name)).join(', '));
   add('Źródło pomiaru', ports.find(port => port.id === d.sourceId)?.label ?? '');
   add('Priorytet energii', d.priority);

@@ -1,5 +1,5 @@
 import { ReadingEditor } from './HomeDevices';
-import { pointReadings } from './home-devices';
+import { pointReadings, readingDestination } from './home-devices';
 import { useState } from 'react';
 import { ActionField } from './ActionField';
 import { Check, Field, Icon, NumberInput, Select, Tool } from './components';
@@ -7,7 +7,8 @@ import { uid, type DetectorEvent, type DetectorRule, type Point, type Project } 
 import { detectorConditions, detectorConnections, detectorEvents, detectorKinds, newDetectorRule, pointIcon } from './detector-config';
 import type { DetectorContext } from './detector-behavior';
 
-export function DetectorEditor({ project, point, update }: {
+export function DetectorEditor({ project, point, update, edit }: {
+  edit: (fn: (p: Project) => void) => void;
   project: Project; point: Point; update: (fn: (point: Point) => void) => void;
 }) {
   const detector = point.detector!;
@@ -19,8 +20,11 @@ export function DetectorEditor({ project, point, update }: {
     <div className="detector-kind"><Icon name={kind.icon} size={28}/><div><strong>{kind.label}</strong><small>Zdarzenie → reakcja domu</small></div></div>
     <Field label="Nazwa / miejsce"><input value={point.name} maxLength={150} onChange={e => update(pt => { pt.name = e.target.value; })}/></Field>
     {pointReadings(project, point).map(port => <details className="flow-details" key={port.id}>
-      <summary>{port.field.name} · {port.field.unit} <Icon name="ChevronDown" size={15}/></summary>
-      <ReadingEditor project={project} port={port} change={rule => update(pt => {
+      <summary><span>{port.field.name} · {port.field.unit}
+        <small className="measure-summary">{port.channel.rule ? (port.channel.rule.direction === 'above' ? '≥ ' : '≤ ') +
+          port.channel.rule.threshold + ' ' + port.field.unit + ' → ' + (port.channel.rule.command?.action ?? readingDestination(project,port))
+          : 'Ustaw funkcję lub scenę'}</small></span><Icon name="ChevronDown" size={15}/></summary>
+      <ReadingEditor project={project} port={port} edit={edit} change={rule => update(pt => {
         if (rule) pt.detector![port.measurement!] = rule;
         else delete pt.detector![port.measurement!];
       })}/>

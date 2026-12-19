@@ -153,6 +153,7 @@ export interface Project {
   homeDevices?: HomeDevice[];
   nextHomeNumber?: number;
   nextAccessPointNumber?: number;
+  nextCameraNumber?: number;
   nextPointNumber?: number;
   nextCircuitNumber?: number;
   planView?: PlanView;
@@ -574,7 +575,7 @@ export function detachDocument(p: Project, id: string) {
   p.attachments = p.attachments.filter(a => a.id !== id);
   p.homeDevices?.forEach(d => {
     if (d.placement?.documentId === id) delete d.placement;
-    d.accessPoints?.forEach(ap => { if (ap.placement?.documentId === id) delete ap.placement; });
+    for (const pin of [...d.accessPoints ?? [], ...d.cameras ?? []]) if (pin.placement?.documentId === id) delete pin.placement;
   });
   p.floors?.forEach(f => { if (f.plan?.documentId === id) delete f.plan; });
   p.rooms.forEach(r => {

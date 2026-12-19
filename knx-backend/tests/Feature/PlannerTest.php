@@ -78,6 +78,95 @@ class PlannerTest extends TestCase
         return $p;
     }
 
+    public function test_monitoring_camera_keeps_angles_in_revisions_and_releases_only_position_on_plan_removal(): void
+    {
+        $p = $this->payload();
+        $home = $this->homePayload();
+        $p['rooms'] = $p['points'] = $p['scenes'] = [];
+        $monitoring = $home['homeDevices'][array_search('monitoring', array_column($home['homeDevices'], 'kind'), true)];
+        $monitoring['circuitIds'] = [];
+        $monitoring['locationRoomId'] = null;
+        $p['homeDevices'] = [$monitoring];
+        $p['nextHomeNumber'] = $home['nextHomeNumber'];
+        $p = $this->save($p)->assertOk()->json('project');
+        $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $plan = ['documentId' => $doc->id, 'page' => 1];
+        $p['floors'] = [['id' => (string) Str::uuid(), 'name' => 'Parter', 'plan' => $plan]];
+        $camera = ['id' => (string) Str::uuid(), 'code' => 'K-01', 'direction' => 359, 'fov' => 360, 'name' => 'Wejście', 'model' => 'CCTV', 'notes' => 'Sufit'];
+        $pin = $camera + ['placement' => $plan + ['x' => 0.175, 'y' => 0.512, 'floorId' => $p['floors'][0]['id']]];
+        $p['homeDevices'][0]['cameras'] = [$pin];
+        $p['nextCameraNumber'] = 2;
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame([$pin], $saved['homeDevices'][0]['cameras']);
+        $invalid = $saved;
+        $invalid['homeDevices'][0]['cameras'][0]['placement']['page'] = 2;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $saved;
+        $invalid['homeDevices'][0]['cameras'][0]['placement']['floorId'] = (string) Str::uuid();
+        $this->save($invalid)->assertUnprocessable();
+
+        $result = $this->postJson('/api?api=remove-file', ['project' => $p['id'], 'id' => $doc->id, 'revision' => $saved['revision']], ['X-CSRF-Token' => $this->token])->assertOk();
+        $this->assertSame([$camera], $result->json('project.homeDevices.0.cameras'));
+        $this->assertSame(2, $result->json('project.nextCameraNumber'));
+        $history = $this->getJson('/api?api=revision&project='.$p['id'].'&revision='.$saved['revision'])->assertOk();
+        $this->assertSame([$pin], $history->json('project.homeDevices.0.cameras'));
+    }
+
+    public function test_monitoring_camera_requires_valid_angles_owner_unique_code_and_counter(): void
+    {
+        $p = $this->homePayload();
+        $index = array_flip(array_column($p['homeDevices'], 'kind'));
+        $camera = ['id' => (string) Str::uuid(), 'code' => 'K-01', 'name' => 'Hol', 'notes' => '', 'model' => '', 'direction' => 0, 'fov' => 1];
+        $monitoring = $index['monitoring'];
+        $p['homeDevices'][$monitoring]['cameras'] = [$camera];
+        $p['nextCameraNumber'] = 2;
+        $p = $this->save($p)->assertOk()->json('project');
+        foreach ([['direction', -1], ['direction', 360], ['direction', '45'], ['fov', 0], ['fov', 361], ['fov', 12.5], ['code', 'AP-01']] as [$field, $value]) {
+            $invalid = $p;
+            $invalid['homeDevices'][$monitoring]['cameras'][0][$field] = $value;
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $invalid = $p;
+        $invalid['homeDevices'][$index['wifi']]['cameras'] = [['id' => (string) Str::uuid(), 'code' => 'K-02'] + $camera];
+        $invalid['nextCameraNumber'] = 3;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $p;
+        $invalid['homeDevices'][$monitoring]['cameras'][] = ['id' => (string) Str::uuid(), 'code' => 'K-001'] + $camera;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $p;
+        $invalid['nextCameraNumber'] = 1;
+        $this->save($invalid)->assertUnprocessable();
+        $this->assertSame($p['homeDevices'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.homeDevices'));
+    }
+
+    public function test_measurement_action_validates_direct_room_boost_and_temperature_function_with_no_scene(): void
+    {
+        $p = $this->homePayload();
+        $index = array_flip(array_column($p['homeDevices'], 'kind'));
+        $fan = $p['homeDevices'][$index['ventilation']]['channels'][0]['id'];
+        $ac = $p['homeDevices'][$index['ac']]['channels'][0]['id'];
+        $humidity = ['target' => $fan, 'action' => 'Przewietrzanie', 'scope' => 'room'];
+        $rule = ['direction' => 'above', 'threshold' => 70, 'hold' => 20, 'hysteresis' => 5, 'clear' => 'keep', 'sceneId' => ''];
+        $p['points'][0]['bindings'] = [];
+        $p['points'][0]['detector'] = ['kind' => 'multi', 'connection' => 'knx', 'manualOverride' => true, 'rules' => [],
+            'humidity' => ['command' => $humidity] + $rule, 'temp' => ['threshold' => 25, 'command' => ['target' => $ac, 'action' => 'Chłodzenie']] + $rule];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($p['points'], $saved['points']);
+        foreach ([['target', (string) Str::uuid()], ['target', $ac], ['target', $p['homeDevices'][$index['monitoring']]['channels'][0]['id']],
+            ['action', 'Eco'], ['action', 'Do ustalenia'], ['scope', 'other'], ['scope', null], ['extra', []]] as [$field, $value]) {
+            $invalid = $saved;
+            $invalid['points'][0]['detector']['humidity']['command'][$field] = $value;
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $invalid = $saved;
+        $invalid['points'][0]['detector']['humidity']['sceneId'] = $p['scenes'][0]['id'];
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $saved;
+        $invalid['homeDevices'][$index['ac']]['channels'][0]['access'] = 'read';
+        $this->save($invalid)->assertUnprocessable();
+        $this->assertSame($saved['points'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.points'));
+    }
+
     public function test_project_integrations_wifi_pin_survives_history_and_only_its_position_is_detached_with_the_pdf(): void
     {
         $p = $this->payload();
