@@ -2,6 +2,7 @@ import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
 import { readingPorts, readingCommand, climateCommands, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
+import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
 import { hasSetpoint, isExteriorHeating, isRoofWindow, setpointMin, setpointMax, temperatureDown, temperatureUp } from './circuit-catalog';
 
@@ -289,6 +290,7 @@ export function reviewItems(p: Project): ReviewItem[] {
     });
   });
   p.points.forEach(pt => {
+    if (frameConflicts(pt.frame).length) add(`${pt.code} · ujednolić serię sensorów w ramce ${pt.sensor}`, 2, { pointId: pt.id });
     if (pt.height === null) add(`${pt.code}: wysokość montażu`, 2, { pointId: pt.id });
     pt.bindings.forEach((b, i) => {
       for (const [press, label] of [[b,'klawisz'],[b.hold,'przytrzymanie']] as const) {

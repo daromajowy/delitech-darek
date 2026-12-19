@@ -167,7 +167,7 @@ class PlannerController extends Controller
             // Attachment identities and immutable submissions are always server-owned.
             $data['attachments'] = $p->exists ? $p->documentList() : [];
             $data['submissions'] = [];
-            ProjectPayload::validate($data);
+            ProjectPayload::validate($data, $p->payload['points'] ?? []);
             $p->name = trim($data['name']);
             $p->studio = $data['studio'];
             $p->payload = collect($data)->except(['attachments', 'submissions', 'owner_id', 'revision', 'updatedAt',

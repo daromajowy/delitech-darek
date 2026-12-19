@@ -3,7 +3,7 @@ import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from "@
 import { Field, Icon, NumberInput, Select, Tool } from "./components";
 import { addControlPoint, deviceTypes, sensors, targets, uid, type Attachment, type Binding, type Placement, type Point, type Project } from "./model";
 import { SensorPicker, FrameTabs } from './SensorPicker';
-import { ff, isJung, isScreen, keyLabel, keyPosition, knownLayout, modules, sensorLabel } from './sensor-layout';
+import { ff, frameConflicts, isJung, isScreen, keyLabel, keyPosition, knownLayout, modules, sensorLabel } from './sensor-layout';
 import { SensorKeys } from "./SensorPreview";
 import { TouchPageEditor } from "./TouchPanel";
 import { ensureTouchPages, isLsTouch, touchPages } from "./touch-pages";
@@ -38,6 +38,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
     if (room?.id !== selected.roomId) selectRoom(selected.roomId);
     select(id); setAddingIn(undefined); revealEditor();
   };
+  const conflicts = frameConflicts(point?.frame);
   const sensor = sensors.find(s => s.name === point?.sensor);
   const [keyId, setKeyId] = useState(""), [dragId, setDragId] = useState("");
   const [pageId, setPageId] = useState("");
@@ -84,10 +85,11 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
         {room && <ControlPalette key={room.id} room={room} points={roomPoints} selected={point?.id} choose={choosePoint}
           disabled={busy || project.points.length>=500} open={open} toggle={()=>setAddingIn(open ? '' : room.id)} create={insert}/>}
         {point && !open ? <div className="point-settings" key={point.id}>
-          <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => { if (confirm(`Usunąć ${point.code} wraz z funkcjami i pozycją na rzucie?`)) edit(p => { p.points = p.points.filter(x => x.id !== point.id); }); }}/></div></div>
+          <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={!!conflicts.length || busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => { if (confirm(`Usunąć ${point.code} wraz z funkcjami i pozycją na rzucie?`)) edit(p => { p.points = p.points.filter(x => x.id !== point.id); }); }}/></div></div>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
           <>{point.detector ? <DetectorEditor project={project} point={point} update={update} edit={edit}/> : <>
+          {!!conflicts.length && <p className="field-warning" role="status">Ustaw serię {point.sensor} dla modułów nr {conflicts.join(', ')} przed powieleniem ramki. Przypisania pozostają zapisane.</p>}
           <button type="button" className="choose-sensor" onClick={() => setPicker(point)}>
             <Icon name="PanelsTopLeft" size={17}/><span>{sensorLabel(point)}<small>Wybierz sensor lub ramkę</small></span><Icon name="ChevronRight" size={15}/>
           </button>

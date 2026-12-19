@@ -49,7 +49,7 @@ class PlannerTest extends TestCase
     {
         $p = $this->payload();
         $p['points'][0]['sensor'] = 'JUNG F40';
-        $p['points'][0]['frame'] = [['sensor' => 'JUNG F40', 'keys' => 2], ['sensor' => 'JUNG F50', 'keys' => 2]];
+        $p['points'][0]['frame'] = [['sensor' => 'JUNG F40', 'keys' => 1], ['sensor' => 'JUNG F40', 'keys' => 3]];
         $p['points'][1]['sensor'] = 'Ekinex FF · bez ramki (NF)';
         $p['points'][1]['rockers'] = 'vertical';
         $this->save($p)->assertOk();
@@ -57,6 +57,46 @@ class PlannerTest extends TestCase
         $this->assertSame($p['points'][0]['frame'], $saved['points'][0]['frame']);
         $this->assertSame($p['points'][0]['bindings'], $saved['points'][0]['bindings']);
         $this->assertSame('vertical', $saved['points'][1]['rockers']);
+    }
+
+    public function test_mixed_jung_frames_are_rejected_in_both_orders_even_with_matching_key_counts(): void
+    {
+        foreach (['JUNG F40', 'JUNG F50'] as $first) {
+            $p = $this->payload();
+            $p['points'][0]['sensor'] = $first;
+            $p['points'][0]['frame'] = [
+                ['sensor' => $first, 'keys' => 2],
+                ['sensor' => $first === 'JUNG F50' ? 'JUNG F40' : 'JUNG F50', 'keys' => 2],
+            ];
+            $this->save($p)->assertUnprocessable();
+        }
+    }
+
+    public function test_existing_mixed_frame_can_be_kept_or_repaired_but_not_duplicated_or_restored_after_repair(): void
+    {
+        $saved = $this->createProject();
+        $project = Project::findOrFail($saved['id']);
+        $old = $project->payload;
+        $old['points'][0]['sensor'] = 'JUNG F50';
+        $old['points'][0]['frame'] = $mixed = [
+            ['sensor' => 'JUNG F50', 'keys' => 2],
+            ['sensor' => 'JUNG F40', 'keys' => 2],
+        ];
+        $project->payload = $old;
+        $project->save();
+        $saved['points'] = $old['points'];
+        $saved['name'] = 'Po zmianie nazwy';
+        $again = $this->save($saved)->assertOk()->json('project');
+        $this->assertSame($mixed, $again['points'][0]['frame']);
+        $copy = $again;
+        $copy['points'][1]['sensor'] = 'JUNG F50';
+        $copy['points'][1]['frame'] = $mixed;
+        $this->save($copy)->assertUnprocessable();
+        $again['points'][0]['frame'][1]['sensor'] = 'JUNG F50';
+        $fixed = $this->save($again)->assertOk()->json('project');
+        $this->assertSame($saved['points'][0]['bindings'], $fixed['points'][0]['bindings']);
+        $fixed['points'][0]['frame'] = $mixed;
+        $this->save($fixed)->assertUnprocessable();
     }
 
     public function test_invalid_frame_sizes_and_incompatible_sensors_are_rejected(): void

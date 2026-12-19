@@ -21,7 +21,7 @@ final class ProjectPayload
         return $id;
     }
 
-    public static function validate(array $p): void
+    public static function validate(array $p, array $savedPoints = []): void
     {
         Validator::make($p, [
             'floors' => ['sometimes', 'array'], 'floors.*' => ['array'],
@@ -326,6 +326,7 @@ final class ProjectPayload
         if (isset($p['nextPointNumber']) && (! is_int($p['nextPointNumber']) || $p['nextPointNumber'] < 1 || $p['nextPointNumber'] > 1000000)) {
             self::fail('Nieprawidłowa numeracja punktów.');
         }
+        $savedFrames = array_column($savedPoints, 'frame', 'id');
         foreach ($p['points'] as $pt) {
             $addId($pt['id'] ?? null);
             $text($pt, ['name', 'roomId', 'sensor', 'finish', 'status', 'notes']);
@@ -351,6 +352,10 @@ final class ProjectPayload
                     };
                     if (! is_array($module) || ! in_array($module['keys'] ?? null, $options, true)) {
                         self::fail('Nieprawidłowy moduł ramki JUNG.');
+                    }
+                    // Allow an untouched pre-existing frame only on its original point.
+                    if ($module['sensor'] !== $pt['sensor'] && ($savedFrames[$pt['id']] ?? null) !== $row) {
+                        self::fail('Wszystkie moduły w ramce muszą należeć do jednej serii JUNG, F40 albo F50.');
                     }
                     $total += $module['keys'];
                 }

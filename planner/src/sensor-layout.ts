@@ -81,6 +81,11 @@ export function keyLabel(p: Point, i: number) {
   return String(i+1);
 }
 export const emptyBinding = () => ({ id: crypto.randomUUID(), target: '', action: 'Włącz / wyłącz' });
+// Old projects can contain mixed frames. Keep them readable without silently
+// changing the physical key count or the saved bindings.
+export function frameConflicts(frame: JungModule[] = []) {
+  return frame.flatMap((m,i)=>m.sensor===frame[0].sensor ? [] : [i+1]);
+}
 export function splitFrame(p: Point) {
   let offset = 0;
   return modules(p).map(m => {
@@ -91,6 +96,7 @@ export function splitFrame(p: Point) {
 }
 export function assembleFrame(p: Point, parts: ReturnType<typeof splitFrame>) {
   if (!parts.length || parts.length > 5 || parts.some(m => !slots(m.sensor).includes(m.keys) || m.keys !== m.bindings.length)) throw new Error('Nieprawidłowa ramka');
+  if (frameConflicts(parts).length) throw new Error('W jednej ramce można łączyć tylko sensory tej samej serii JUNG.');
   p.sensor = parts[0].sensor;
   p.bindings = parts.flatMap(m => m.bindings);
   if (parts.length > 1) p.frame = parts.map(({sensor, keys}) => ({sensor, keys}));

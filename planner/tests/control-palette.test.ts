@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groups, choiceLabel, insertControl } from '../src/control-palette';
 import { normalizeProject, emptyRoom, newProject, uid } from '../src/model';
-import { deviceLayout, variants, assembleFrame, splitFrame, f40, f50, emptyBinding, keyLabel, sensorLabel } from '../src/sensor-layout';
+import { deviceLayout, variants, assembleFrame, frameConflicts, splitFrame, f40, f50, emptyBinding, keyLabel, sensorLabel } from '../src/sensor-layout';
 import { panelArtwork } from '../src/panel-artwork';
 import { touchPages } from '../src/touch-pages';
 
@@ -65,10 +65,10 @@ test('vertical JUNG frame keeps its keys upright, in module order, including aft
   const pt=insertControl(p,a.id,groups[0].choices[0])!;
   const top=splitFrame(pt)[0];
   top.bindings[0].label='Góra';
-  const next: ReturnType<typeof splitFrame>[number]={sensor:f40,keys:3,bindings:Array.from({length:3},emptyBinding)};
+  const next: ReturnType<typeof splitFrame>[number]={sensor:f50,keys:6,bindings:Array.from({length:6},emptyBinding)};
   assembleFrame(pt,[top,next]);
   const result=normalizeProject(JSON.parse(JSON.stringify(p))).points[0];
-  assert.deepEqual(splitFrame(result).map(x=>x.sensor),[f50,f40]);
+  assert.deepEqual(splitFrame(result).map(x=>x.sensor),[f50,f50]);
   assert.equal(result.bindings[0].label,'Góra');
   assert.equal(keyLabel(result,2),'M2 · K1');
   assert.match(sensorLabel(result),/ramka pionowa ×2/);
@@ -80,4 +80,26 @@ test('vertical JUNG frame keeps its keys upright, in module order, including aft
   assert.equal(inserts[0][1],inserts[1][1]);
   assert.ok(+inserts[0][2]<+inserts[1][2]);
   assert.ok(!svg.includes('rotate('));
+});
+
+test('JUNG frames stay in a single series, legacy frames retain their original assignments',()=>{
+  const {p,a}=example();
+  for (const sensor of [f50,f40] as const) {
+    const other=sensor===f50 ? f40 : f50;
+    const pt=insertControl(p,a.id,{layout:{sensor,keys:2}})!;
+    const top=splitFrame(pt)[0];
+    const next: typeof top={...top,sensor:other,bindings:Array.from({length:2},emptyBinding)};
+    const previous=structuredClone(pt);
+    assert.throws(()=>assembleFrame(pt,[top,next]),/tej samej serii/);
+    assert.deepEqual(pt,previous);
+    pt.frame=[{sensor,keys:2},{sensor:other,keys:2},{sensor,keys:2},{sensor:other,keys:2}];
+    pt.bindings.push(...Array.from({length:6},emptyBinding));
+    pt.bindings[6].label='Klawisz dolny';
+    const legacy=normalizeProject(JSON.parse(JSON.stringify(p))).points.at(-1)!;
+    assert.deepEqual(frameConflicts(legacy.frame),[2,4]);
+    const before=structuredClone(legacy.bindings);
+    assembleFrame(legacy,splitFrame(legacy).map(m=>({...m,sensor})));
+    assert.deepEqual(frameConflicts(legacy.frame),[]);
+    assert.deepEqual(legacy.bindings,before);
+  }
 });

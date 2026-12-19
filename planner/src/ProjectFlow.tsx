@@ -1,5 +1,6 @@
 import { PinOverlay, useIntegrationPins } from './AccessPoints';
 import { RoomStrip } from './PlanNavigation';
+import { frameConflicts } from './sensor-layout';
 import { pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
@@ -42,11 +43,13 @@ type FlowProps = {
 
 function RoomData({ project, room, edit, select }: { project: Project; room: Room; edit: Edit; select: (id: string) => void }) {
   const update = (fn: (r: Room) => void) => edit(p => { const r = p.rooms.find(r => r.id === room.id); if (r) fn(r); });
+  const mixed = project.points.find(pt=>pt.roomId===room.id && frameConflicts(pt.frame).length);
   return <div className="room-data">
-    <div className="row spread"><h2>{room.name}</h2><div className="row"><Tool icon="Copy" label="Duplikuj pomieszczenie" disabled={project.rooms.length >= MAX_ROOMS} onClick={() => { const copy = duplicateRoom(project, room.id); edit(p => Object.assign(p, copy)); select(copy.rooms.at(-1)!.id); }}/><Tool icon="Trash2" label="Usuń pomieszczenie" onClick={() => {
+    <div className="row spread"><h2>{room.name}</h2><div className="row"><Tool icon="Copy" label="Duplikuj pomieszczenie" disabled={!!mixed || project.rooms.length >= MAX_ROOMS} onClick={() => { const copy = duplicateRoom(project, room.id); edit(p => Object.assign(p, copy)); select(copy.rooms.at(-1)!.id); }}/><Tool icon="Trash2" label="Usuń pomieszczenie" onClick={() => {
       if (!confirm(`Usunąć ${room.name} wraz z obwodami i punktami? Sceny pozostaną do uzupełnienia.`)) return;
       edit(p => { const copy = removeTargets(p, [room.id, ...room.circuits.map(c => c.id)]); copy.rooms = copy.rooms.filter(r => r.id !== room.id); copy.points = copy.points.filter(pt => pt.roomId !== room.id); copy.scenes.forEach(s => forgetSceneRoom(s, room.id)); Object.assign(p, copy); });
     }}/></div></div>
+    {mixed && <p className="field-warning">Zanim skopiujesz pokój, ustaw jedną serię sensorów w ramce {mixed.code} w kroku „Sterowanie”.</p>}
     <div className="room-data-fields">
       <Field label="Nazwa pomieszczenia"><input data-guide="room-name" value={room.name} maxLength={150} onChange={e => update(r => { r.name = e.target.value; })}/></Field>
       <Field label="Kondygnacja"><select value={roomFloor(project, room)?.id ?? ''} onChange={e => {
