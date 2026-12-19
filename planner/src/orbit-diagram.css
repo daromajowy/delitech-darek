@@ -204,6 +204,9 @@
 .orb-category[aria-label="Oświetlenie"] .orb-effect > :is(svg,b) { color:var(--accent); }
 .orb-category[aria-label="Osłony"] .orb-effect > svg { color:#e3c292; }
 .orb-effect[data-executed=false] { opacity:.78; }
+.orb-before, .orb-unknown { color:var(--orb-dim); }
+.orb-unknown { display:block; font-size:12px; line-height:1.4; margin-top:2px; }
+.orb-state > strong.orb-transition { font-size:14px; line-height:1.4; letter-spacing:normal; }
 @container (max-width:640px) {
   .orb-chart:not(.orb-direct) {
     --stacked:1;

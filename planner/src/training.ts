@@ -126,8 +126,14 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
     return next(17,'Wypróbuj klawisz','Kliknij „Dalej”, żeby sprawdzić przypisania w symulacji.');
   }
   if (step===3) {
-    const picker=find('.key-initials select') as HTMLSelectElement;
-    if (picker && !picker.value) return cue(18,'.key-initials select','Wybierz stan początkowy','Ustaw wartość w symulacji, a następnie ponownie naciśnij klawisz.','focus');
+    if (find('.orbit-workspace[data-needs-initial=true]')) {
+      const missing='.key-initials[open] select[data-unset=true]';
+      if (find(missing)) return cue(18,missing,'Ustaw wartość do próby','Wybierz stan i ponownie naciśnij klawisz na schemacie.','focus');
+      if (find('.orbit-workspace[data-played=true]')) return cue(18,'.key-initials summary','Rozwiń stany początkowe',
+        'Tutaj ustawisz stan urządzenia przed kolejną próbą.','open') ??
+        cue(18,'[data-guide="simulation-results"]','Sprawdź działanie na schemacie',
+          'Aby zobaczyć zmianę, otwórz „Wynik” i rozwiń „Stany początkowe”.','open');
+    }
     if (!find('.orbit-workspace[data-played=true]')) return cue(18,'.orbit-selection','Sprawdź działanie',
       'Naciśnij klawisz lub wybierz scenę. Symulacja nie wysyła poleceń do instalacji.') ??
       next(19,'Sprawdź ustalenia','Po przetestowaniu sterowania przejdź do podsumowania.');

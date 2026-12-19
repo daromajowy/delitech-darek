@@ -50,7 +50,10 @@ export interface OrbitModel {
   via: string | null;
   icon: string;
   inputs: OrbitSource[];
-  rooms: { id: string; name: string; icon: string; zones?: string[]; effects: { label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean }[] }[];
+  rooms: { id: string; name: string; icon: string; zones?: string[]; effects: {
+    label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean;
+    before?: string; pendingAction?: string;
+  }[] }[];
 }
 
 const startScene = 'Uruchom scenę';
@@ -206,7 +209,12 @@ export function orbitCommands(option: OrbitOption): Command[] {
   return option.kind === 'key' && option.commands ? option.commands : [option.command];
 }
 
-export function orbitModel(project: Project, options: OrbitOption[], selected: OrbitOption, result?: DetectorSimulation): OrbitModel {
+export function needsInitialState(action: string) {
+  return isTemperatureStep(action) || ['Włącz / wyłącz','Otwórz / zamknij','Rozjaśnij','Przyciemnij'].includes(action);
+}
+
+export function orbitModel(project: Project, options: OrbitOption[], selected: OrbitOption, result?: DetectorSimulation,
+  previous?: DetectorSimulation['values']): OrbitModel {
   const sensor = selected.kind === 'sensor';
   const zone = selected.kind === 'reading' && selected.port.channel.rule?.command?.scope === 'room' ? selected.port.roomId : undefined;
   const zoneRoom = zone && project.rooms.find(room => room.id === zone);
@@ -222,11 +230,20 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
   const sources = selected.kind !== 'scene' ? [selected] : options.filter(option =>
     option.source && orbitCommands(option).some(a => a.target === selected.id && a.action === startScene));
   const actions = receiverCommands(project, roots);
+  const relative = new Map(selected.kind === 'key'
+    ? roots.filter(cmd => needsInitialState(cmd.action)).map(cmd => [cmd.target, cmd.action]) : []);
   const rooms: OrbitModel['rooms'] = project.rooms.flatMap(room => {
     const effects = room.circuits.flatMap(circuit => {
       const configured = actions.get(circuit.id);
       if (!configured) return [];
+      // Only show a transition when the simulator knows both states. A missing
+      // starting value must never be treated as an actual "off" command.
+      const action = relative.get(circuit.id);
+      const before = action && result?.changed.includes(circuit.id) ? previous?.[circuit.id] : undefined;
+      const pendingAction = result && action && !result.values[circuit.id] && !actionProblem(project, {target:circuit.id, action})
+        ? action : undefined;
       return [{ label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(project, circuit, configured, sensor, result),
+        ...(before ? {before} : {}), ...(pendingAction ? {pendingAction} : {}),
         ...(result ? {executed: result.changed.includes(circuit.id) || (sensor && !!result.controlEffects?.[circuit.id])} : {}),
         icon: touchBindingIcon(project, { id: '', target: circuit.id, action: '' }) }];
     });

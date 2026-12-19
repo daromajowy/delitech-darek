@@ -1,4 +1,3 @@
-.app .key-initials {max-height:24vh;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .key-actions {min-width:0;margin:6px 0 12px}
 .key-actions-bar,.key-picker footer,.key-picker .row,.key-filters,.key-search,.key-actions-add {display:flex;align-items:center;gap:8px}
 .key-actions-bar,.key-picker .row {justify-content:space-between}

@@ -6,6 +6,36 @@ import { lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades
 import { simulateDetector, simulateManual, type DetectorContext } from '../src/detector-behavior';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 
+test('a multi-target key shows actual transitions and the pending command for an unknown circuit', () => {
+  const project = exampleProject(), room = project.rooms[0];
+  const [light, led, socket] = ['Lampa nad stołem', 'Sufitowe LED', 'Gniazdo floorbox'].map((name, i) => ({
+    ...newCircuit(i === 2 ? 'Pozostałe' : 'Oświetlenie'), name,
+    control: ['Włącz / wyłącz', 'Ściemnianie', 'Gniazdo sterowane'][i],
+  }));
+  room.circuits.push(light, led, socket);
+  const commands = [
+    {target: light.id, action: 'Włącz / wyłącz'},
+    {target: led.id, action: 'Rozjaśnij'},
+    {target: socket.id, action: 'Włącz / wyłącz'},
+  ];
+  project.points[0].bindings[0] = {id: 'demo', ...commands[0], extra: commands.slice(1)};
+  const options = orbitOptions(project), key = options.find(o => o.bindingId === 'demo')!;
+  const previous = { [light.id]: 'Wyłączone', [led.id]: '20%' };
+  const result = simulate(project, commands, previous);
+  const model = orbitModel(project, options, key, result, previous);
+  const effects = model.rooms.flatMap(r => r.effects);
+  assert.deepEqual(effects.map(e => [e.label, e.before, e.value, e.pendingAction]), [
+    [light.name, 'Wyłączone', 'Włączone', undefined],
+    [led.name, '20%', '30%', undefined],
+    [socket.name, undefined, 'Stan nieustalony', 'Włącz / wyłącz'],
+  ]);
+  assert.equal(result.values[socket.id], undefined);
+  assert.deepEqual(result.changed, [light.id, led.id]);
+  assert.deepEqual(previous, { [light.id]: 'Wyłączone', [led.id]: '20%' });
+  const preview = orbitModel(project, options, key, undefined, previous);
+  assert.ok(preview.rooms.flatMap(r => r.effects).every(e => !e.before && !e.pendingAction));
+});
+
 test('scene cards separate the numbered name and room list for direct and key selections', () => {
   const p = exampleProject();
   const [first, second] = p.scenes;

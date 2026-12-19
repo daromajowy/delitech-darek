@@ -379,7 +379,7 @@
   .app .review-floor .plan-board:not(.expanded) { background:transparent; border:0; }
   .app .review-floor .plan-board:not(.expanded) .plan-canvas { height:max(260px,calc(var(--work-height) - 190px)); }
   .app .review-floor :is(.plan-heading,.review-page-caption,.review-floor-empty,.review-floor-note,.flow-details,.review-issues button) { color:var(--ink); background:var(--surface); border-color:var(--line); }
-  .app .orbit-content :is(.summary-conditions,.orbit-initial), .app .review-floor .flow-details { padding:10px 14px; border-radius:8px; }
+  .app .orbit-content .summary-conditions, .app .review-floor .flow-details { padding:10px 14px; border-radius:8px; }
   .app .project-agreements { --agreement-ink:var(--ink); --agreement-muted:var(--muted); --agreement-tint:var(--soft); padding-bottom:95px; }
   .app .project-agreements .agreements-heading { grid-template-columns:minmax(230px,26%) minmax(0,1fr); margin:var(--gap) 0; min-height:173px; }
   .app .agreement-cover-copy { align-self:center; padding:20px 26px; }

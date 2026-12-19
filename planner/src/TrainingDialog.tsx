@@ -45,6 +45,19 @@ function align(target:HTMLElement, card:HTMLElement, ring:HTMLElement) {
     x=cx>width/2?margin:width-margin-w;
     y=cy>=height/2?margin:height-h-margin;
   }
+  // Keep the result button usable when the guide moves on to “Dalej”.
+  if (visible && target.matches('[data-guide="next"]') && card.dataset.mini!=='true') {
+    const tools=document.querySelector('.orbit-workspace .stage-toolbar');
+    const bar=tools?.getBoundingClientRect();
+    const start=tools?.firstElementChild?.getBoundingClientRect().left;
+    if (bar && start!==undefined && bar.top<Math.max(margin,y)+h && bar.bottom>y) {
+      if (start-gap-w>=margin) x=start-gap-w;
+      else if (bar.bottom+gap+h<=height-margin) {
+        y=bar.bottom+gap;
+        side='below';
+      }
+    }
+  }
   card.dataset.side=side;
   Object.assign(card.style,{left:clamp(x,margin,width-w-margin)+'px',top:clamp(y,margin,height-h-margin)+'px'});
 }

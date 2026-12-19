@@ -10,13 +10,19 @@ type Point = { x: number; y: number };
 type Edge = { id: string; side: 'in' | 'out'; d: string };
 
 type RoomResult = OrbitModel['rooms'][number];
+type Effect = RoomResult['effects'][number];
+
+function EffectValue({ effect }: { effect: Effect }) {
+  if (effect.pendingAction) return <>{effect.pendingAction}<small className="orb-unknown">{effect.value}</small></>;
+  return <>{effect.before && <span className="orb-before">{effect.before} → </span>}{effect.value}</>;
+}
 
 function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
   const suffix = ' · ' + room.name;
   function row(item: RoomResult['effects'][number], index: number, shared = false) {
     const label = multi && item.label.endsWith(suffix) ? item.label.slice(0, -suffix.length) || item.label : item.label;
     return <div key={index} data-result="" data-executed={item.executed} className="orb-effect">
-      <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!shared && <b>{item.value}</b>}
+      <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!shared && <b><EffectValue effect={item}/></b>}
     </div>;
   }
 
@@ -28,7 +34,8 @@ function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
       categories.set(item.category, runs);
     }
     const last = runs[runs.length - 1];
-    if (last && item.value && last[0].value === item.value && last[0].executed === item.executed) last.push(item);
+    if (last && item.value && last[0].value === item.value && last[0].executed === item.executed
+      && last[0].before === item.before && last[0].pendingAction === item.pendingAction) last.push(item);
     else runs.push([item]);
   }
   return <div className="orb-categories">
@@ -36,7 +43,7 @@ function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
       <strong className="orb-category-title">{category}</strong>
       {runs.map((items, i) => items.length === 1 ? row(items[0], i) :
         <div key={i} className="orb-effect-group" role="group" aria-label={items[0].value}>
-          <p className="orb-shared-state"><b>{items[0].value}</b></p>
+          <p className="orb-shared-state"><b><EffectValue effect={items[0]}/></b></p>
           <div className="orb-devices">{items.map((item, index) => row(item, index, true))}</div>
         </div>)}
     </section>)}
@@ -231,7 +238,9 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
       {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
         <div className="orb-state orb-core" data-port="target">
           <Icon name={effect.icon || model.icon} size={27}/>
-          <strong title={effect.value}>{effect.value}</strong>
+          <strong title={effect.value} className={effect.before || effect.pendingAction ? 'orb-transition' : undefined}>
+            <EffectValue effect={effect}/>
+          </strong>
         </div>
         <strong className="orb-device-name">{effect.label}</strong><span className="orb-gesture">{rooms[0].name} · {effect.category}</span>
       </div> : <>
