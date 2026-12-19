@@ -1,8 +1,17 @@
-import type { FloorPlan, Project, Room } from './model';
+import type { FloorPlan, Placement, Project, Room } from './model';
+import { pointInPolygon, roomVertices } from './room-geometry';
 
 export const MAX_FLOORS = 100;
 export const samePlan = (a?: FloorPlan, b?: FloorPlan) => a?.documentId === b?.documentId && a?.page === b?.page;
 export const roomFloor = (p: Project, room?: Room) => room && p.floors?.find(f => room.floorId ? f.id === room.floorId : f.name === room.floor);
+
+export function keepPosition(project: Project, from: Room, to: Room, pos?: Placement) {
+  if (!pos) return true;
+  const floor = roomFloor(project, to);
+  if ((from.floorId ?? from.floor) !== (to.floorId ?? to.floor)) return false;
+  if (!samePlan(pos, to.planArea ?? floor?.plan)) return false;
+  return !to.planArea || pointInPolygon(pos, roomVertices(to.planArea));
+}
 
 // Older projects identify floors by name. Keep those labels and every existing placement.
 export function normalizeFloors(p: Project) {
@@ -17,7 +26,8 @@ export function normalizeFloors(p: Project) {
   for (const floor of p.floors) {
     if (floor.plan) continue;
     const ids = new Set(p.rooms.filter(r => r.floorId === floor.id).map(r => r.id));
-    const placements = [...p.rooms.filter(r => ids.has(r.id)).flatMap(r => [r.planArea, ...r.circuits.map(c => c.placement)]), ...p.points.filter(pt => ids.has(pt.roomId)).map(pt => pt.placement)]
+    const placements = [...p.rooms.filter(r => ids.has(r.id)).flatMap(r => [r.planArea, ...r.circuits.map(c => c.placement)]), ...p.points.filter(pt => ids.has(pt.roomId)).map(pt => pt.placement),
+      ...(p.homeDevices ?? []).filter(d => d.locationRoomId && ids.has(d.locationRoomId)).map(d => d.placement)]
       .filter(pos => pos && p.attachments.some(a => a.id === pos.documentId && a.mime === 'application/pdf'));
     const first = placements[0];
     if (first && placements.every(pos => samePlan(pos, first))) floor.plan = { documentId: first.documentId, page: first.page };
@@ -36,7 +46,8 @@ export function conflictingPlacements(p: Project, roomIds: string[], plan?: Floo
   const ids = new Set(roomIds);
   return p.rooms.filter(r => ids.has(r.id) && r.planArea && !samePlan(r.planArea, plan)).length
     + p.rooms.filter(r => ids.has(r.id)).flatMap(r => r.circuits).filter(c => c.placement && !samePlan(c.placement, plan)).length
-    + p.points.filter(pt => ids.has(pt.roomId) && pt.placement && !samePlan(pt.placement, plan)).length;
+    + p.points.filter(pt => ids.has(pt.roomId) && pt.placement && !samePlan(pt.placement, plan)).length
+    + (p.homeDevices ?? []).filter(d => d.locationRoomId && ids.has(d.locationRoomId) && d.placement && !samePlan(d.placement, plan)).length;
 }
 
 function clearOtherPlacements(p: Project, roomIds: string[], plan?: FloorPlan) {
@@ -45,6 +56,9 @@ function clearOtherPlacements(p: Project, roomIds: string[], plan?: FloorPlan) {
     if (!ids.has(r.id)) return;
     if (r.planArea && !samePlan(r.planArea, plan)) delete r.planArea;
     r.circuits.forEach(c => { if (c.placement && !samePlan(c.placement, plan)) delete c.placement; });
+  });
+  p.homeDevices?.forEach(d => {
+    if (d.locationRoomId && ids.has(d.locationRoomId) && d.placement && !samePlan(d.placement, plan)) delete d.placement;
   });
   p.points.forEach(pt => { if (ids.has(pt.roomId) && pt.placement && !samePlan(pt.placement, plan)) delete pt.placement; });
 }
@@ -73,5 +87,5 @@ export function moveRoomToFloor(p: Project, roomId: string, floorId: string) {
 }
 
 export function planChangeMessage(count: number) {
-  return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów i punktów z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
+  return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów, czujników i punktów z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
 }

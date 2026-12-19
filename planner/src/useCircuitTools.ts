@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { circuitCodes, createRoomCircuit, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
+import { addHomeDevice, assignMountingRoom, mountingRoom } from './home-devices';
+import { circuitCodes, createRoomCircuit, humiditySource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
 import { numberPlacedCircuits, type Placement, type Project, type Room } from './model';
 
 type Selection = CircuitSource & { rename?: boolean; parameters?: boolean };
@@ -14,6 +15,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   const [notice, setNotice] = useState('');
   const current = selection?.roomId === room?.id ? selection : undefined;
   const item = room?.circuits.find(c => c.id === current?.circuitId);
+  const sensor = project.homeDevices?.find(d => d.kind === 'humidity' && d.id === current?.humidity?.id && mountingRoom(project, d)?.id === room?.id);
   const codes = circuitCodes(project);
 
   function cancel() {
@@ -24,8 +26,8 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   }
   useEffect(() => {
     if (!enabled || !current) cancel();
-    if (!enabled || !current || (current.circuitId && !item)) setSelection(undefined);
-  }, [enabled, room?.id, current?.circuitId, item?.id]);
+    if (!enabled || !current || (current.circuitId && !item) || (current.humidity?.id && !sensor)) setSelection(undefined);
+  }, [enabled, room?.id, current?.circuitId, item?.id, current?.humidity?.id, sensor?.id]);
   useEffect(() => {
     if (!placing) return;
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel(); };
@@ -40,8 +42,12 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     if (source) reveal();
   }
 
+  function resolve(source: CircuitSource, target: Placement | string) {
+    return resolveCircuitDrop(rooms, source, target, project);
+  }
+
   function put(source: CircuitSource, target: Placement | string) {
-    const result = resolveCircuitDrop(rooms, source, target);
+    const result = resolve(source, target);
     setHover('');
     setDrag(undefined);
     if ('error' in result) {
@@ -49,6 +55,27 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       return;
     }
     const { room: destination, position } = result;
+    if (source.humidity) {
+      const id = source.humidity.id;
+      const draft = { ...project, homeDevices: [...(project.homeDevices ?? [])] };
+      const device = id ? draft.homeDevices.find(d => d.id === id) : addHomeDevice(draft, 'humidity', destination);
+      if (!device) return;
+      if (!id) device.channels[0].access = 'read';
+      edit(p => {
+        if (!id) {
+          (p.homeDevices ??= []).push(structuredClone(device));
+          p.nextHomeNumber = draft.nextHomeNumber;
+        }
+        const sensor = p.homeDevices?.find(d => d.id === device.id);
+        if (sensor && position) {
+          assignMountingRoom(p, sensor, destination.id);
+          sensor.placement = position;
+        }
+      });
+      select(humiditySource(destination, device.id));
+      setNotice(`${device.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujnik'}`);
+      return;
+    }
     const created = !source.circuitId ? createRoomCircuit(destination, source.kind) : undefined;
     const circuitId = created?.id ?? source.circuitId;
     edit(p => {
@@ -73,7 +100,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     canvas?.scrollIntoView({ block: 'nearest' });
   }
 
-  return { current, item, codes, select, put, cancel, notice, setNotice, placing, startPlacing, drag, setDrag, hover, setHover };
+  return { current, item, sensor, codes, select, put, resolve, cancel, notice, setNotice, placing, startPlacing, drag, setDrag, hover, setHover };
 }
 
 export type CircuitTools = ReturnType<typeof useCircuitTools>;

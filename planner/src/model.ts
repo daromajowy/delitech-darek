@@ -573,6 +573,7 @@ export function addControlPoint(p: Project, roomId: string, source?: Point, kind
 
 export function detachDocument(p: Project, id: string) {
   p.attachments = p.attachments.filter(a => a.id !== id);
+  p.homeDevices?.forEach(d => { if (d.placement?.documentId === id) delete d.placement; });
   p.floors?.forEach(f => { if (f.plan?.documentId === id) delete f.plan; });
   p.rooms.forEach(r => {
     if (r.planArea?.documentId === id) delete r.planArea;

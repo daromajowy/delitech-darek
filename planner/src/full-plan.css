@@ -309,6 +309,10 @@
   .app .plan-sheet :is(.circuit-pin,.plan-marker):focus-visible {
     outline:2px dashed #fff; outline-offset:2px; box-shadow:0 0 0 5px #182020; z-index:4;
   }
+  .app .function-panel .humidity-add { cursor:grab; touch-action:none; justify-content:flex-start; gap:7px; }
+  .app .humidity-add svg:last-child { margin-left:auto; }
+  .app .circuit-pin[data-home-id] { border-radius:7px; }
+  .app .plan-sheet span.circuit-pin { pointer-events:none; }
   .app .plan-canvas.placing .room-outline { cursor:crosshair; }
   @media(max-width:720px) {
     .app .plan-stage > .function-panel { padding:10px; }

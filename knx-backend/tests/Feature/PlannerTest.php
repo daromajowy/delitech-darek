@@ -585,6 +585,58 @@ class PlannerTest extends TestCase
         $this->save($p)->assertUnprocessable();
     }
 
+    public function test_humidity_marker_is_saved_in_history_and_detaching_the_plan_keeps_the_reading_rule(): void
+    {
+        $p = $this->save($this->homePayload())->assertOk()->json('project');
+        $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $i = array_search('humidity', array_column($p['homeDevices'], 'kind'), true);
+        $plan = ['documentId' => $doc->id, 'page' => 1];
+        $p['rooms'][0]['planArea'] = $plan + ['x' => 0.1, 'y' => 0.2, 'width' => 0.5, 'height' => 0.5];
+        $p['homeDevices'][$i]['locationRoomId'] = $p['rooms'][0]['id'];
+        $sensor = $p['homeDevices'][$i];
+        $p['homeDevices'][$i]['placement'] = $plan + ['x' => 0.22, 'y' => 0.35];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($p['homeDevices'][$i], $saved['homeDevices'][$i]);
+
+        $result = $this->postJson('/api?api=remove-file', ['project' => $p['id'], 'id' => $doc->id, 'revision' => $saved['revision']], ['X-CSRF-Token' => $this->token])->assertOk();
+        $this->assertSame($sensor, $result->json("project.homeDevices.$i"));
+        $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonMissingPath("project.homeDevices.$i.placement");
+        $version = $this->getJson('/api?api=revision&project='.$p['id'].'&revision='.$saved['revision'])->assertOk();
+        $this->assertSame($p['homeDevices'][$i], $version->json("project.homeDevices.$i"));
+    }
+
+    #[DataProvider('invalidHumidityMarkers')]
+    public function test_invalid_humidity_marker_returns_422_without_overwriting_the_project(string $case, string $message): void
+    {
+        $p = $this->save($this->homePayload())->assertOk()->json('project');
+        $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $i = array_search($case === 'device' ? 'ventilation' : 'humidity', array_column($p['homeDevices'], 'kind'), true);
+        $p['rooms'][0]['planArea'] = ['documentId' => $doc->id, 'page' => 1, 'x' => 0.1, 'y' => 0.2, 'width' => 0.5, 'height' => 0.5];
+        $p['homeDevices'][$i]['locationRoomId'] = $case === 'owner' ? null : $p['rooms'][0]['id'];
+        $p['homeDevices'][$i]['placement'] = [
+            'documentId' => $case === 'document' ? (string) Str::uuid() : $doc->id,
+            'page' => $case === 'page' ? 2 : 1, 'x' => $case === 'outside' ? 1.01 : 0.22, 'y' => 0.35,
+        ];
+
+        $this->save($p)->assertUnprocessable()->assertJsonPath('error', $message);
+
+        $this->assertDatabaseHas('projects', ['id' => $p['id'], 'revision' => 1]);
+        $this->assertDatabaseCount('project_revisions', 1);
+    }
+
+    public static function invalidHumidityMarkers(): array
+    {
+        $owner = 'Znacznik wymaga czujnika wilgotności z przypisanym pomieszczeniem montażu.';
+
+        return [
+            'unassigned device' => ['owner', $owner],
+            'unsupported device' => ['device', $owner],
+            'unknown document' => ['document', 'Punkt wymaga rzutu PDF należącego do projektu.'],
+            'different plan page' => ['page', 'Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.'],
+            'outside plan' => ['outside', 'Punkt poza rzutem.'],
+        ];
+    }
+
     public function test_a_circuit_outside_the_pdf_returns_422_without_a_new_revision(): void
     {
         $p = $this->createProject();

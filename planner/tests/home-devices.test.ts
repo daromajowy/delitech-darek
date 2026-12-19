@@ -1,13 +1,84 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addControlPoint, exampleProject, newScene, normalizeProject, removeTargets, targets } from '../src/model';
-import { addHomeDevice, canWrite, defaultRule, homeCatalog, homeDetails, homePorts, homeQuestions, type HomeKind } from '../src/home-devices';
+import { addControlPoint, detachDocument, exampleProject, newScene, normalizeProject, removeTargets, targets } from '../src/model';
+import { conflictingPlacements, roomFloor, setFloorPlan } from '../src/floors';
+import { humiditySource, resolveCircuitDrop } from '../src/circuit-plan';
+import { addHomeDevice, assignMountingRoom, canWrite, defaultRule, homeCatalog, homeDetails, homePorts, homeQuestions, retainMountingPosition, type HomeKind } from '../src/home-devices';
 import { actionProblem, reviewItems, simulate } from '../src/behavior';
 import { simulateDetector, simulateManual, simulateReading, type DetectorSimulation } from '../src/detector-behavior';
 import { newDetectorRule } from '../src/detector-config';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements, sceneLaunchLabels } from '../src/agreements';
 import { affectedRoomIds } from '../src/scene-rooms';
+
+function planFixture() {
+  const { p, meter, scene } = fixture();
+  const [a, b] = p.rooms;
+  const floor = roomFloor(p, a)!;
+  b.floor = a.floor;
+  b.floorId = a.floorId;
+  p.attachments = [{ id: 'pdf', name: 'Rzut.pdf', mime: 'application/pdf', size: 10 }];
+  const plan = { documentId: 'pdf', page: 1 };
+  floor.plan = plan;
+  a.planArea = { ...plan, x: 0, y: 0, width: .5, height: 1 };
+  b.planArea = { ...plan, x: .5, y: 0, width: .5, height: 1 };
+  const position = { ...plan, x: .75, y: .25 };
+  return { p, a, b, floor, meter, scene, plan, position };
+}
+
+test('humidity can be dropped into another room only when creating a sensor', () => {
+  const { p, a, b, meter, position } = planFixture();
+  const add = humiditySource(a);
+  const existing = humiditySource(a, meter.id);
+  assert.deepEqual(resolveCircuitDrop([a, b], add, position, p), { room: b, position });
+  assert.ok('error' in resolveCircuitDrop([a, b], existing, position, p));
+  assert.ok('error' in resolveCircuitDrop([a, b], existing, a.id, p));
+  assert.ok('error' in resolveCircuitDrop([a, b], humiditySource(b, meter.id), position, p));
+  assert.ok('error' in resolveCircuitDrop([a, b], humiditySource(a, 'missing'), position, p));
+  const inside = { ...position, x: .2 };
+  assert.deepEqual(resolveCircuitDrop([a, b], existing, inside, p), { room: a, position: inside });
+  assert.ok('error' in resolveCircuitDrop([a, b], existing, { ...inside, page: 2 }, p));
+  assert.equal(meter.placement, undefined);
+});
+
+test('the device quota never blocks positioning a humidity sensor already in the project', () => {
+  const { p, a, meter, position } = planFixture();
+  while (p.homeDevices!.length < 250) addHomeDevice(p, 'temperature', a);
+  assert.ok('error' in resolveCircuitDrop([a], humiditySource(a), a.id, p));
+  assert.ok('room' in resolveCircuitDrop([a], humiditySource(a, meter.id), { ...position, x: .2 }, p));
+});
+
+test('moving a sensor retains a compatible pin and never changes the zones or the humidity rule', () => {
+  const { p, a, b, meter, position } = planFixture();
+  const before = structuredClone(meter);
+  meter.placement = position;
+  assert.ok(retainMountingPosition(p, meter, b.id));
+  assignMountingRoom(p, meter, b.id);
+  assert.deepEqual(meter, { ...before, locationRoomId: b.id, placement: position });
+  assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).homeDevices, p.homeDevices);
+  assert.equal(retainMountingPosition(p, meter, a.id), false);
+  assignMountingRoom(p, meter, a.id);
+  assert.deepEqual(meter, before);
+});
+
+test('unmounting, removing a room, replacing its plan or removing the PDF clears only the applicable pin', () => {
+  const { p, a, floor, meter, position, plan } = planFixture();
+  meter.placement = { ...position, x: .2 };
+  const original = structuredClone(meter.channels);
+  const detached = structuredClone(p);
+  detachDocument(detached, plan.documentId);
+  const unmounted = structuredClone(p);
+  assignMountingRoom(unmounted, unmounted.homeDevices![1], '');
+  const removed = removeTargets(p, [a.id]);
+  assert.equal(conflictingPlacements(p, [a.id], plan), 0);
+  assert.equal(conflictingPlacements(p, [a.id], { ...plan, page: 2 }), 2);
+  setFloorPlan(p, floor.id, { ...plan, page: 2 });
+  for (const draft of [detached, unmounted, removed, p]) {
+    const sensor = draft.homeDevices!.find(d => d.id === meter.id)!;
+    assert.equal(sensor.placement, undefined);
+    assert.deepEqual(sensor.channels, original);
+  }
+});
 
 const command = (target: string, action: string) => ({ id: crypto.randomUUID(), target, action });
 function fixture() {

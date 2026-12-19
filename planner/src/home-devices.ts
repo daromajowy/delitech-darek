@@ -1,6 +1,7 @@
 import { commandsOf } from './key-commands';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
-import type { Category, Project, Room } from './model';
+import type { Category, Placement, Project, Room } from './model';
+import { keepPosition } from './floors';
 
 export type HomeKind = keyof typeof catalog;
 export type Access = 'pending' | 'read' | 'write' | 'both' | 'off';
@@ -13,6 +14,7 @@ export type HomeDevice = {
   id: string; code: string; kind: HomeKind; name: string; location: string; locationRoomId?: string | null;
   manufacturer: string; model: string; gateway: string; connection: string;
   roomIds: string[]; circuitIds: string[]; channels: HomeChannel[];
+  placement?: Placement;
   notes: string; schedule: string; limits: string; priority: string; sourceId: string;
   boostMinutes: number; restart: string;
 };
@@ -51,8 +53,15 @@ export function mountingRoom(p: Project, d: HomeDevice) {
   return matches.length === 1 && matches[0].id === d.roomIds[0] ? matches[0] : undefined;
 }
 
+export function retainMountingPosition(p: Project, d: HomeDevice, id: string) {
+  if (!d.placement || d.locationRoomId === id) return true;
+  const from = mountingRoom(p, d), to = p.rooms.find(r => r.id === id);
+  return !!from && !!to && keepPosition(p, from, to, d.placement);
+}
+
 export function assignMountingRoom(p: Project, d: HomeDevice, id: string) {
   if (id && !p.rooms.some(r => r.id === id)) return;
+  if (!retainMountingPosition(p, d, id)) delete d.placement;
   if (d.locationRoomId === undefined && mountingRoom(p, d)) d.location = '';
   // An explicit choice of free text must not be interpreted as legacy data.
   d.locationRoomId = id || null;
@@ -101,7 +110,10 @@ export function ruleText(port: HomePort, project?: Project) {
 }
 export function detachHomeReferences(p: Project, removed: Set<string>) {
   for (const d of p.homeDevices ?? []) {
-    if (d.locationRoomId && removed.has(d.locationRoomId)) d.locationRoomId = null;
+    if (d.locationRoomId && removed.has(d.locationRoomId)) {
+      d.locationRoomId = null;
+      delete d.placement;
+    }
     d.roomIds = d.roomIds.filter(id => !removed.has(id));
     d.circuitIds = d.circuitIds.filter(id => !removed.has(id));
     if (removed.has(d.sourceId)) d.sourceId = '';
@@ -142,6 +154,7 @@ export function homeDetails(p: Project, d: HomeDevice) {
   const add = (label: string, value: string) => {if (value) fields.push({label, value})};
   const ports = homePorts(p);
   add('Lokalizacja', homeLocation(p,d) || 'Do ustalenia');
+  if (d.placement) add('Rzut', `${d.code} · str. ${d.placement.page}`);
   add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || 'Do ustalenia');
   add('Urządzenie', [d.manufacturer, d.model].filter(Boolean).join(' · ') || 'Do ustalenia');
   add('Interfejs i bramka', [d.connection, d.gateway].filter(Boolean).join(' · '));

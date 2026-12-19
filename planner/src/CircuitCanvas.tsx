@@ -3,8 +3,8 @@ import { dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import { createPortal } from 'react-dom';
 import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent } from '@dnd-kit/core';
 import { Icon } from './components';
-import { categoryLabels, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
-import { categoryIcon, normalizedDrop, type Circuit, type FloorPlan, type Placement, type Room } from './model';
+import { categoryLabels, type CircuitSource } from './circuit-plan';
+import { categoryIcon, normalizedDrop, type FloorPlan, type Placement, type Room } from './model';
 import { markerColors } from './room-colors';
 import { roomLabelPosition } from './room-geometry';
 import type { CircuitTools } from './useCircuitTools';
@@ -15,7 +15,7 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
   const item = drag && rooms.find(r => r.id === drag.roomId)?.circuits.find(c => c.id === drag.circuitId);
   return createPortal(<DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
     {drag && <div className="circuit-ghost" data-valid={!!target}>
-      <Icon name={categoryIcon[drag.kind]} size={18}/>{target?.name || item?.name || categoryLabels[drag.kind]}
+      <Icon name={drag.humidity ? 'Droplets' : categoryIcon[drag.kind]} size={18}/>{target?.name || item?.name || (drag.humidity ? 'Czujnik wilgotności' : categoryLabels[drag.kind])}
     </div>}
   </DragOverlay>, document.body);
 }
@@ -44,7 +44,7 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
       const source = event.active.data.current?.circuit;
       if (!tools || !source) return;
       const to = target(event);
-      const result = to ? resolveCircuitDrop(rooms, source, to) : undefined;
+      const result = to ? tools.resolve(source, to) : undefined;
       tools.setHover(result && 'room' in result ? result.room.id : '');
     },
     onDragCancel() { tools?.cancel(); },
@@ -76,16 +76,19 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
   return { placeAt, placeByKeyboard };
 }
 
-export function CircuitPin({ circuit, room, tools, scale }: {
-  circuit: Circuit & { placement: Placement }; room: Room; tools: CircuitTools; scale: number;
+export function CircuitPin({ source, name, code, position: pos, room, tools, scale }: {
+  source: CircuitSource; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number;
 }) {
-  const source = { roomId: room.id, circuitId: circuit.id, kind: circuit.kind };
-  const drag = useDraggable({ id: 'pin-' + circuit.id, data: { circuit: source } });
-  const pos = circuit.placement;
-  const label = `${tools.codes.get(circuit.id)} · ${circuit.name} · ${room.name}`;
+  const sensor = source.humidity;
+  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId), disabled: !tools, data: { circuit: source } });
+  const label = `${code} · ${name} · ${room.name}`;
+  const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
+    transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
+  const content = <><Icon name={sensor ? 'Droplets' : categoryIcon[source.kind]} size={14}/><span>{code}</span></>;
+  if (!tools) return <span className="circuit-pin" data-home-id={sensor?.id} style={style} role="img" aria-label={label}>{content}</span>;
   return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
-    data-circuit-id={circuit.id} title={label + ' · ' + nudgeHint} aria-label={label} aria-pressed={tools.item?.id === circuit.id}
-    style={{ ...markerColors(room, 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 }}
+    data-circuit-id={source.circuitId} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}
+    aria-pressed={sensor ? tools.sensor?.id === sensor.id : tools.item?.id === source.circuitId} style={style}
     onClick={event => { event.stopPropagation(); tools.select(source); }}
     onKeyDown={event => {
       const moved = nudgePlacement(pos, event.currentTarget.parentElement!.getBoundingClientRect(), event.key, event.shiftKey);
@@ -94,6 +97,6 @@ export function CircuitPin({ circuit, room, tools, scale }: {
       event.preventDefault();
       tools.put(source, moved);
     }}>
-    <Icon name={categoryIcon[circuit.kind]} size={14}/><span>{tools.codes.get(circuit.id)}</span>
+    {content}
   </button>;
 }

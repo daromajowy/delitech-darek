@@ -3,6 +3,7 @@ import { pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { humiditySource } from './circuit-plan';
 import { CircuitPalette } from './CircuitPalette';
 import { CircuitOverlay } from './CircuitCanvas';
 import { HomeDevicesPanel, HomeSceneActions } from './HomeDevices';
@@ -210,7 +211,12 @@ export function ProjectFlow(props: FlowProps) {
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
     </aside>}
-    {step === 1 && details && tools === 'home' && <HomeDevicesPanel project={project} edit={edit} room={room} selected={homeId} select={setHomeId}/>}
+    {step === 1 && details && tools === 'home' && <HomeDevicesPanel project={project} edit={edit} room={room} selected={homeId} select={setHomeId}
+      place={(owner, device) => {
+        showFunctions();
+        circuits.select(humiditySource(owner, device.id));
+        circuits.startPlacing();
+      }}/>}
     {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
     <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} addRoom={addRoom}
       inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>
@@ -234,7 +240,7 @@ function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sce
   }
   return <><section className="flow-main function-panel" hidden={mode !== "functions"} aria-label="Funkcje i obwody">
     {room ? <>
-      <CircuitPalette project={project} room={room} edit={edit} tools={circuits}/>
+      <CircuitPalette project={project} room={room} edit={edit} tools={circuits} openHome={openHome}/>
       {project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
       <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
     </> : <><p className="empty-inline">Najpierw dodaj pomieszczenie na tej kondygnacji.</p>

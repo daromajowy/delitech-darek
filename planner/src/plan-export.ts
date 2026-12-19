@@ -17,6 +17,9 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
     ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
       placement: c.placement, code: codes.get(c.id), colors: markerColors(r, 'circuit'), detector: false,
     }))),
+    ...(project.homeDevices ?? []).filter(d => d.kind === 'humidity' && d.placement).map(d => ({
+      placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
+    })),
     ...project.points.map(p => ({
       placement: p.placement, code: p.code, colors: markerColors(roomsById.get(p.roomId), 'point'), detector: !!p.detector,
     })),

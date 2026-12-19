@@ -3,8 +3,9 @@ import { Icon, Field, Check, Tool } from './components';
 import { removeTargets, type Project, type Room, type Scene } from './model';
 import { MAX_SCENE_ACTIONS } from './behavior';
 import { sceneChoiceLabels } from './scene-rooms';
+import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
-import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
+import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
   homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
@@ -57,7 +58,11 @@ function ReadingEditor({ project, port, update }: {project: Project; port: HomeP
   </div>;
 }
 
-function HomeEditor({ project, device: d, edit, close }: {project: Project; device: HomeDevice; edit: Edit; close: () => void}) {
+type PlaceHumidity = (room: Room, device: HomeDevice) => void;
+
+function HomeEditor({ project, device: d, edit, close, place }: {
+  project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceHumidity;
+}) {
   const spec = homeCatalog[d.kind];
   const ports = homePorts(project);
   const own = ports.filter(port => port.device.id === d.id);
@@ -100,7 +105,15 @@ function HomeEditor({ project, device: d, edit, close }: {project: Project; devi
     <div className="home-form">
       {input('name','Nazwa urządzenia')}
       <RoomSelect project={project} label="Pomieszczenie montażu" value={installed?.id ?? ''} empty="Bez przypisania"
-        change={id => update(item => assignMountingRoom(project, item, id))}/>
+        change={id => {
+          if (!retainMountingPosition(project, d, id) && !confirm('Pozycja czujnika nie pasuje do nowego pomieszczenia. Zdjąć znacznik z rzutu i zachować ustawienia oraz strefy?')) return;
+          update(item => assignMountingRoom(project, item, id));
+        }}/>
+      {d.kind === 'humidity' && (installed && (installed.planArea || roomFloor(project, installed)?.plan)
+        ? <button className="outline" type="button" onClick={() => place(installed, d)}>
+          <Icon name="MapPinPlus" size={16}/>{d.placement ? 'Przesuń na rzucie' : 'Wskaż na rzucie'}
+        </button>
+        : <small>{installed ? 'Dodaj rzut PDF w kroku 01, aby wskazać pozycję.' : 'Wybierz pomieszczenie montażu, aby wskazać czujnik na rzucie.'}</small>)}
       <small className="muted">Miejsce montażu możesz zmienić niezależnie od obsługiwanych stref.</small>
       <Field label={installed ? 'Szczegóły lokalizacji' : 'Lokalizacja'}>
         <input value={installed && !d.locationRoomId ? '' : d.location} placeholder={installed ? 'Np. szafa techniczna' : 'Np. na elewacji'} maxLength={160}
@@ -160,8 +173,8 @@ function HomeEditor({ project, device: d, edit, close }: {project: Project; devi
   </section>;
 }
 
-export function HomeDevicesPanel({project, room, edit, selected, select}: {
-  project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void;
+export function HomeDevicesPanel({project, room, edit, selected, select, place}: {
+  project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceHumidity;
 }) {
   const devices = project.homeDevices ?? [];
   const current = devices.find(item => item.id === selected);
@@ -176,7 +189,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select}: {
     select(device.id);
   };
   return <aside className="right-panel flow-context home-devices" aria-label="Urządzenia domu" key={current?.id || 'devices'}>
-    {current ? <HomeEditor key={current.id} project={project} device={current} edit={edit} close={() => select('')}/> : <>
+    {current ? <HomeEditor key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
       <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{devices.length}</span></header>
       <p className="small muted">Dodaj urządzenie raz. Wybierz wszystkie pomieszczenia, które obsługuje.</p>
       <div className="home-grid">{(Object.keys(homeCatalog) as HomeKind[]).map(kind => {

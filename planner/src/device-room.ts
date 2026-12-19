@@ -1,16 +1,9 @@
-import type { Placement, Project, Room } from './model';
-import { roomFloor, samePlan } from './floors';
-import { pointInPolygon, roomVertices } from './room-geometry';
+import type { Project } from './model';
+import { keepPosition } from './floors';
 import { circuitLimit } from './circuit-plan';
 import { moveCircuitSceneScope } from './scene-rooms';
 
-export function keepPosition(project: Project, from: Room, to: Room, pos?: Placement) {
-  if (!pos) return true;
-  const floor = roomFloor(project, to);
-  if ((from.floorId ?? from.floor) !== (to.floorId ?? to.floor)) return false;
-  if (!samePlan(pos, to.planArea ?? floor?.plan)) return false;
-  return !to.planArea || pointInPolygon(pos, roomVertices(to.planArea));
-}
+export { keepPosition } from './floors';
 
 // Change ownership in the current draft. IDs are shared with keys, detector
 // reactions, home devices and scene actions, so the object must not be copied.

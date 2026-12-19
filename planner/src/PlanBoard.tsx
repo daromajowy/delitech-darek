@@ -13,6 +13,7 @@ import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
+import { humiditySource } from './circuit-plan';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { clickPosition, closesOutline, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
@@ -273,8 +274,8 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
     const observer = new ResizeObserver(update);
     node.querySelectorAll('.room-label, .plan-marker, .circuit-pin').forEach(el => observer.observe(el));
     return () => observer.disconnect();
-  }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points,
-    point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id]);
+  }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points, project.homeDevices,
+    point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : action.action]));
@@ -401,7 +402,14 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
             })}
             {!previewScene && markers.map(pt => <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
-              ? <CircuitPin key={c.id} circuit={{ ...c, placement: c.placement }} room={r} tools={circuits} scale={scale}/> : null))}
+              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
+                  position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}
+            {project.homeDevices?.map(d => {
+              const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
+              if (d.kind !== 'humidity' || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
+              return <CircuitPin key={d.id} source={humiditySource(owner, d.id)} name={d.name || 'Czujnik wilgotności'} code={d.code}
+                position={d.placement} room={owner} tools={circuits} scale={scale}/>;
+            })}
             {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
               vertices={vertices} corner={corner} invalid={!!drawingError}/>}
           </div>

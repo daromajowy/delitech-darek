@@ -234,6 +234,22 @@ final class ProjectPayload
         if (isset($p['planView'])) {
             $position($p['planView'], true);
         }
+        $rooms = array_column($p['rooms'], null, 'id');
+        foreach ($p['homeDevices'] ?? [] as $device) {
+            if (! array_key_exists('placement', $device)) {
+                continue;
+            }
+            $owner = $rooms[$device['locationRoomId'] ?? ''] ?? null;
+            if ($device['kind'] !== 'humidity' || ! $owner) {
+                self::fail('Znacznik wymaga czujnika wilgotności z przypisanym pomieszczeniem montażu.');
+            }
+            $pos = $device['placement'];
+            $position($pos);
+            $drawing = $owner['planArea'] ?? $floors[$owner['floorId'] ?? '']['plan'] ?? null;
+            if (! $drawing || $pos['documentId'] !== ($drawing['documentId'] ?? null) || $pos['page'] !== ($drawing['page'] ?? null)) {
+                self::fail('Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.');
+            }
+        }
         foreach ($p['rooms'] as $room) {
             foreach ($room['circuits'] as $circuit) {
                 if (isset($circuit['placement'])) {
