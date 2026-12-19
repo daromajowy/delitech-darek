@@ -108,7 +108,6 @@
 .plan-canvas { background: #f2f5f6; }
 .plan-marker { border-radius: 16px; min-width: 38px; height: 32px; padding: 4px 7px; }
 .plan-marker > svg { display: none; }
-.plan-marker.selected { background: #07869b; outline: 3px solid #69c6d3a6; outline-offset: 4px; }
 .plan-status { line-height: 1.5; }
 .room-shapes { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .room-outline { fill: var(--room-fill); fill-opacity: .32; stroke: var(--room-stroke); stroke-width: 1.8; cursor: pointer; }

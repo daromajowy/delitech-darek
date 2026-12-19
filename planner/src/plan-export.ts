@@ -1,16 +1,25 @@
 import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
+import { markerColors } from './room-colors';
 import { circuitCodes } from './circuit-plan';
 import type { Project } from "./model";
 
+function pdfColor(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return rgb((value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
+}
+
 export async function appendPlans(brief: Blob, project: Project): Promise<Blob> {
   const codes = circuitCodes(project);
+  const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const markers = [
     ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
-      placement: c.placement, code: codes.get(c.id), color: rgb(0.27, 0.39, 0.06),
+      placement: c.placement, code: codes.get(c.id), colors: markerColors(r, 'circuit'), detector: false,
     }))),
-    ...project.points.map(p => ({ placement: p.placement, code: p.code, color: p.detector ? rgb(0.37, 0.33, 0.58) : rgb(0.03, 0.5, 0.57) })),
+    ...project.points.map(p => ({
+      placement: p.placement, code: p.code, colors: markerColors(roomsById.get(p.roomId), 'point'), detector: !!p.detector,
+    })),
   ];
   const documents = new Set(markers.flatMap(p => p.placement ? [p.placement.documentId] : []));
   project.rooms.forEach(room => { if (room.planArea) documents.add(room.planArea.documentId); });
@@ -52,8 +61,11 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
           const width = Math.max(29, font.widthOfTextAtSize(code, 8) + 12), height = 17;
           const bx = x - width / 2 * Math.cos(angle) + height / 2 * Math.sin(angle);
           const by = y - width / 2 * Math.sin(angle) - height / 2 * Math.cos(angle);
-          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: point.color, borderColor: rgb(1, 1, 1), borderWidth: 1 });
-          copy.drawText(code, { x: bx + 6 * Math.cos(angle) - 5 * Math.sin(angle), y: by + 6 * Math.sin(angle) + 5 * Math.cos(angle), size: 8, font, rotate: degrees(rotation), color: rgb(1, 1, 1) });
+          const borderColor = pdfColor(point.colors.borderColor);
+          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: pdfColor(point.colors.backgroundColor), borderColor, borderWidth: 1 });
+          // A narrow stripe distinguishes detectors even in a monochrome print.
+          if (point.detector) copy.drawRectangle({ x: bx, y: by, width: 3, height, rotate: degrees(rotation), color: borderColor });
+          copy.drawText(code, { x: bx + 6 * Math.cos(angle) - 5 * Math.sin(angle), y: by + 6 * Math.sin(angle) + 5 * Math.cos(angle), size: 8, font, rotate: degrees(rotation), color: pdfColor(point.colors.color) });
         }
       }
       for (const p of markers.filter(p => p.placement?.documentId === id)) if (p.placement!.page > pdf.numPages) throw new Error(`${p.code}: nieistniejąca strona PDF.`);

@@ -5,6 +5,7 @@ import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent } from '@d
 import { Icon } from './components';
 import { categoryLabels, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
 import { categoryIcon, normalizedDrop, type Circuit, type FloorPlan, type Placement, type Room } from './model';
+import { markerColors } from './room-colors';
 import { roomLabelPosition } from './room-geometry';
 import type { CircuitTools } from './useCircuitTools';
 
@@ -84,7 +85,7 @@ export function CircuitPin({ circuit, room, tools, scale }: {
   const label = `${tools.codes.get(circuit.id)} · ${circuit.name} · ${room.name}`;
   return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     data-circuit-id={circuit.id} title={label + ' · ' + nudgeHint} aria-label={label} aria-pressed={tools.item?.id === circuit.id}
-    style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 }}
+    style={{ ...markerColors(room, 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 }}
     onClick={event => { event.stopPropagation(); tools.select(source); }}
     onKeyDown={event => {
       const moved = nudgePlacement(pos, event.currentTarget.parentElement!.getBoundingClientRect(), event.key, event.shiftKey);

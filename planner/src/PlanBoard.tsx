@@ -5,10 +5,10 @@ import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from 
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { Icon, Tool } from "./components";
 import { documentBlob } from "./documents";
-import { normalizedDrop, type Attachment, type PlanVertex, type Point, type Project, type RoomPlanArea } from "./model";
+import { normalizedDrop, type Attachment, type PlanVertex, type Point, type Project, type Room, type RoomPlanArea } from "./model";
 import { MAX_ROOM_VERTICES, polygonRoomArea, roomPolygonError, roomVertices } from './room-geometry';
 import { layoutRoomLabels } from './room-labels';
-import { roomColorStyle } from './room-colors';
+import { markerColors, roomColorStyle } from './room-colors';
 import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
@@ -39,11 +39,11 @@ function moveCamera(ref: ReactZoomPanPinchRef, x: number, y: number, scale: numb
     .finally(() => preference.removeEventListener('change', onPreferenceChange));
 }
 
-function Marker({ point, selected, affected, scale, select, edit, readOnly }: { point: Point; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
+function Marker({ point, room, selected, affected, scale, select, edit, readOnly }: { point: Point; room?: Room; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly, data: { pointId: point.id } });
   const pos = point.placement!;
   return <button ref={setNodeRef} {...(readOnly ? {} : listeners)} {...(readOnly ? {} : attributes)} className={`plan-marker ${point.detector ? "detector-marker" : ""} ${selected ? "selected" : ""}`} title={`${point.code} · ${point.name}${point.detector ? ` · ${point.sensor}` : ""}${readOnly ? '' : ' · ' + nudgeHint}`} aria-label={`Punkt ${point.code} na rzucie`}
-    data-point-id={point.id} data-affected={affected} style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
+    data-point-id={point.id} data-affected={affected} style={{ ...markerColors(room, 'point'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
     onClick={e => { e.stopPropagation(); select(); }} onKeyDown={e => {
       const moved = !readOnly && nudgePlacement(pos, e.currentTarget.parentElement!.getBoundingClientRect(), e.key, e.shiftKey);
       if (moved) {
@@ -258,6 +258,7 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
     const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
     place(id, x, y);
   }});
+  const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
   const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
@@ -398,7 +399,7 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
                 {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
               </span>;
             })}
-            {!previewScene && markers.map(pt => <Marker key={pt.id} point={pt} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
+            {!previewScene && markers.map(pt => <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
               ? <CircuitPin key={c.id} circuit={{ ...c, placement: c.placement }} room={r} tools={circuits} scale={scale}/> : null))}
             {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}

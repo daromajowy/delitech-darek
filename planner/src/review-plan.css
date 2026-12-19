@@ -24,14 +24,7 @@
 }
 .plan-board[data-review-plan] .plan-marker {
   cursor: pointer;
-  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
-}
-.plan-board[data-review-plan] .plan-marker[data-affected="true"] {
-  z-index: 3;
-  color: #172a35;
-  background: #d7ed9f;
-  border-color: #536e24;
-  box-shadow: 0 0 0 4px #a5c64160, 0 1px 5px #182c3d38;
+  transition: box-shadow 200ms ease;
 }
 .plan-board[data-review-plan] .plan-marker > svg { display: block; }
 .plan-board[data-review-plan] .room-label {
