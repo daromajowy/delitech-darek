@@ -126,6 +126,6 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
       </aside>
 
     </div>
-    <DragOverlay dropAnimation={null}>{dragPoint && <div className="point-drag"><Icon name={pointIcon(dragPoint)}/><b>{dragPoint.code}</b><span>{dragPoint.name}</span></div>}</DragOverlay>
+    <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>{dragPoint && <div className="point-drag"><Icon name={pointIcon(dragPoint)}/><b>{dragPoint.code}</b><span>{dragPoint.name}</span></div>}</DragOverlay>
   </DndContext>;
 }

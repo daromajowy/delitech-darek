@@ -1,0 +1,24 @@
+.app .plan-sight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.app .plan-sight .room-draft:not(.invalid) { fill: #b7dc4324; stroke: var(--accent); stroke-width: 1.5; }
+.app .plan-sight .room-vertex { fill: #c1e650; stroke: #22291b; stroke-width: 1.25; }
+.app .plan-sight .room-vertex.first { fill: none; stroke: var(--accent); stroke-width: 1.75; }
+.app .plan-crosshair { fill: none; stroke: #c8f05c; stroke-width: 1.35; }
+.app .plan-crosshair .sight-edge { stroke: #182017; stroke-width: 3.25; }
+.app .sight-guides { stroke: var(--accent); stroke-dasharray: 4 5; stroke-width: 1; opacity: .73; }
+.app .sight-centre { fill: #c8f05c; stroke: #182017; stroke-width: .8; }
+.app .sight-close { stroke: var(--accent); stroke-width: 2; }
+.app .plan-canvas.placing .plan-sheet :is(.plan-marker, .circuit-pin, .room-label, .room-outline) {
+  pointer-events: none !important;
+}
+.app .plan-canvas.placing .plan-sheet:has(.plan-crosshair),
+.app .plan-canvas.placing .plan-sheet:has(.plan-crosshair) * { cursor: none; }
+.app .plan-canvas.placing .plan-sheet :is(.room-label, .room-leader),
+.app .plan-canvas.drawing .plan-sheet .plan-marker { opacity: .25 !important; }
+.app .stage-map:has(.plan-canvas.drawing) > .room-caption { display: none; }
+body:has(.plan-crosshair) :is(.point-drag, .circuit-ghost) { visibility: hidden; }

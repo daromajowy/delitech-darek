@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import type { RefObject } from 'react';
+import { dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import { createPortal } from 'react-dom';
 import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent } from '@dnd-kit/core';
 import { Icon } from './components';
@@ -19,29 +20,9 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
 }
 
 export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], plan: FloorPlan,
-  sheet: RefObject<HTMLDivElement | null>, ready: boolean) {
-  // dnd-kit includes scroll compensation for the source sidebar in event.delta.
-  // Drop coordinates must stay relative to the viewport even when that panel scrolls.
-  const pointer = useRef<PointerEvent | null>(null);
-  const enabled = !!tools;
-  useEffect(() => {
-    if (!enabled) return;
-    const track = (event: PointerEvent) => { if (event.isPrimary && (event.buttons === 1 || event.type === 'pointerup')) pointer.current = event; };
-    window.addEventListener('pointermove', track, true);
-    window.addEventListener('pointerup', track, true);
-    return () => {
-      window.removeEventListener('pointermove', track, true);
-      window.removeEventListener('pointerup', track, true);
-      pointer.current = null;
-    };
-  }, [enabled]);
-
+  sheet: RefObject<HTMLDivElement | null>, ready: boolean, pointer: RefObject<{ last: PointerEvent | null }>) {
   function target(event: DragMoveEvent) {
-    const origin = event.activatorEvent as PointerEvent;
-    const last = pointer.current;
-    const usePointer = last && last.pointerId === origin.pointerId && last.timeStamp >= origin.timeStamp;
-    const x = usePointer ? last.clientX : origin.clientX + event.delta.x;
-    const y = usePointer ? last.clientY : origin.clientY + event.delta.y;
+    const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const el = document.elementFromPoint(x, y);
     const roomId = el?.closest<HTMLElement>('[data-drop-room]')?.dataset.dropRoom;
@@ -102,16 +83,15 @@ export function CircuitPin({ circuit, room, tools, scale }: {
   const pos = circuit.placement;
   const label = `${tools.codes.get(circuit.id)} · ${circuit.name} · ${room.name}`;
   return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
-    data-circuit-id={circuit.id} title={label} aria-label={label} aria-pressed={tools.item?.id === circuit.id}
+    data-circuit-id={circuit.id} title={label + ' · ' + nudgeHint} aria-label={label} aria-pressed={tools.item?.id === circuit.id}
     style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 }}
     onClick={event => { event.stopPropagation(); tools.select(source); }}
     onKeyDown={event => {
-      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-      if (!delta) return;
+      const moved = nudgePlacement(pos, event.currentTarget.parentElement!.getBoundingClientRect(), event.key, event.shiftKey);
+      if (!moved) return;
       event.stopPropagation();
       event.preventDefault();
-      const step = event.shiftKey ? .01 : .002;
-      tools.put(source, { ...pos, x: pos.x + delta[0] * step, y: pos.y + delta[1] * step });
+      tools.put(source, moved);
     }}>
     <Icon name={categoryIcon[circuit.kind]} size={14}/><span>{tools.codes.get(circuit.id)}</span>
   </button>;
