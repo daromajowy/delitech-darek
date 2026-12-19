@@ -1,12 +1,13 @@
 import { pointIcon } from './detector-config';
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { Icon, Tool } from "./components";
 import { documentBlob } from "./documents";
 import { normalizedDrop, type Attachment, type PlanVertex, type Point, type Project, type RoomPlanArea } from "./model";
-import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError, roomVertices } from './room-geometry';
+import { MAX_ROOM_VERTICES, polygonRoomArea, roomPolygonError, roomVertices } from './room-geometry';
+import { layoutRoomLabels } from './room-labels';
 import { roomColorStyle } from './room-colors';
 import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
@@ -252,6 +253,19 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
   const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
+  useLayoutEffect(() => {
+    const node = sheet.current;
+    if (!node || !markedRooms.length) return;
+    const areas = markedRooms.map(r => r.planArea!);
+    const update = () => layoutRoomLabels(node, areas);
+    update();
+    // Font loading, responsive pin captions and scene results can resize
+    // individual items even when the transform and the sheet stay unchanged.
+    const observer = new ResizeObserver(update);
+    node.querySelectorAll('.room-label, .plan-marker, .circuit-pin').forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points,
+    point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : action.action]));
@@ -362,13 +376,14 @@ export function PlanBoard({ project, circuits, point, select, edit, upload, busy
               {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-drop-active={circuits?.hover === r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
                 onClick={e => { e.stopPropagation(); selectRoom?.(r.id); }} onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
+              {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
+                stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
               {draft.length > 1 && <polygon className={`room-draft ${drawingError ? 'invalid' : ''}`} points={svgPoints(draft)} vectorEffect="non-scaling-stroke"/>}
               {(mode === 'polygon' ? vertices : corner ? [corner] : []).map((v, i) => <circle key={i} className={`room-vertex ${i === 0 ? 'first' : ''}`} cx={v.x * pageWidth} cy={v.y * pageHeight} r={(i === 0 ? 7 : 4) / scale} vectorEffect="non-scaling-stroke"/>)}
             </svg>
             {markedRooms.map(r => {
-              const label = roomLabelPosition(r.planArea!);
               const effects = activeFocus?.roomEffects?.[r.id] ?? r.circuits.flatMap(c => preview.has(c.id) ? [preview.get(c.id)!] : []);
-              return <span key={r.id} data-room-id={r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-label ${r.id === roomId ? 'selected' : ''}`} style={{ ...roomColorStyle(r), left: `${label.x * 100}%`, top: `${label.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})` }}>
+              return <span key={r.id} data-room-id={r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-label ${r.id === roomId ? 'selected' : ''}`} style={{ ...roomColorStyle(r), width: 'max-content', transform: `translate(-50%, -50%) scale(${1 / scale})` }}>
                 {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
               </span>;
             })}
