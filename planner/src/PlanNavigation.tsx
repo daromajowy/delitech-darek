@@ -4,9 +4,9 @@ import { roomIcon, type Room } from './model';
 import { roomColorStyle } from './room-colors';
 import { useHorizontalWheel } from './useHorizontalWheel';
 
-export function RoomStrip({ rooms, current, select, inScene, showRooms, hover }: {
+export function RoomStrip({ rooms, current, select, inScene, addRoom, hover }: {
   hover?: string;
-  rooms: Room[]; current?: string; select: (id: string) => void; inScene: string[]; showRooms: () => void;
+  rooms: Room[]; current?: string; select: (id: string) => void; inScene: string[]; addRoom?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useHorizontalWheel(ref);
@@ -27,6 +27,9 @@ export function RoomStrip({ rooms, current, select, inScene, showRooms, hover }:
         <Icon name={roomIcon(room.name)} size={19}/><span>{room.name}</span>
       </button>;
     })}
-    <button className="add-room-shortcut" type="button" onClick={showRooms} aria-label="Otwórz listę i dodaj pomieszczenie" title="Pomieszczenia i kondygnacje"><Icon name="Plus"/></button>
+    <button className="add-room-shortcut" type="button" onClick={() => addRoom?.()} disabled={!addRoom}
+      aria-label="Dodaj pomieszczenie" title={addRoom ? 'Dodaj pomieszczenie' : 'Osiągnięto limit pomieszczeń w projekcie'}>
+      <Icon name="Plus"/>{!rooms.length && <span>Dodaj pomieszczenie</span>}
+    </button>
   </div>;
 }

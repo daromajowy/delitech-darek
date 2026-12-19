@@ -23,10 +23,10 @@ function PointNav({ point, selected, choose }: { point: Point; selected: boolean
   </div>;
 }
 
-export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, header, tryScene, showEditor, revealEditor, select, edit, upload, busy, goRooms }: {
+export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, header, tryScene, showEditor, revealEditor, select, edit, upload, busy, addRoom }: {
   project: Project; pointId: string; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   roomId?: string; floorId?: string; selectRoom: (id: string) => void; roomNavigation: ReactNode; header: ReactNode; tryScene: (id: string) => void; showEditor: boolean; revealEditor: () => void;
-  upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; goRooms: () => void;
+  upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; addRoom?: () => void;
 }) {
   const [closeUp, setCloseUp] = useState(false);
   const room = project.rooms.find(r => r.id === roomId);
@@ -72,7 +72,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
             const copy = structuredClone(project); const added = addControlPoint(copy, room.id, undefined, value === 'button' ? undefined : value as DetectorKind);
             edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); revealEditor();
           }}><option value="">+ Dodaj urządzenie</option><option value="button">Przycisk / panel</option>{Object.entries(detectorKinds).map(([value, kind]) => <option key={value} value={value}>{kind.label}</option>)}</select></label>
-        </section> : <button className="outline" onClick={goRooms}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
+        </section> : <button type="button" className="outline" disabled={!addRoom} onClick={() => addRoom?.()}><Icon name="Plus"/>Dodaj pomieszczenie</button>}
       <section className="stage-map">
         {room?.planArea && <button className="quiet room-closeup" aria-pressed={closeUp} onClick={() => setCloseUp(!closeUp)}><Icon name="Scan" size={16}/>{closeUp ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
         <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId} roomId={room?.id} floorId={floorId} focusRoom={closeUp}/>

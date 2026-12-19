@@ -27,6 +27,8 @@ import { availableSceneCircuits, MAX_SCENE_ACTIONS, type ReviewItem } from './be
 import { duplicateRoom, emptyRoom, removeTargets, roomIcon, uid, type Attachment, type DetectorEvent, type Floor, type Point, type Project, type Room, type Scene } from './model';
 import { actionRoomId, addAllSceneRooms, addSceneRoom, forgetSceneRoom, removeSceneRoom, sceneRoomIds } from './scene-rooms';
 
+const MAX_ROOMS = 100;
+
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
   project: Project; step: number; roomId: string; setRoomId: (id: string) => void; pointId: string; setPointId: (id: string) => void;
@@ -34,7 +36,8 @@ type FlowProps = {
   go: (step: number) => void; openDetails: () => void; openHandoff: () => void;
 };
 
-export function RoomSidebar({ project, room, floor, selectFloor, select, edit, upload, busy, title = 'Pomieszczenia' }: {
+export function RoomSidebar({ project, room, floor, selectFloor, select, addRoom, edit, upload, busy, title = 'Pomieszczenia' }: {
+  addRoom?: (name?: string) => void;
   project: Project; room?: Room; floor?: Floor; selectFloor: (id: string) => void; select: (id: string) => void;
   edit: Edit; upload: FlowProps['upload']; busy: boolean; title?: string;
 }) {
@@ -50,12 +53,11 @@ export function RoomSidebar({ project, room, floor, selectFloor, select, edit, u
     if (item.top < bounds.top) viewport.scrollTop += item.top - bounds.top - 4;
     else if (item.bottom > bounds.bottom) viewport.scrollTop += item.bottom - bounds.bottom + 4;
   }, [room?.id, floor?.id]);
-  const add = (name = 'Nowe pomieszczenie') => { const r = { ...emptyRoom(name, floor?.name), floorId: floor?.id }; edit(p => { p.rooms.push(r); assignRoomColors(p.rooms); }); select(r.id); };
   const closeMenu = () => { if (menu.current) menu.current.open = false; };
   return <><aside ref={sidebar} className="left-panel flow-rooms">
     <div className="row spread room-sidebar-heading"><h3>{title}</h3><details ref={menu} className="room-add-menu">
       <summary className="tool" aria-label="Dodaj pomieszczenie lub kondygnację" title="Dodaj pomieszczenie lub kondygnację"><Icon name="Plus"/></summary>
-      <div className="room-add-options"><button type="button" onClick={() => { closeMenu(); add(); }} disabled={project.rooms.length >= 100}><Icon name="DoorOpen" size={17}/>Dodaj pomieszczenie</button>
+      <div className="room-add-options"><button type="button" onClick={() => { closeMenu(); addRoom?.(); }} disabled={!addRoom}><Icon name="DoorOpen" size={17}/>Dodaj pomieszczenie</button>
         <button type="button" onClick={() => { closeMenu(); setEditingFloor('new'); }} disabled={(project.floors?.length ?? 0) >= MAX_FLOORS}><Icon name="Building2" size={17}/>Dodaj kondygnację</button></div>
     </details></div>
     <div ref={list} className="room-sidebar-content" role="region" aria-label="Lista pomieszczeń" tabIndex={0}>
@@ -65,7 +67,7 @@ export function RoomSidebar({ project, room, floor, selectFloor, select, edit, u
       {project.rooms.filter(r => roomFloor(project, r)?.id === f.id).map(r => <button key={r.id} className={`nav-entry ${r.id === room?.id ? 'selected' : ''}`} style={roomColorStyle(r)} aria-pressed={r.id === room?.id} onClick={() => select(r.id)}><Icon name={roomIcon(r.name)}/><span>{r.name}<small>{r.area === null ? 'Powierzchnia do ustalenia' : `${r.area} m²`}</small></span><i className={r.circuits.length ? 'complete' : 'pending'}/></button>)}
       {!project.rooms.some(r => roomFloor(project, r)?.id === f.id) && <p className="floor-empty">Brak pomieszczeń</p>}
     </section>)}
-    <div className="sidebar-actions"><button className="outline" onClick={() => add()} disabled={project.rooms.length >= 100}><Icon name="Plus"/>Dodaj pomieszczenie</button><select value="" aria-label="Dodaj pomieszczenie z szablonu" disabled={project.rooms.length >= 100} onChange={e => { if (e.target.value) add(e.target.value); }}><option value="">Z szablonu…</option>{['Salon', 'Kuchnia', 'Sypialnia', 'Łazienka', 'Gabinet', 'Taras'].map(n => <option key={n}>{n}</option>)}</select></div>
+    <div className="sidebar-actions"><button className="outline" onClick={() => addRoom?.()} disabled={!addRoom}><Icon name="Plus"/>Dodaj pomieszczenie</button><select value="" aria-label="Dodaj pomieszczenie z szablonu" disabled={!addRoom} onChange={e => { if (e.target.value) addRoom?.(e.target.value); }}><option value="">Z szablonu…</option>{['Salon', 'Kuchnia', 'Sypialnia', 'Łazienka', 'Gabinet', 'Taras'].map(n => <option key={n}>{n}</option>)}</select></div>
     <p className="inline-info"><Icon name="FileText"/><span>Nie masz rzutu?<small>Możesz pracować bez niego i dodać PDF później.</small></span></p>
     </div>
   </aside>{editingFloor !== null && <FloorEditor project={project} floor={project.floors?.find(f => f.id === editingFloor)} edit={edit} upload={upload} busy={busy} close={() => setEditingFloor(null)} saved={id => { if (id !== floor?.id) selectFloor(id); }}/>}</>;
@@ -74,7 +76,7 @@ export function RoomSidebar({ project, room, floor, selectFloor, select, edit, u
 function RoomData({ project, room, edit, select }: { project: Project; room: Room; edit: Edit; select: (id: string) => void }) {
   const update = (fn: (r: Room) => void) => edit(p => { const r = p.rooms.find(r => r.id === room.id); if (r) fn(r); });
   return <div className="room-data">
-    <div className="row spread"><h2>{room.name}</h2><div className="row"><Tool icon="Copy" label="Duplikuj pomieszczenie" onClick={() => { const copy = duplicateRoom(project, room.id); edit(p => Object.assign(p, copy)); select(copy.rooms.at(-1)!.id); }}/><Tool icon="Trash2" label="Usuń pomieszczenie" onClick={() => {
+    <div className="row spread"><h2>{room.name}</h2><div className="row"><Tool icon="Copy" label="Duplikuj pomieszczenie" disabled={project.rooms.length >= MAX_ROOMS} onClick={() => { const copy = duplicateRoom(project, room.id); edit(p => Object.assign(p, copy)); select(copy.rooms.at(-1)!.id); }}/><Tool icon="Trash2" label="Usuń pomieszczenie" onClick={() => {
       if (!confirm(`Usunąć ${room.name} wraz z obwodami i punktami? Sceny pozostaną do uzupełnienia.`)) return;
       edit(p => { const copy = removeTargets(p, [room.id, ...room.circuits.map(c => c.id)]); copy.rooms = copy.rooms.filter(r => r.id !== room.id); copy.points = copy.points.filter(pt => pt.roomId !== room.id); copy.scenes.forEach(s => forgetSceneRoom(s, room.id)); Object.assign(p, copy); });
     }}/></div></div>
@@ -127,6 +129,14 @@ export function ProjectFlow(props: FlowProps) {
     if (step === 0 && !project.rooms.some(r => r.id === id)) setProperties(true);
     if (step === 2 && !project.points.some(p => p.roomId === id)) setDetails(true);
   };
+  const addRoom = project.rooms.length >= MAX_ROOMS ? undefined : (name?: string) => {
+    const next = { ...emptyRoom(name, floor?.name), floorId: floor?.id };
+    edit(p => {
+      p.rooms.push(next);
+      assignRoomColors(p.rooms);
+    });
+    chooseRoom(next.id);
+  };
   const selectFloor = (id: string) => {
     setFloorId(id);
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
@@ -163,7 +173,7 @@ export function ProjectFlow(props: FlowProps) {
     go(1);
   };
   if (step >= 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
-  const roomNavigation = roomsOpen && <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={chooseRoom} edit={edit} upload={upload} busy={busy}/>;
+  const roomNavigation = roomsOpen && <RoomSidebar project={project} room={room} floor={floor} selectFloor={selectFloor} select={chooseRoom} addRoom={addRoom} edit={edit} upload={upload} busy={busy}/>;
   const asideOpen = step === 0 ? properties && !!room : details;
   const header = <div className="stage-toolbar">
     <button className="quiet floor-switch" aria-pressed={roomsOpen} title="Pomieszczenia i kondygnacje" onClick={() => setRoomsOpen(!roomsOpen)}>
@@ -181,7 +191,7 @@ export function ProjectFlow(props: FlowProps) {
     </button>}
   </div>;
   if (step === 2) return <ControlWorkspace project={project} pointId={pointId} roomId={room?.id} floorId={floor?.id} selectRoom={setRoomId}
-    select={setPointId} edit={edit} upload={upload} busy={busy} goRooms={() => go(0)} roomNavigation={roomNavigation}
+    select={setPointId} edit={edit} upload={upload} busy={busy} addRoom={addRoom} roomNavigation={roomNavigation}
     tryScene={id => { setSceneId(id); go(3); }} header={header} showEditor={details} revealEditor={() => setDetails(true)}/>;
   return <DndContext sensors={sensors} autoScroll={{ threshold: { x: .04, y: .045 },
     canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}`}>
@@ -202,7 +212,7 @@ export function ProjectFlow(props: FlowProps) {
     </aside>}
     {step === 1 && details && tools === 'home' && <HomeDevicesPanel project={project} edit={edit} room={room} selected={homeId} select={setHomeId}/>}
     {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
-    <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} showRooms={() => setRoomsOpen(true)}
+    <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} addRoom={addRoom}
       inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>
   </div>{step === 1 && tools === 'functions' && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
 }

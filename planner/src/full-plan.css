@@ -486,7 +486,6 @@
   .app .sensor-key-preview.finish-spatial .sensor-key-map button:hover { background:#a5c44335; }
   .app .flow-rooms .room-sidebar-content .nav-entry small { font-weight:400; }
   .app .room-strip .add-room-shortcut:only-child { flex-basis:auto; gap:10px; padding-inline:12px; flex-direction:row; }
-  .app .room-strip .add-room-shortcut:only-child::after { content:'Pomieszczenia i kondygnacje'; }
   .app .project-agreements .agreements-document { min-width:0; }
   .app .scene-scope > summary { color:var(--accent); }
   .app .scene-card-toggle { padding-block:6px; }
