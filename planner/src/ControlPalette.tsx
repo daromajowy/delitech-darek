@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { Icon } from './components';
+import { Icon, TileText } from './components';
 import { choiceLabel, groups, type ControlChoice } from './control-palette';
 import { detectorKinds, pointIcon } from './detector-config';
 import { type Point, type Room } from './model';
@@ -14,7 +14,7 @@ function thumbnail(value:ControlChoice) {
 }
 
 function shortTitle(value:ControlChoice) {
-  if ('kind' in value) return value.kind==='multi' ? 'Czujnik 3 w 1' : value.kind==='window' ? 'Okno' : 'Drzwi';
+  if ('kind' in value) return value.kind==='multi' ? detectorKinds.multi.label : value.kind==='window' ? 'Okno' : 'Drzwi';
   const {sensor,keys,rockers}=value.layout;
   if (isJung(sensor)) return sensor.slice(5)+' · '+keys;
   if (sensor===ff) return rockers==='square' ? '4 kwadratowe' : rockers==='horizontal' ? '4 poziome' : '2 pionowe';
@@ -26,7 +26,7 @@ function ControlTile({value, create, disabled}: {value:ControlChoice; create:(ch
   const drag=useDraggable({id:'new-control-'+title, data:{newControl:value}, disabled});
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} className="control-tile"
     disabled={disabled} title={title+' · Dodaj lub przeciągnij na rzut'} aria-label={'Dodaj '+title}
-    onClick={()=>create(value)}>{thumbnail(value)}<span>{shortTitle(value)}</span></button>;
+    onClick={()=>create(value)}>{thumbnail(value)}<span><TileText text={shortTitle(value)}/></span></button>;
 }
 
 function RoomPointTile({point, current, choose}:{point:Point;current:boolean;choose:()=>void}) {
@@ -37,7 +37,7 @@ function RoomPointTile({point, current, choose}:{point:Point;current:boolean;cho
     title={title+' · Przeciągnij na rzut'} aria-label={title} aria-pressed={current} onClick={choose}>
     {src ? <img alt="" src={src}/> : <Icon name={point.detector ? pointIcon(point) : 'PanelTop'} size={24}/>}
     <span>{point.code}<Icon name={point.placement ? 'MapPinCheck' : 'MapPin'} size={12}/></span>
-    <small>{point.name}</small>
+    <small><TileText text={point.name}/></small>
   </button>;
 }
 

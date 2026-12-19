@@ -89,7 +89,7 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       if(el.closest('.sensor-catalog button')) setSkipped('sensor');
       if(el.closest('.sensor-key-map button')) setSkipped('key');
       if(el.closest('.key-picker footer .primary')) setSkipped(undefined);
-      if(event.type==='change' && el.closest('.circuit-row select')) setSkipped('settings');
+      if(event.type==='click' && el.closest('.circuit-row .circuit-preset')) setSkipped('settings');
       if(event.type==='change' && el.closest('.scene-editor .action-fields select')) setSkipped('scene');
       queue();
     };
@@ -136,7 +136,11 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       setShow(false);
       if(!el.isConnected || el.matches(':disabled'))return;
       if(open && el.matches('button,summary') && !el.closest('form')) el.click();
-      else if(cue.show==='focus') {el.focus({preventScroll:true});if(el instanceof HTMLInputElement)el.select();}
+      else if(cue.show==='focus') {
+        const field=el.querySelector<HTMLElement>('.circuit-preset[aria-pressed=true]') ?? el;
+        field.focus({preventScroll:true});
+        if(field instanceof HTMLInputElement)field.select();
+      }
     },open?850:cue.show==='polygon'||cue.show==='rectangle'?3200:1500);
     const cancel=(e:Event)=>{if(e.target instanceof Element && !e.target.closest('#knx-szkolenie'))setShow(false);};
     document.addEventListener('pointerdown',cancel,true);

@@ -2,7 +2,7 @@ import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
 import { detectorKinds } from './detector-config';
 import { useState } from 'react';
-import { Icon, Field, Check, Tool } from './components';
+import { Icon, Field, Check, TileText, Tool } from './components';
 import { removeTargets, type Project, type Room, type Scene } from './model';
 import { MAX_SCENE_ACTIONS } from './behavior';
 import { sceneChoiceLabels } from './scene-rooms';
@@ -300,7 +300,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
       <h4>Urządzenia i czujniki</h4>
       <div className="home-grid room-device-grid">
         <button type="button" className="home-tile" onClick={addMulti} title={detectorKinds.multi.label} disabled={!room || project.points.length >= 500} aria-label={'Dodaj · ' + detectorKinds.multi.label}>
-          <Icon name="ScanEye"/><span>Czujnik 3 w 1</span><Icon name="Plus" size={12}/>
+          <Icon name={detectorKinds.multi.icon}/><span><TileText text={detectorKinds.multi.label}/></span><Icon name="Plus" size={12}/>
         </button>{roomKinds.map(tile)}
       </div>
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}

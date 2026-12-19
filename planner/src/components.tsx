@@ -3,6 +3,11 @@ import { iconMap } from "./icons";
 import { type Project } from "./model";
 import { documentBlob } from "./documents";
 import { websiteUrl } from "./api";
+// Allow narrow tiles to wrap at a slash without changing saved or accessible names.
+export function TileText({ text }: { text: string }) {
+  const split = text.indexOf("/") + 1;
+  return split ? <bdi>{text.slice(0, split)}<wbr/>{text.slice(split)}</bdi> : text;
+}
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const Component = iconMap[name as keyof typeof iconMap] || iconMap.Circle;
   return <Component size={size} strokeWidth={1.7} aria-hidden={true} />;

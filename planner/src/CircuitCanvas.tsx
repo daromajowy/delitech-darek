@@ -5,6 +5,7 @@ import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent } from '@d
 import { Icon } from './components';
 import { categoryLabels, type CircuitSource } from './circuit-plan';
 import { circuitIcon } from './circuit-catalog';
+import { detectorKinds } from './detector-config';
 import { normalizedDrop, type FloorPlan, type Placement, type Room } from './model';
 import { markerColors } from './room-colors';
 import { roomLabelPosition } from './room-geometry';
@@ -16,7 +17,7 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
   const item = drag && rooms.find(r => r.id === drag.roomId)?.circuits.find(c => c.id === drag.circuitId);
   return createPortal(<DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
     {drag && <div className="circuit-ghost" data-valid={!!target}>
-      <Icon name={drag.sensor ? drag.sensor.kind === 'multi' ? 'ScanEye' : 'Droplets' : circuitIcon(item ?? drag)} size={18}/>{target?.name || item?.name || (drag.sensor ? drag.sensor.kind === 'multi' ? 'Czujnik 3 w 1' : 'Czujnik wilgotności' : drag.control || categoryLabels[drag.kind])}
+      <Icon name={drag.sensor ? drag.sensor.kind === 'multi' ? detectorKinds.multi.icon : 'Droplets' : circuitIcon(item ?? drag)} size={18}/>{target?.name || item?.name || (drag.sensor ? drag.sensor.kind === 'multi' ? detectorKinds.multi.label : 'Czujnik wilgotności' : drag.control || categoryLabels[drag.kind])}
     </div>}
   </DragOverlay>, document.body);
 }

@@ -11,10 +11,22 @@ export const categoryLabels: Record<Category, string> = {
 };
 export const isIntegration = (kind: Category) => ['Muzyka i kino', 'Ochrona i dostęp', 'Energia i ładowanie', 'Ogród i woda'].includes(kind);
 
+export function circuitChoices(kind: Category, current?: string) {
+  const choices = controls[kind].filter(value => value !== 'Do ustalenia');
+  // Existing projects may contain a device now offered as a whole-house integration.
+  if (current && !controls[kind].includes(current)) choices.unshift(current);
+  if (controls[kind].includes('Do ustalenia')) choices.push('Do ustalenia');
+  return choices;
+}
+
+export function offersMulti(kind: Category): kind is 'Klimat' | 'Oświetlenie' {
+  return kind === 'Klimat' || kind === 'Oświetlenie';
+}
+
 function circuitName(room: Room, item: Circuit) {
   const {kind, control} = item;
   const temperature = kind === 'Klimat' && control === temperatureControl;
-  const specific = temperature || (kind === 'Zewnętrzne' && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
+  const specific = temperature || ((kind === 'Zewnętrzne' || isIntegration(kind)) && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
   const base = temperature ? 'Temperatura' : specific ? control : kind === 'Zewnętrzne' ? 'Obwód zewnętrzny' :
     kind === 'Klimat' ? 'Strefa' : kind === 'Osłony' ? 'Osłona' : kind === 'Pozostałe' ? 'Obwód' : categoryLabels[kind];
   const names = new Set(room.circuits.filter(c => c.id !== item.id).map(c => c.name.trim().toLocaleLowerCase('pl')));
@@ -32,7 +44,7 @@ export function createRoomCircuit(room: Room, kind: Category, control?: string):
 }
 
 export function changeCircuitControl(room: Room, item: Circuit, control: string) {
-  const updateName = (item.kind === 'Zewnętrzne' || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow))
+  const updateName = (item.kind === 'Zewnętrzne' || isIntegration(item.kind) || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow))
     || (item.kind === 'Klimat' && [item.control, control].includes(temperatureControl)))
     && item.name === circuitName(room, item);
   item.control = control;
@@ -43,8 +55,8 @@ export type CircuitSource = { kind: Category; roomId: string; circuitId?: string
 export function humiditySource(room: Room, id?: string): CircuitSource {
   return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'humidity', id } };
 }
-export function multiSource(room: Room, id?: string): CircuitSource {
-  return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'multi', id } };
+export function multiSource(room: Room, id?: string, kind: 'Klimat' | 'Oświetlenie' = 'Klimat'): CircuitSource {
+  return { kind, roomId: room.id, sensor: { kind: 'multi', id } };
 }
 export type CircuitDrop = { room: Room; position?: Placement } | { error: string };
 
@@ -57,10 +69,11 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
   }
   const sensor = source.sensor;
   if (sensor) {
-    if (!project || source.kind !== 'Klimat' || source.circuitId) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
+    const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : source.kind === 'Klimat';
+    if (!project || !allowed || source.circuitId) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
     if (sensor.kind === 'multi') {
       if (sensor.id && !project.points.some(pt => pt.id === sensor.id && pt.detector?.kind === 'multi' && pt.roomId === owner.id))
-        return { error: 'Wybierz czujnik 3 w 1 w pomieszczeniu montażu.' };
+        return { error: 'Wybierz czujkę obecności/klimatu w pomieszczeniu montażu.' };
       if (!sensor.id && project.points.length >= 500) return { error: 'W projekcie jest już 500 punktów.' };
     } else {
       const device = project.homeDevices?.find(d => d.kind === 'humidity' && d.id === sensor.id);

@@ -87,13 +87,13 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       if (!room) return cue(3,'.add-room-shortcut','Dodaj pokój','Aby dodawać obwody, utwórz pokój lub wybierz go z listy. Integracje całego domu możesz dodać bez pokoju.') ??
         cue(3,'.room-strip','Wybierz pokój','Wybierz pomieszczenie na dolnym pasku.');
       if (!find('.function-overview')) return cue(3,'[data-guide="functions"]','Pokaż obwody','Wybierz zakładkę „Obwody”, żeby pracować na rzucie.','open');
-      if (find('.circuit-add')) return cue(4,find('.circuit-add .circuit-preset')?'.circuit-add .circuit-preset':'.circuit-add .outline','Dodaj wybraną funkcję',
-        'Wybierz potrzebny obwód. Możesz też przeciągnąć kafelek na odpowiednie miejsce na rzucie.');
+      if (find('.circuit-add')) return cue(4,'.circuit-add .circuit-presets','Dodaj wybraną funkcję',
+        'Kliknij kafelek wybranego urządzenia lub przeciągnij go na rzut. Plus dodaje nowy element.');
       if (!room?.circuits.length) return cue(3,'.function-summary','Wybierz funkcję','Kliknij kafelek albo przeciągnij go na swój rzut. W „Klimacie” znajdziesz sterowanie temperaturą.','open');
-      const control=find('.circuit-row select:not(.device-room-select)') as HTMLSelectElement;
-      if (control && skipped!=='settings') return cue(6,'.circuit-row select:not(.device-room-select)','Ustaw rodzaj sterowania',
-        control.value===temperatureControl ? 'Nazwij strefę. W kroku „Sterowanie” przypiszesz klawiszom +1°C i −1°C.' :
-        'Nazwij obwód i wybierz sposób sterowania. Wskaż jego położenie na rzucie, jeśli jest potrzebne.','focus','settings');
+      const control=find('.circuit-row .circuit-preset[aria-pressed=true]');
+      if (control && skipped!=='settings') return cue(6,'.circuit-row .circuit-presets','Ustaw rodzaj sterowania',
+        control.dataset.control===temperatureControl ? 'Nazwij strefę. W kroku „Sterowanie” przypiszesz klawiszom +1°C i −1°C.' :
+        'Nazwij obwód. Zaznaczony kafelek pokazuje aktualny wybór. Kliknij inny, aby zmienić rodzaj sterowania.','focus','settings');
       return cue(7,'[data-guide="scenes"]','Utwórz scenę','Po dodaniu obwodów wybierz „Sceny”. Tutaj połączysz kilka działań.','open');
     }
     if (!find('.scene-editor')) return cue(8,'.scene-idea[aria-label*="Wieczór"],.scene-prerequisite button','Wybierz scenę',

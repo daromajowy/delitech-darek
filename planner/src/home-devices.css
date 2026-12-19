@@ -47,7 +47,6 @@
 .app .ap-list .ap-handle {cursor:grab;touch-action:none;justify-content:flex-start;white-space:normal}
 .app .ap-list .home-form {margin-top:10px}
 .app .plan-sheet .circuit-pin[data-ap-id] {border-radius:8px}
-.app .function-panel .humidity-add {white-space:normal;text-align:left}
 .home-list,.home-form,.home-condition,.home-editor,.home-scene,.home-choices {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .app .home-list .quiet,.app .home-rule-link {width:100%;display:flex;text-align:left;gap:9px;white-space:normal;padding:11px;background:var(--hover);border-radius:8px}
 .home-list button > span,.home-rule-link > span {flex:1;min-width:0;overflow-wrap:anywhere}

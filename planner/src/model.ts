@@ -562,6 +562,11 @@ export function normalizeProject(source: Project): Project {
   p.points.forEach(pt => {
     if (!pt.code || !/^P\d{2,}$/.test(pt.code) || seen.has(pt.code)) pt.code = `P${String(next++).padStart(2, "0")}`;
     seen.add(pt.code);
+    if (pt.detector?.kind === 'multi') {
+      const previous = ['Czujnik obecności, wilgotności i temperatury', 'Czujnik 3 w 1'];
+      if (previous.includes(pt.name)) pt.name = detectorKinds.multi.label;
+      if (previous.includes(pt.sensor)) pt.sensor = detectorKinds.multi.label;
+    }
     pt.deviceType ??= sensors.find(s => s.name === pt.sensor)?.deviceType ?? "Sensor KNX";
     if (isLsTouch(pt)) ensureTouchPages(pt);
   });

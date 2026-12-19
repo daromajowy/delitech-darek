@@ -1,4 +1,5 @@
 import type { Category, Circuit } from './model';
+import type { iconMap } from './icons';
 
 export const roofWindow = 'Siłownik okna dachowego';
 export const temperatureControl = 'Sterowanie temperaturą';
@@ -18,7 +19,7 @@ export const categoryIcon: Record<Category, string> = {
   'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees',
   Zewnętrzne: 'Fence', Pozostałe: 'Ellipsis',
 };
-const exteriorIcons: Record<typeof exteriorControls[number], string> = {
+const exteriorIcons: Record<typeof exteriorControls[number], keyof typeof iconMap> = {
   'Podgrzewanie podjazdu': 'CarFront', 'Podgrzewanie schodów': 'ThermometerSun',
   'Brama wjazdowa': 'Construction', Furtka: 'DoorOpen', 'Brama garażowa': 'Warehouse',
 };
@@ -32,4 +33,22 @@ export function circuitIcon({kind, control}: {kind: Category; control?: string})
   if (kind === 'Zewnętrzne' && control && Object.hasOwn(exteriorIcons, control))
     return exteriorIcons[control as keyof typeof exteriorIcons];
   return categoryIcon[kind];
+}
+
+// Keep the familiar category symbols in diagrams and on keys. In the picker
+// distinguish the individual types, including matching devices in two categories.
+const presetIcons: Record<string, keyof typeof iconMap> = {
+  'Włącz / wyłącz': 'Lightbulb', 'Ściemnianie': 'SunDim', DALI: 'LampCeiling', RGBW: 'Palette',
+  Rolety: 'GalleryVerticalEnd', 'Żaluzje z lamelami': 'Blinds', 'Zasłony': 'SquareSplitHorizontal', Markiza: 'CloudSun',
+  'Ogrzewanie podłogowe': 'Heater', [temperatureControl]: 'Thermometer', Klimatyzacja: 'Snowflake', Wentylacja: 'Fan',
+  'Audio / multiroom': 'Music', Telewizor: 'Tv', Projektor: 'Projector', Amplituner: 'Speaker', 'Ekran projekcyjny': 'Presentation',
+  Wideodomofon: 'Video', 'Kamera IP': 'Cctv', 'Czujnik zalania': 'Droplets', 'Czujnik dymu': 'Flame',
+  'Pomiar energii': 'Gauge', 'Gniazdo sterowane': 'PlugZap',
+  Nawadnianie: 'Sprout', 'Zawór wody': 'Droplet', Pompa: 'Cog', Basen: 'WavesLadder',
+  'Robot koszący': 'Bot', 'Czujnik wilgotności gleby': 'Flower2',
+  [roofWindow]: 'PanelTopOpen', ...exteriorIcons, Inne: 'Ellipsis', 'Do ustalenia': 'CircleHelp',
+};
+
+export function presetIcon(kind: Category, control: string) {
+  return Object.hasOwn(presetIcons, control) ? presetIcons[control] : categoryIcon[kind];
 }

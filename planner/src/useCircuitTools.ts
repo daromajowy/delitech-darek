@@ -68,8 +68,8 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
         const current = p.points.find(pt => pt.id === point.id);
         if (current && position) current.placement = position;
       });
-      select(multiSource(destination, point.id));
-      setNotice(`${point.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujnik 3 w 1'}`);
+      select(multiSource(destination, point.id, source.kind === 'Oświetlenie' ? 'Oświetlenie' : 'Klimat'));
+      setNotice(`${point.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujkę obecności/klimatu'}`);
       return;
     }
     if (source.sensor) {
