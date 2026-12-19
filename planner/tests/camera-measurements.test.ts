@@ -125,6 +125,7 @@ test('a zoned ventilation request affects only the sensor room on the diagram an
   const source = options.find(o=>o.kind==='reading')!;
   const model = orbitModel(p,options,source,state);
   assert.deepEqual(model.rooms[0].zones,[room.id]);
+  assert.ok(model.rooms[0].effects[0].label.includes('Strefa ' + room.name));
   assert.match(model.rooms[0].effects[0].value,/Przewietrzanie/);
   assert.deepEqual(reviewPlanTargets(p,state,point.id).pages[0].roomIds,[room.id]);
   assert.match(measurementText(p,pointReadings(p,point)[0]),/sterowania strefowego/);

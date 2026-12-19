@@ -202,6 +202,7 @@ export function orbitCommands(option: OrbitOption): Command[] {
 export function orbitModel(project: Project, options: OrbitOption[], selected: OrbitOption, result?: DetectorSimulation): OrbitModel {
   const sensor = selected.kind === 'sensor';
   const zone = selected.kind === 'reading' && selected.port.channel.rule?.command?.scope === 'room' ? selected.port.roomId : undefined;
+  const zoneRoom = zone && project.rooms.find(room => room.id === zone);
   const roots = orbitCommands(selected);
   const group = selected.kind === 'key' && roots.length > 1 ? {
     count: roots.length,
@@ -231,7 +232,8 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
         ? executed ? result.values[stateId] || 'Poprzedni tryb nieznany'
           : ['Bez zmiany', result.values[stateId]].filter(Boolean).join(' · ')
         : [...actions.get(port.id)!].map(action => deviceAction(port,action)).join(' · ');
-      return { label: port.field.name, category: port.category, value, icon: port.icon, executed };
+      const label = zoneRoom ? port.field.name + ' · Strefa ' + roomName(project, zoneRoom) : port.field.name;
+      return { label, category: port.category, value, icon: port.icon, executed };
     });
     if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: zone ? [zone] : device.roomIds, icon: effects[0].icon, effects});
   }

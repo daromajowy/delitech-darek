@@ -237,7 +237,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
       </div> : <>
         <div className="orb-center"><div className="orb-core" data-port="hub">
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
-          <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
+          <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : model.kind === 'reading' ? 'Pomiar' : 'Klawisz'}</span>
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
           {!!model.group?.scenes.length && <small className="orb-scene-link">{model.group.scenes.join(' · ')}</small>}
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>

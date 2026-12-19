@@ -16,7 +16,7 @@ import { sceneRoomsLabel } from './scene-rooms';
 
 // The embedded font can omit inequality signs. Keep the threshold unambiguous in print.
 function pdfCondition(value: string) {
-  return value.replaceAll('≥', 'co najmniej').replaceAll('≤', 'co najwyżej');
+  return value.replaceAll('≥', 'co najmniej').replaceAll('≤', 'co najwyżej').replaceAll(' → ', ' · Reakcja – ');
 }
 
 async function base64(url: string) {
