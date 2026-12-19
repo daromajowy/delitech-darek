@@ -45,6 +45,72 @@ class PlannerTest extends TestCase
         return $this->save($this->payload())->assertOk()->json('project');
     }
 
+    private function homePayload(): array
+    {
+        $p = $this->payload();
+        $catalog = json_decode(file_get_contents(app_path('Support/home-devices.json')), true, flags: JSON_THROW_ON_ERROR);
+        $p['homeDevices'] = [];
+        foreach ($catalog as $kind => $spec) {
+            $device = [
+                'id' => (string) Str::uuid(), 'kind' => $kind, 'code' => sprintf('U-%02d', count($p['homeDevices']) + 1),
+                'name' => $spec['title'], 'location' => 'Parter', 'manufacturer' => '', 'model' => '', 'gateway' => '',
+                'connection' => 'KNX', 'roomIds' => array_column($p['rooms'], 'id'),
+                'circuitIds' => [$p['rooms'][0]['circuits'][0]['id']], 'notes' => '', 'schedule' => '', 'limits' => '',
+                'priority' => '', 'sourceId' => '', 'boostMinutes' => 15, 'restart' => '', 'channels' => [],
+            ];
+            foreach ($spec['channels'] as $key => $field) {
+                $channel = ['id' => (string) Str::uuid(), 'key' => $key, 'access' => isset($field['commands']) ? 'both' : 'read'];
+                if ($kind === 'humidity') {
+                    $channel['rule'] = ['direction' => 'above', 'threshold' => 70, 'hold' => 30, 'hysteresis' => 5, 'clear' => 'restore', 'sceneId' => $p['scenes'][0]['id']];
+                }
+                $device['channels'][] = $channel;
+                $ids[$kind][$key] = $channel['id'];
+            }
+            $p['homeDevices'][] = $device;
+        }
+        $p['nextHomeNumber'] = count($catalog) + 1;
+        $p['scenes'][0]['actions'][] = ['id' => (string) Str::uuid(), 'target' => $ids['ventilation']['mode'], 'action' => 'Przewietrzanie'];
+        $p['points'][0]['bindings'][0]['hold'] = ['target' => $ids['heatPump']['water'], 'action' => 'Eco'];
+
+        return $p;
+    }
+
+    public function test_home_devices_keep_zones_ports_rules_and_commands_in_revisions(): void
+    {
+        $p = $this->homePayload();
+        $first = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($p['homeDevices'], $first['homeDevices']);
+        $first['homeDevices'][0]['location'] = 'Kotłownia';
+        $this->save($first)->assertOk();
+        $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+        $history = $this->getJson('/api?api=revision&project='.$p['id'].'&revision=1')->assertOk()->json('project');
+        $this->assertSame($p['homeDevices'], $history['homeDevices']);
+        $this->assertSame($first['homeDevices'], $saved['homeDevices']);
+        $this->assertSame($first['scenes'], $saved['scenes']);
+        $this->assertSame($first['points'], $saved['points']);
+    }
+
+    public function test_invalid_home_references_read_only_commands_and_incompatible_actions_are_rejected(): void
+    {
+        $p = $this->homePayload();
+        $index = array_search('humidity', array_column($p['homeDevices'], 'kind'), true);
+        $port = $p['homeDevices'][$index]['channels'][0];
+        $field = "homeDevices.$index.channels.0";
+        foreach ([
+            "$field.access" => 'both', "$field.rule.hold" => -1, "$field.rule.threshold" => 101,
+            "$field.rule.sceneId" => $p['rooms'][0]['id'], "$field.rule.hysteresis" => -1,
+            'homeDevices.0.sourceId' => $port['id'], 'homeDevices.0.roomIds.0' => (string) Str::uuid(),
+            'homeDevices.0.circuitIds.0' => $p['scenes'][0]['id'], 'homeDevices.1.code' => 'U-01',
+            'scenes.0.actions.0.target' => $port['id'], 'points.0.bindings.0.target' => $port['id'],
+            'points.0.bindings.0.hold.action' => 'Przewietrzanie', 'nextHomeNumber' => 1,
+        ] as $path => $value) {
+            $invalid = $p;
+            data_set($invalid, $path, $value);
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('projects', 0);
+    }
+
     private function detectorPayload(): array
     {
         $p = $this->payload();

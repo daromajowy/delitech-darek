@@ -5,6 +5,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { CircuitPalette } from './CircuitPalette';
 import { CircuitOverlay } from './CircuitCanvas';
+import { HomeDevicesPanel, HomeSceneActions } from './HomeDevices';
+import { type ReadingContext, simulateReading, cancelReturn } from './detector-behavior';
+import { affectedRoomIds } from './scene-rooms';
+import { homePort, homePorts, canWrite } from './home-devices';
 import { useCircuitTools, type CircuitTools } from './useCircuitTools';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
@@ -72,7 +76,7 @@ function RoomData({ project, room, edit, select }: { project: Project; room: Roo
   return <div className="room-data">
     <div className="row spread"><h2>{room.name}</h2><div className="row"><Tool icon="Copy" label="Duplikuj pomieszczenie" onClick={() => { const copy = duplicateRoom(project, room.id); edit(p => Object.assign(p, copy)); select(copy.rooms.at(-1)!.id); }}/><Tool icon="Trash2" label="Usuń pomieszczenie" onClick={() => {
       if (!confirm(`Usunąć ${room.name} wraz z obwodami i punktami? Sceny pozostaną do uzupełnienia.`)) return;
-      edit(p => { const copy = removeTargets(p, room.circuits.map(c => c.id)); copy.rooms = copy.rooms.filter(r => r.id !== room.id); copy.points = copy.points.filter(pt => pt.roomId !== room.id); copy.scenes.forEach(s => forgetSceneRoom(s, room.id)); Object.assign(p, copy); });
+      edit(p => { const copy = removeTargets(p, [room.id, ...room.circuits.map(c => c.id)]); copy.rooms = copy.rooms.filter(r => r.id !== room.id); copy.points = copy.points.filter(pt => pt.roomId !== room.id); copy.scenes.forEach(s => forgetSceneRoom(s, room.id)); Object.assign(p, copy); });
     }}/></div></div>
     <div className="room-data-fields">
       <Field label="Nazwa pomieszczenia"><input value={room.name} maxLength={150} onChange={e => update(r => { r.name = e.target.value; })}/></Field>
@@ -106,7 +110,8 @@ export function ProjectFlow(props: FlowProps) {
   const panel = step === 1 ? 'functions' : 'controls';
   const details = inspectors[panel];
   const setDetails = (open: boolean) => setInspectors(previous => ({ ...previous, [panel]: open }));
-  const [tools, setTools] = useState<'scenes' | 'functions'>('functions');
+  const [tools, setTools] = useState<'scenes' | 'home' | 'functions'>('functions');
+  const [homeId, setHomeId] = useState('');
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   useLayoutEffect(() => {
     if (step !== 1) {
@@ -126,6 +131,7 @@ export function ProjectFlow(props: FlowProps) {
     setFloorId(id);
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
   };
+  const openHome = (id: string) => { setHomeId(id); setTools('home'); setDetails(true); };
   const showFunctions = () => { setTools('functions'); setDetails(true); };
   const rooms = project.rooms.filter(r => roomFloor(project, r)?.id === floor?.id);
   const circuits = useCircuitTools(project, rooms, room, edit, chooseRoom,
@@ -140,7 +146,8 @@ export function ProjectFlow(props: FlowProps) {
     setSceneId(item.sceneId ?? '');
     setInspectors({ functions: true, controls: true });
     if (item.step === 1) {
-      setTools(item.sceneId || item.openScenes ? 'scenes' : 'functions');
+      if (item.homeId) openHome(item.homeId);
+      else setTools(item.sceneId || item.openScenes ? 'scenes' : 'functions');
       const circuit = project.rooms.find(r => r.id === item.roomId)?.circuits.find(c => c.id === item.circuitId);
       if (circuit && item.roomId) circuits.select({ roomId: item.roomId, kind: circuit.kind, circuitId: circuit.id, parameters: true });
     }
@@ -148,6 +155,7 @@ export function ProjectFlow(props: FlowProps) {
     go(item.step);
   };
   const editRoom = (id: string, scene?: string) => {
+    if (project.homeDevices?.some(d => d.id === id)) { openHome(id); go(1); return; }
     chooseRoom(id);
     setSceneId(scene ?? '');
     setTools(scene ? 'scenes' : 'functions');
@@ -163,6 +171,7 @@ export function ProjectFlow(props: FlowProps) {
     </button>
     {step === 1 && <div className="view-switch">
       <button aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
+      <button aria-pressed={details && tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
       <button aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
     </div>}
     {(step !== 0 || room) && <button className="quiet inspector-toggle" aria-expanded={asideOpen}
@@ -191,7 +200,8 @@ export function ProjectFlow(props: FlowProps) {
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
     </aside>}
-    {step === 1 && <FunctionsStep {...props} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
+    {step === 1 && details && tools === 'home' && <HomeDevicesPanel project={project} edit={edit} room={room} selected={homeId} select={setHomeId}/>}
+    {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
     <RoomStrip hover={circuits.hover} rooms={rooms} current={room?.id} select={chooseRoom} showRooms={() => setRoomsOpen(true)}
       inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>
   </div>{step === 1 && tools === 'functions' && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
@@ -206,7 +216,7 @@ function revealSceneField(element: HTMLElement, fromTop = false) {
   } else element.scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 
-function FunctionsStep({ mode, showFunctions, project, room, edit, sceneId, setSceneId, setPointId, go, circuits }: FlowProps & { room?: Room; mode: "functions" | "scenes" | null; showFunctions: () => void; circuits: CircuitTools }) {
+function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sceneId, setSceneId, setPointId, go, circuits }: FlowProps & { room?: Room; mode: "functions" | "scenes" | "home" | null; openHome: (id: string) => void; showFunctions: () => void; circuits: CircuitTools }) {
   const scenesSidebar = useSidebarViewport(1051);
   function configureRoom(roomId: string) {
     showFunctions();
@@ -225,19 +235,19 @@ function FunctionsStep({ mode, showFunctions, project, room, edit, sceneId, setS
     <div className="scenes-sidebar-content" role="region" aria-label="Wybór i ustawienia scen" tabIndex={0}>
       {!room && <button className="outline full" onClick={showFunctions}>Najpierw wybierz pokój i obwody</button>}
       <ScenePicker project={project} room={room} sceneId={sceneId} select={setSceneId} edit={edit} configureRoom={configureRoom}
-        renderEditor={scene => <SceneEditor project={project} scene={scene} edit={edit} preferredRoomId={room?.id} configureRoom={configureRoom}/>}/>
+        renderEditor={scene => <SceneEditor openHome={openHome} project={project} scene={scene} edit={edit} preferredRoomId={room?.id} configureRoom={configureRoom}/>}/>
     </div>
   </aside></>;
 }
 
-function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: { project: Project; scene: Scene; edit: Edit; preferredRoomId?: string; configureRoom: (id: string) => void }) {
+function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configureRoom }: { openHome: (id: string) => void; project: Project; scene: Scene; edit: Edit; preferredRoomId?: string; configureRoom: (id: string) => void }) {
   const id = useId();
   const editor = useRef<HTMLElement>(null);
   const update = (fn: (s: Scene) => void) => edit(p => { const s = p.scenes.find(s => s.id === scene.id); if (s) fn(s); });
   const roomIds = sceneRoomIds(project, scene);
   const rooms = project.rooms.filter(r => roomIds.includes(r.id));
   const remaining = project.rooms.filter(r => !roomIds.includes(r.id));
-  const otherActions = scene.actions.filter(a => !actionRoomId(project, a));
+  const otherActions = scene.actions.filter(a => !actionRoomId(project, a) && !homePort(project, a.target));
   const [expandedRoomId, setExpandedRoomId] = useState<string | null>(preferredRoomId ? (roomIds.includes(preferredRoomId) ? preferredRoomId : null) : roomIds[0] ?? null);
   const [roomFocusRequest, setRoomFocusRequest] = useState(0);
   const openRoomId = expandedRoomId && !roomIds.includes(expandedRoomId) ? roomIds[0] ?? null : expandedRoomId;
@@ -258,20 +268,23 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
     const usedTargets = new Set(scene.actions.filter(a => a.id !== action.id).map(a => a.target));
     return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField usedTargets={usedTargets} project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => { Object.assign(s.actions.find(a => a.id === action.id)!, v); })}/></div>;
   };
-  return <section ref={editor} className="scene-editor"><div className="row spread scene-title"><span className="small muted">{rooms.length ? `Pomieszczenia: ${rooms.length} · działania: ${scene.actions.length}` : 'Dodaj pomieszczenia do sceny'}</span><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
-    {!rooms.length && <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>Dodaj pokój do sceny, wybierz obwody i ustaw ich działanie.</span></p>}
+  return <section ref={editor} className="scene-editor"><div className="row spread scene-title"><span className="small muted">{rooms.length || scene.actions.length ? `Pomieszczenia: ${affectedRoomIds(project, scene).length} · działania: ${scene.actions.length}` : 'Dodaj pomieszczenia do sceny'}</span><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
+    {!rooms.length && !scene.actions.length && <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>Dodaj pokój do sceny, wybierz obwody i ustaw ich działanie.</span></p>}
     {remaining.filter(room => room.id === preferredRoomId).map(room => <button key={room.id} type="button" className="outline full add-selected-room"
       onClick={() => { update(s => addSceneRoom(project, s, room.id)); openRoom(room.id); }}>
       <Icon name="Plus" size={16}/>Dodaj do sceny · {room.name}
     </button>)}
     <details className="flow-details scene-scope" open={!rooms.length}><summary>Dodaj pokoje do sceny<Icon name="ChevronDown" size={15}/></summary><div className="scene-room-picker"><div className="scene-room-picker-controls"><Field label={`Pomieszczenia sceny (${rooms.length})`}><select aria-label="Dodaj pomieszczenie do sceny" value="" disabled={!remaining.length} onChange={e => { const roomId = e.target.value; if (roomId) { update(s => addSceneRoom(project, s, roomId)); openRoom(roomId); } }}><option value="">{remaining.length ? '+ Dodaj pokój…' : 'Wszystkie dodane'}</option>{[...new Set(remaining.map(r => r.floor))].map(floor => <optgroup label={floor} key={floor}>{remaining.filter(r => r.floor === floor).map(r => <option value={r.id} key={r.id}>{r.name}</option>)}</optgroup>)}</select></Field><button type="button" className="outline scene-whole-home" disabled={!remaining.length} title="Dodaj wszystkie pomieszczenia do tej sceny" onClick={() => { update(s => addAllSceneRooms(project, s)); if (remaining[0]) openRoom(remaining[0].id); }}><Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom</button></div><p className="small muted">„Cały dom” dodaje wszystkie pomieszczenia. Działania dla każdego pokoju ustalasz poniżej.</p></div></details>
+    <HomeSceneActions project={project} scene={scene} edit={edit} open={openHome} renderAction={actionEditor}/>
     {[...rooms].sort((a, b) => Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId)).map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
       const available = availableSceneCircuits(room, scene);
+      const shared = homePorts(project).filter(port => canWrite(port) && port.device.roomIds.includes(room.id));
+      const viaDevice = shared.some(port => scene.actions.some(a => a.target === port.id));
       const expanded = openRoomId === room.id;
       const panelId = `${id}-${room.id}`;
       return <section className={`scene-room-group ${expanded ? 'is-open' : ''}`} key={room.id} aria-label={`Działania w pomieszczeniu ${room.name} · ${room.floor}`}>
-        <div className="scene-room-heading"><h4><button type="button" className="scene-room-toggle" id={`${panelId}-button`} aria-label={`Funkcje: ${room.name} · ${room.floor}`} aria-expanded={expanded} aria-controls={panelId} onClick={() => expanded ? setExpandedRoomId(null) : openRoom(room.id)}><Icon name={roomIcon(room.name)} size={17}/><span>{room.name}<small>{room.floor} · {actions.length ? `Działania: ${actions.length}` : 'Wybierz funkcje'}</small></span><Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={15}/></button></h4><Tool icon="X" label={`Usuń ${room.name} ze sceny`} onClick={() => {
+        <div className="scene-room-heading"><h4><button type="button" className="scene-room-toggle" id={`${panelId}-button`} aria-label={`Funkcje: ${room.name} · ${room.floor}`} aria-expanded={expanded} aria-controls={panelId} onClick={() => expanded ? setExpandedRoomId(null) : openRoom(room.id)}><Icon name={roomIcon(room.name)} size={17}/><span>{room.name}<small>{room.floor} · {actions.length ? `Działania: ${actions.length}` : viaDevice ? 'Urządzenia domu' : 'Wybierz funkcje'}</small></span><Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={15}/></button></h4><Tool icon="X" label={`Usuń ${room.name} ze sceny`} onClick={() => {
           if (actions.length && !confirm(`Usunąć ${room.name} ze sceny „${scene.name}” razem z działaniami w tym pomieszczeniu (${actions.length})? Pozostałe pomieszczenia i ich działania zostaną zachowane.`)) return;
           update(s => removeSceneRoom(project, s, room.id));
         }}/></div>
@@ -281,7 +294,7 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
           : available.length ? <button className="outline full" aria-label={`Dodaj działanie: ${room.name} · ${room.floor}`}
               onClick={() => update(s => s.actions.push({ id: uid(), target: available[0].id, action: 'Do ustalenia' }))}><Icon name="Plus"/>Dodaj działanie</button>
           : <>
-            <p className="small muted">{actions.length ? 'Brak kolejnych obwodów do sterowania w tym pokoju.' : room.circuits.length ? 'Wybierz rodzaj sterowania. Sam pomiar nie jest działaniem sceny.' : 'Najpierw dodaj obwód w tym pokoju.'}</p>
+            <p className="small muted">{actions.length ? 'Brak kolejnych obwodów do sterowania w tym pokoju.' : viaDevice ? 'To pomieszczenie obsługuje urządzenie domu.' : shared.length ? 'Możesz użyć polecenia w sekcji „Urządzenia domu”.' : room.circuits.length ? 'Wybierz rodzaj sterowania. Sam pomiar nie jest działaniem sceny.' : 'Najpierw dodaj obwód w tym pokoju.'}</p>
             <button type="button" className="outline full" aria-label={`Edytuj obwody: ${room.name} · ${room.floor}`} onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
           </>}
         </div>
@@ -297,9 +310,11 @@ function SceneEditor({ project, scene, edit, preferredRoomId, configureRoom }: {
 
 function ReviewStep({ project, step, go, upload, busy, openHandoff, jump, sceneId, setSceneId, editRoom }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
-  const configuration = JSON.stringify([project.rooms, project.points, project.scenes]);
+  const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
   const run = (target: string, action: string) => setSimulation(previous => simulateManual(project, { target, action }, previous));
+  const runReading = (id: string, context: ReadingContext) =>
+    setSimulation(previous => simulateReading(project, id, context, previous));
   const runDetector = (sensor: Point, event: DetectorEvent, context: DetectorContext) =>
     setSimulation(previous => simulateDetector(project, sensor, event, context, previous));
   const reset = () => setSimulation({ values: {}, warnings: [], changed: [] });
@@ -307,10 +322,12 @@ function ReviewStep({ project, step, go, upload, busy, openHandoff, jump, sceneI
     const values = { ...previous.values };
     if (value) values[id] = value;
     else delete values[id];
-    return { ...previous, values, warnings: [], changed: [], controlEffects: undefined };
+    const next = { ...structuredClone(previous), values, warnings: [], changed: [], controlEffects: undefined };
+    cancelReturn(next, id);
+    return next;
   });
   if (step === 4) return <ProjectAgreements project={project} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
-  return <OrbitReview sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector}
+  return <OrbitReview sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     renderPlan={selection => <ReviewFloorPlan project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>;
 }

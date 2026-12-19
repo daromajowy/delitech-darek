@@ -51,6 +51,9 @@ final class ProjectPayload
             'planView.documentId' => ['sometimes', 'string'],
         ])->validate();
         self::identifier($p['id'] ?? null);
+        if (array_key_exists('nextHomeNumber', $p) && ! array_key_exists('homeDevices', $p)) {
+            self::fail('Brak listy urządzeń domu.');
+        }
         foreach (['name', 'studio', 'contact', 'email', 'type', 'city', 'stage', 'date', 'budget', 'priority', 'notes'] as $key) {
             if (! isset($p[$key]) || ! is_string($p[$key]) || strlen($p[$key]) > ($key === 'notes' ? 12000 : 600)) {
                 self::fail('Nieprawidłowe pole: '.$key);
@@ -130,11 +133,14 @@ final class ProjectPayload
                 $text($c, ['name', 'kind', 'control', 'priority', 'spec']);
             }
         }
+        $circuits = $targets;
         foreach ($p['scenes'] as $s) {
             $addId($s['id'] ?? null);
             $targets[$s['id']] = true;
         }
-        $bindings = function ($rows) use ($addId, $text, &$targets) {
+        $commands = HomeDevices::validate($p, $roomIds, $circuits, $targets, $addId, $text);
+        $targets += $commands;
+        $bindings = function ($rows) use ($addId, $text, &$targets, $commands) {
             if (! is_array($rows) || ! array_is_list($rows) || count($rows) > 100) {
                 self::fail('Nieprawidłowe przypisania.');
             }
@@ -143,6 +149,9 @@ final class ProjectPayload
                 $text($b, ['target', 'action']);
                 if ($b['target'] !== '' && ! isset($targets[$b['target']])) {
                     self::fail('Powiązanie wskazuje usunięty element.');
+                }
+                if (isset($commands[$b['target']]) && ! in_array($b['action'], $commands[$b['target']], true)) {
+                    self::fail('Nieprawidłowe polecenie urządzenia domu.');
                 }
                 foreach (['label', 'notes'] as $field) {
                     if (isset($b[$field])) {
@@ -153,6 +162,9 @@ final class ProjectPayload
                     if (! is_array($b['hold'])) {
                         self::fail('Nieprawidłowe długie naciśnięcie.');
                     }$text($b['hold'], ['target', 'action']);
+                    if (isset($commands[$b['hold']['target']]) && ! in_array($b['hold']['action'], $commands[$b['hold']['target']], true)) {
+                        self::fail('Nieprawidłowe polecenie urządzenia przy przytrzymaniu.');
+                    }
                     if ($b['hold']['target'] !== '' && ! isset($targets[$b['hold']['target']])) {
                         self::fail('Nieprawidłowy cel długiego naciśnięcia.');
                     }

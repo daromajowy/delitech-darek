@@ -74,14 +74,18 @@ export function clonePointControls(point: Point, targetIds = new Map<string, str
   return { bindings, ...(panelPages ? { panelPages } : {}), ...(detector ? { detector } : {}) };
 }
 
+import { homePort } from './home-devices';
+
 export function touchBindingLabel(project: Project, binding: Binding) {
-  return binding.label || project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target)?.name
+  return binding.label || homePort(project, binding.target)?.label || project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target)?.name
     || project.scenes.find(s => s.id === binding.target)?.name || 'Do ustalenia';
 }
 
 export function touchBindingIcon(project: Project, binding: Binding) {
   const scene = project.scenes.find(s => s.id === binding.target);
   if (scene) return scene.icon;
+  const port = homePort(project, binding.target);
+  if (port) return port.icon;
   const circuit = project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target);
   return ({ Oświetlenie: 'Lightbulb', Osłony: 'Blinds', Klimat: 'Thermometer', 'Muzyka i kino': 'Clapperboard', 'Ochrona i dostęp': 'LockKeyhole', 'Energia i ładowanie': 'Zap', 'Ogród i woda': 'Trees', Pozostałe: 'PanelTop' } as const)[circuit?.kind ?? 'Pozostałe'];
 }

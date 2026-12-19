@@ -1,3 +1,4 @@
+import { homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
@@ -301,6 +302,19 @@ export async function buildPdf(p: Project): Promise<Blob> {
         .join("\n"),
     ]),
   );
+  if (p.homeDevices?.length) {
+    title("Urządzenia domu");
+    const ports = homePorts(p);
+    for (const d of p.homeDevices) {
+      title(homeName(d));
+      table(["Parametr", "Ustalenia projektowe"], [
+        ["Rodzaj", homeCatalog[d.kind].title],
+        ...homeDetails(p, d).map(field => [field.label, field.value]),
+        ...ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
+          .map(port => [port.field.name, homeFunctionDescription(p, port)]),
+      ]);
+    }
+  }
   title("Integracje");
   table(
     ["System", "Model / interfejs", "Oczekiwane działanie"],
@@ -513,6 +527,13 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       ]),
     ),
   );
+  if (p.homeDevices?.length) {
+    sheet("Urządzenia domu", ["Urządzenie", "Rodzaj", "Parametr", "Ustalenia projektowe"],
+      p.homeDevices.flatMap(d => homeDetails(p, d).map(field => [homeName(d), homeCatalog[d.kind].title, field.label, field.value])));
+    sheet("Funkcje urządzeń", ["Urządzenie", "Funkcja", "Dostęp, polecenia i warunki"],
+      homePorts(p).filter(port => port.channel.access !== 'off')
+        .map(port => [homeName(port.device), port.field.name, homeFunctionDescription(p, port)]));
+  }
   sheet(
     "Integracje",
     ["System", "Model / interfejs", "Zakres"],

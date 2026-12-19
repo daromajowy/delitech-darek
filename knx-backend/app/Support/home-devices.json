@@ -1,0 +1,326 @@
+{
+  "heatPump": {
+    "title": "Pompa ciepła",
+    "icon": "Heater",
+    "sector": "Klimat",
+    "channels": {
+      "mode": {
+        "name": "Tryb źródła",
+        "commands": ["Automatyczny","Ogrzewanie","Chłodzenie","Wakacje"]
+      },
+      "heat": {
+        "name": "Obieg grzewczy",
+        "commands": ["Komfort","Eco","Według harmonogramu"]
+      },
+      "cool": {
+        "name": "Chłodzenie",
+        "commands": ["Komfort","Eco","Według harmonogramu"]
+      },
+      "water": {
+        "name": "Ciepła woda użytkowa",
+        "commands": ["Komfort","Eco","Według harmonogramu"]
+      },
+      "tank": {
+        "name": "Temperatura CWU",
+        "unit": "°C",
+        "limit": [-80,150],
+        "initial": 22,
+        "delta": 1
+      },
+      "fault": {
+        "name": "Awaria",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  },
+  "ventilation": {
+    "title": "Rekuperator",
+    "icon": "Fan",
+    "sector": "Klimat",
+    "channels": {
+      "mode": {
+        "name": "Tryb wentylacji",
+        "commands": ["Automatyczny","Eco","Bieg 1","Bieg 2","Bieg 3","Przewietrzanie"]
+      },
+      "filter": {
+        "name": "Wymiana filtra",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      },
+      "fault": {
+        "name": "Awaria",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      },
+      "supply": {
+        "name": "Nawiew",
+        "unit": "°C",
+        "limit": [-80,150],
+        "initial": 22,
+        "delta": 1
+      }
+    }
+  },
+  "co2": {
+    "title": "Czujnik CO₂",
+    "icon": "Cloud",
+    "sector": "Klimat",
+    "channels": {
+      "co2": {
+        "name": "Stężenie CO₂",
+        "unit": "ppm",
+        "limit": [0,1000000],
+        "initial": 1000,
+        "delta": 100
+      }
+    }
+  },
+  "humidity": {
+    "title": "Czujnik wilgotności",
+    "icon": "Droplets",
+    "sector": "Klimat",
+    "channels": {
+      "humidity": {
+        "name": "Wilgotność względna",
+        "unit": "%",
+        "limit": [0,100],
+        "initial": 70,
+        "delta": 5
+      }
+    }
+  },
+  "temperature": {
+    "title": "Czujnik temperatury",
+    "icon": "Thermometer",
+    "sector": "Klimat",
+    "channels": {
+      "temp": {
+        "name": "Temperatura",
+        "unit": "°C",
+        "limit": [-80,150],
+        "initial": 22,
+        "delta": 1
+      }
+    }
+  },
+  "leak": {
+    "title": "Czujnik zalania",
+    "icon": "Waves",
+    "sector": "Ochrona i dostęp",
+    "channels": {
+      "leak": {
+        "name": "Wykrycie zalania",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  },
+  "valve": {
+    "title": "Zawór główny",
+    "icon": "CircleGauge",
+    "sector": "Ochrona i dostęp",
+    "channels": {
+      "valve": {
+        "name": "Dopływ wody",
+        "commands": ["Zamknij"]
+      },
+      "closed": {
+        "name": "Potwierdzenie zamknięcia",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  },
+  "weather": {
+    "title": "Stacja pogodowa",
+    "icon": "CloudSun",
+    "sector": "Ochrona i dostęp",
+    "channels": {
+      "wind": {
+        "name": "Wiatr",
+        "unit": "m/s",
+        "limit": [0,200],
+        "initial": 12,
+        "delta": 2
+      },
+      "rain": {
+        "name": "Opady",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      },
+      "sun": {
+        "name": "Nasłonecznienie",
+        "unit": "lx",
+        "limit": [0,500000],
+        "initial": 30000,
+        "delta": 2000
+      },
+      "temp": {
+        "name": "Temperatura zewnętrzna",
+        "unit": "°C",
+        "limit": [-80,150],
+        "initial": 22,
+        "delta": 1
+      }
+    }
+  },
+  "solar": {
+    "title": "Fotowoltaika",
+    "icon": "Sun",
+    "sector": "Energia i ładowanie",
+    "channels": {
+      "power": {
+        "name": "Produkcja",
+        "unit": "kW",
+        "limit": [-100000,100000],
+        "initial": 3,
+        "delta": 0.5
+      },
+      "yield": {
+        "name": "Energia wytworzona",
+        "unit": "kWh",
+        "limit": [0,1000000000],
+        "initial": 10,
+        "delta": 1
+      },
+      "fault": {
+        "name": "Awaria",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  },
+  "meter": {
+    "title": "Licznik energii",
+    "icon": "Gauge",
+    "sector": "Energia i ładowanie",
+    "channels": {
+      "power": {
+        "name": "Moc z sieci",
+        "unit": "kW",
+        "limit": [-100000,100000],
+        "initial": 3,
+        "delta": 0.5
+      },
+      "surplus": {
+        "name": "Nadwyżka",
+        "unit": "kW",
+        "limit": [-100000,100000],
+        "initial": 3,
+        "delta": 0.5
+      },
+      "usage": {
+        "name": "Pobrana energia",
+        "unit": "kWh",
+        "limit": [0,1000000000],
+        "initial": 100,
+        "delta": 1
+      }
+    }
+  },
+  "storage": {
+    "title": "Magazyn energii",
+    "icon": "BatteryCharging",
+    "sector": "Energia i ładowanie",
+    "channels": {
+      "charge": {
+        "name": "Stan naładowania",
+        "unit": "%",
+        "limit": [0,100],
+        "initial": 70,
+        "delta": 5
+      },
+      "power": {
+        "name": "Moc magazynu",
+        "unit": "kW",
+        "limit": [-100000,100000],
+        "initial": 3,
+        "delta": 0.5
+      },
+      "mode": {
+        "name": "Strategia",
+        "commands": ["Automatyczna","Autokonsumpcja","Rezerwa"]
+      }
+    }
+  },
+  "charger": {
+    "title": "Ładowarka EV",
+    "icon": "PlugZap",
+    "sector": "Energia i ładowanie",
+    "channels": {
+      "charge": {
+        "name": "Ładowanie",
+        "commands": ["Zezwól","Wstrzymaj","Tylko nadwyżka PV"]
+      },
+      "power": {
+        "name": "Pobór mocy",
+        "unit": "kW",
+        "limit": [-100000,100000],
+        "initial": 3,
+        "delta": 0.5
+      },
+      "plug": {
+        "name": "Samochód podłączony",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  },
+  "circulation": {
+    "title": "Cyrkulacja CWU",
+    "icon": "RefreshCw",
+    "sector": "Klimat",
+    "channels": {
+      "pump": {
+        "name": "Cyrkulacja",
+        "commands": ["Włącz","Wyłącz","Według harmonogramu"]
+      },
+      "temp": {
+        "name": "Temperatura powrotu",
+        "unit": "°C",
+        "limit": [-80,150],
+        "initial": 22,
+        "delta": 1
+      }
+    }
+  },
+  "ac": {
+    "title": "Klimatyzacja wielostrefowa",
+    "icon": "AirVent",
+    "sector": "Klimat",
+    "channels": {
+      "mode": {
+        "name": "Tryb pracy",
+        "commands": ["Automatyczny","Chłodzenie","Ogrzewanie","Osuszanie","Wyłącz"]
+      },
+      "setpoint": {
+        "name": "Temperatura zadana",
+        "commands": ["15°C","15,5°C","16°C","16,5°C","17°C","17,5°C","18°C","18,5°C","19°C","19,5°C","20°C","20,5°C","21°C","21,5°C","22°C","22,5°C","23°C","23,5°C","24°C","24,5°C","25°C","25,5°C","26°C","26,5°C","27°C","27,5°C","28°C","28,5°C","29°C","29,5°C","30°C"]
+      },
+      "fault": {
+        "name": "Awaria",
+        "unit": "0 / 1",
+        "limit": [0,1],
+        "initial": 1,
+        "delta": 0
+      }
+    }
+  }
+}

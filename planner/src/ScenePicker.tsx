@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './components';
+import { canWrite, homePorts } from './home-devices';
 import { MAX_SCENE_ACTIONS, canReceiveScene, sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
-import { addSceneRoom, sceneChoiceLabels, sceneRoomIds } from './scene-rooms';
+import { addSceneRoom, affectedRoomIds, sceneChoiceLabels, sceneRoomIds } from './scene-rooms';
 import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
 
 type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
@@ -29,7 +30,7 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
   const [announcement, setAnnouncement] = useState('');
   const [limit, setLimit] = useState('');
   const labels = sceneChoiceLabels(project);
-  const ready = room?.circuits.some(canReceiveScene);
+  const ready = room && (room.circuits.some(canReceiveScene) || homePorts(project).some(c => canWrite(c) && c.device.roomIds.includes(room.id)));
   useLayoutEffect(() => { setLimit(''); }, [room?.id]);
   useLayoutEffect(() => {
     if (!sceneId) setPickerOpen(true);
@@ -55,12 +56,13 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
     const existing = (!custom && project.scenes.find(s => sceneIdeaName(s.name) === sceneIdeaName(name) && sceneRoomIds(project, s).includes(room.id))) || pending.current.get(key);
     if (existing) { activate(existing, false); return; }
     if (project.scenes.length >= 100) return;
-    const scene = custom ? newScene(['Nowa scena', 'Sparkles', 'Dom']) : suggestedScene(room, name, icon);
+    const scene = custom ? newScene(['Nowa scena', 'Sparkles', 'Dom']) : ['Prysznic', 'Wyjazd'].includes(name) ? newScene([name, icon, 'Dom']) : suggestedScene(room, name, icon);
     if (scene.actions.length > MAX_SCENE_ACTIONS) {
       setLimit(`Szablon „${name}” wymaga ${scene.actions.length} działań. Limit wynosi ${MAX_SCENE_ACTIONS}. Wybierz „Własna” i wskaż potrzebne obwody.`);
       return;
     }
-    if (custom) addSceneRoom(project, scene, room.id);
+    if (!custom && name === 'Prysznic') scene.triggers = ['Czujnik'];
+    if (custom || ['Prysznic', 'Wyjazd'].includes(name)) addSceneRoom(project, scene, room.id);
     pending.current.set(key, scene);
     edit(p => p.scenes.push(scene));
     activate(scene, true, source);
@@ -121,7 +123,7 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {!project.scenes.length && <div className="scene-collection-empty"><Icon name="Layers" size={24}/><p>Tutaj pojawią się dodane sceny.</p></div>}
       {[...project.scenes].reverse().sort((a, b) => Number(b.id === expanded) - Number(a.id === expanded)).map(scene => {
-        const roomIds = sceneRoomIds(project, scene);
+        const roomIds = affectedRoomIds(project, scene);
         const scope = roomIds.length === 1 ? project.rooms.find(r => r.id === roomIds[0])?.name : roomIds.length ? `Pomieszczenia: ${roomIds.length}` : 'Wybierz pomieszczenia';
         const open = expanded === scene.id;
         return <section className={`scene-card ${open ? 'is-open' : ''} ${arriving === scene.id ? 'is-arriving' : ''} ${landed === scene.id ? 'is-arrived' : ''}`} key={scene.id} data-scene-id={scene.id}>

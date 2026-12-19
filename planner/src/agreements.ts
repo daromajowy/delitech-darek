@@ -1,3 +1,4 @@
+import { canRead, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
 import { reviewItems, type Command } from './behavior';
 import { circuitCodes } from './circuit-plan';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
@@ -91,6 +92,10 @@ function assignedSceneSources(p: Project, describePoint: (point: Point) => strin
   for (const scene of p.scenes) {
     for (const action of scene.actions) addSource(action, 'Inna scena', scene.name);
   }
+  for (const port of homePorts(p)) {
+    const target = port.channel.rule?.sceneId;
+    if (target && canRead(port)) addSource({target, action: 'Uruchom scenę'}, homeName(port.device), ruleText(port, p));
+  }
   return sceneSources;
 }
 
@@ -114,6 +119,8 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   const roomNames = new Map(p.rooms.map(room => [room.id, p.rooms.some(other => other !== room && other.name === room.name)
     ? join(room.name, floorOf(room)) : room.name]));
   const targets = new Map(p.rooms.flatMap(room => room.circuits.map(c => [c.id, join(roomNames.get(room.id), c.name)] as const)));
+  const ports = homePorts(p);
+  ports.forEach(port => targets.set(port.id, port.label));
   p.scenes.forEach(scene => targets.set(scene.id, `Scena „${scene.name}”`));
   const describe: DescribeCommand = command => command.target
     ? join(targets.get(command.target) || 'Brak wskazanego odbiornika w projekcie', command.action || pending)
@@ -182,6 +189,13 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
         ['Pierwszeństwo ręcznego sterowania', s.exception ? 'Tak' : 'Nie'], ['Uwagi i wyjątki', s.notes],
       ) };
     }) },
+    ...(p.homeDevices?.length ? [{
+      id: 'home', title: 'Urządzenia domu', icon: 'Cpu', empty: '', entries: p.homeDevices.map(d => ({
+        title: homeName(d), meta: homeCatalog[d.kind].title, icon: homeCatalog[d.kind].icon, fields: homeDetails(p, d),
+        groups: [{title: 'Funkcje', fields: ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
+          .map(port => ({label: port.field.name, value: homeFunctionDescription(p, port)}))}],
+      })),
+    }] : []),
     { id: 'integrations', title: 'Integracje', icon: 'Network', empty: 'Brak wybranych integracji.', entries: p.integrations
       .filter(i => i.enabled || i.model.trim() || i.notes.trim()).map(i => ({ title: i.name, meta: i.enabled ? 'W zakresie' : 'Poza zakresem',
         fields: details(['Model lub interfejs', i.model], ['Zakres i uwagi', i.notes]), groups: [] })) },

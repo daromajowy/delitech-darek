@@ -1,0 +1,222 @@
+import { useState } from 'react';
+import { Icon, Field, Check, Tool } from './components';
+import { removeTargets, type Project, type Room, type Scene } from './model';
+import { MAX_SCENE_ACTIONS } from './behavior';
+import { sceneChoiceLabels } from './scene-rooms';
+import { accessNames, addHomeDevice, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
+  homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName,
+  type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
+import './home-devices.css';
+
+type Edit = (fn: (p: Project) => void) => void;
+type Update = (fn: (device: HomeDevice) => void) => void;
+
+function NumberField({ label, value, min, max, change, step = 'any' }: {
+  label: string; value: number; min: number; max: number; step?: string; change: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const valid = (v: string) => !!v.trim() && Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max && (step === 'any' || Number.isInteger(Number(v)));
+  return <Field label={label}><input type="number" step={step} min={min} max={max} value={draft ?? value}
+    onChange={e => { const v = e.target.value; setDraft(v); if (valid(v)) change(Number(v)); }}
+    onBlur={() => setDraft(undefined)} aria-invalid={draft !== undefined && !valid(draft)}/>
+    {draft !== undefined && !valid(draft) && <small className="field-warning">Wpisz wartość od {min} do {max}. Pozostaje {value}.</small>}</Field>;
+}
+
+function ReadingEditor({ project, port, update }: {project: Project; port: HomePort; update: Update}) {
+  const { field, channel } = port;
+  const rule = channel.rule;
+  const set = (fn: (rule: ReadingRule) => void) => update(d => fn(d.channels.find(c => c.id === port.id)!.rule!));
+  const binary = field.unit === '0 / 1';
+  const [min, max] = field.limit!;
+  return <div className="home-condition">
+    <Check label="Uruchom scenę przy odczycie" checked={!!rule} onChange={on => update(d => {
+      const row = d.channels.find(c => c.id === port.id)!;
+      if (on) row.rule = defaultRule(port, ''); else delete row.rule;
+    })}/>
+    {rule && <>
+      <Field label="Scena po spełnieniu warunku"><select value={rule.sceneId} onChange={e => set(v => {v.sceneId = e.target.value})}>
+        <option value="">Wybierz scenę…</option>
+        {[...sceneChoiceLabels(project)].map(([id,title]) => <option key={id} value={id}>{title}</option>)}
+      </select></Field>
+      {!project.scenes.length && <p className="small muted">Dodaj scenę w zakładce „Sceny”, a następnie przypisz odczyt.</p>}
+      {binary ? <small>Sygnał aktywny (1) uruchamia scenę, nieaktywny (0) kończy warunek.</small> : <>
+        <Field label="Kierunek"><select value={rule.direction} onChange={e => set(v => {v.direction = e.target.value as ReadingRule['direction']})}>
+          <option value="above">Co najmniej (≥)</option><option value="below">Co najwyżej (≤)</option>
+        </select></Field>
+        <div className="home-pair">
+          <NumberField label={'Próg · ' + field.unit} min={min} max={max} value={rule.threshold} change={n => set(v => {v.threshold = n})}/>
+          <NumberField label={'Histereza · ' + field.unit} min={0} max={max-min} value={rule.hysteresis} change={n => set(v => {v.hysteresis = n})}/>
+        </div>
+      </>}
+      <NumberField label="Czas utrzymania · s" min={0} max={86400} step="1" value={rule.hold} change={n => set(v => {v.hold = n})}/>
+      {port.device.kind !== 'leak' && <Check label="Po ustaniu przywróć poprzednie nastawy" checked={rule.clear === 'restore'}
+        onChange={on => set(v => {v.clear = on ? 'restore' : 'keep'})}/>}
+      <small>{ruleText(port, project)}. Wartości są założeniem projektu.</small>
+    </>}
+  </div>;
+}
+
+function HomeEditor({ project, device: d, edit, close }: {project: Project; device: HomeDevice; edit: Edit; close: () => void}) {
+  const spec = homeCatalog[d.kind];
+  const ports = homePorts(project);
+  const own = ports.filter(port => port.device.id === d.id);
+  const others = ports.filter(port => port.device.id !== d.id && isMeter(port));
+  const update: Update = fn => edit(p => { const current = p.homeDevices?.find(item => item.id === d.id); if (current) fn(current); });
+  const input = (key: 'name'|'manufacturer'|'model'|'location'|'gateway'|'notes'|'schedule'|'limits'|'restart', label: string, hint = '') =>
+    <Field label={label}><input value={d[key]} placeholder={hint} maxLength={key === 'notes' ? 1000 : 160} onChange={e => update(item => {item[key] = e.target.value})}/></Field>;
+  const enable = (port: HomePort, access: Access) => {
+    const loseCommand = canWrite(port) && !['write','both'].includes(access);
+    const loseRead = canRead(port) && !['read','both'].includes(access);
+    const detach = loseCommand && portInUse(project,port.id);
+    const clearSource = loseRead && project.homeDevices?.some(item => item.sourceId === port.id);
+    if ((detach || clearSource || (loseRead && port.channel.rule)) && !confirm('Ta zmiana odłączy powiązania tej funkcji. Kontynuować?')) return;
+    edit(p => {
+      if (detach) Object.assign(p, removeTargets(p,[port.id]));
+      if (clearSource) p.homeDevices?.forEach(item => { if (item.sourceId === port.id) item.sourceId = ''; });
+      const ch = p.homeDevices!.find(item => item.id === d.id)!.channels.find(row => row.id === port.id)!;
+      ch.access = access;
+      if (loseRead) delete ch.rule;
+    });
+  };
+  const remove = () => {
+    if (!confirm('Usunąć ' + homeName(d) + ' i odłączyć jego funkcje od scen, klawiszy i pomiarów?')) return;
+    edit(p => {
+      Object.assign(p, removeTargets(p,d.channels.map(c => c.id)));
+      p.homeDevices = p.homeDevices!.filter(item => item.id !== d.id);
+    });
+    close();
+  };
+  const questions = homeQuestions(project,d);
+  const legacy = project.integrations.find(i => i.name === spec.title && i.enabled);
+  const energy = spec.sector === 'Energia i ładowanie';
+  const toggle = (ids: string[], id: string, checked: boolean) => checked ? [...new Set([...ids,id])] : ids.filter(value => value !== id);
+  return <section className="home-editor">
+    <header className="home-title"><Icon name={spec.icon} size={22}/><h3>{d.code} · {spec.title}</h3>
+      <Tool icon="Trash2" label="Usuń urządzenie domu" onClick={remove}/><Tool icon="X" label="Zamknij urządzenie" onClick={close}/></header>
+    {legacy && <p className="home-info">W integracjach jest już wpis „{legacy.name}”{legacy.model ? ' · ' + legacy.model : ''}.
+      <button className="quiet" type="button" onClick={() => update(item => {item.model ||= legacy.model; item.notes ||= legacy.notes;})}>Uzupełnij puste pola z integracji</button></p>}
+    <div className="home-form">
+      {input('name','Nazwa urządzenia')}
+      {input('location','Lokalizacja','Np. pomieszczenie techniczne')}
+      <div className="home-pair">{input('manufacturer','Producent')}{input('model','Model')}</div>
+      <Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
+      {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}
+    </div>
+    <details className="flow-details">
+      <summary>Strefy · {d.roomIds.length} z {project.rooms.length}<Icon name="ChevronDown" size={15}/></summary>
+      <div className="home-choices">
+        {!project.rooms.length ? <small>Dodaj pomieszczenia w kroku 01.</small> :
+          <button type="button" className="quiet" onClick={() => update(item => {item.roomIds = project.rooms.map(r => r.id)})}>Zaznacz cały dom</button>}
+        {project.rooms.map(r => <Check key={r.id} label={zoneName(r)} checked={d.roomIds.includes(r.id)}
+          onChange={on => update(item => {item.roomIds = toggle(item.roomIds, r.id, on)})}/>)}
+      </div>
+    </details>
+    <div className="home-zone-summary">{project.rooms.filter(r => d.roomIds.includes(r.id)).map(r => zoneName(r)).join('  ·  ')}</div>
+    <h4>Funkcje urządzenia</h4>
+    <p className="small muted">Wybierz zakres dla konkretnego modelu i bramki. Do scen i klawiszy trafią tylko funkcje ze sterowaniem.</p>
+    {own.map(port => <div className="home-port" key={port.id}>
+      <Field label={port.field.name + (port.field.unit ? ' · ' + port.field.unit : '')}>
+        <select value={port.channel.access} aria-label={'Dostęp · ' + port.field.name} onChange={e => enable(port,e.target.value as Access)}>
+          {(Object.keys(accessNames) as Access[]).filter(key => port.field.commands || !['write','both'].includes(key)).map(key => <option key={key} value={key}>{accessNames[key]}</option>)}
+        </select>
+      </Field>
+      {canWrite(port) && <small>{port.field.commands!.join(' · ')}</small>}
+      {canRead(port) && port.field.limit && <ReadingEditor project={project} port={port} update={update}/>}
+    </div>)}
+    {d.kind === 'ventilation' && <NumberField label="Czas przewietrzania · min" value={d.boostMinutes} min={1} max={1440} step="1" change={n => update(item => {item.boostMinutes=n})}/>}
+    {d.kind === 'valve' && input('restart','Zasady ponownego otwarcia','Do uzgodnienia z inwestorem')}
+    {energy && <>
+      <Field label="Źródło pomiaru energii"><select value={d.sourceId} onChange={e => update(item => {item.sourceId=e.target.value})}>
+        <option value="">Bez powiązania</option>{others.map(port => <option key={port.id} value={port.id}>{port.label} · {port.field.unit}</option>)}
+      </select></Field>
+      <Field label="Priorytet energii"><select value={d.priority} onChange={e => update(item => {item.priority=e.target.value})}><option value="">Do ustalenia</option>
+        {['Wysoki','Zwykły','Niski','Tylko nadwyżka'].map(v => <option key={v}>{v}</option>)}</select></Field>
+    </>}
+    <details className="flow-details">
+      <summary>Powiązane obwody · {d.circuitIds.length}<Icon name="ChevronDown" size={15}/></summary>
+      <p className="small muted">Powiąż obiegi, jednostki pokojowe lub inne istniejące obwody. Ich działania definiujesz w scenie.</p>
+      <div className="home-choices">{project.rooms.flatMap(r => r.circuits.map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
+        onChange={on => update(item => {item.circuitIds=toggle(item.circuitIds,c.id,on)})}/>))}</div>
+    </details>
+    <div className="home-form">
+      {input('schedule','Harmonogram','Dni i godziny pracy')}
+      {input('limits',d.kind === 'weather' ? 'Ochrona osłon i brak pomiaru' : 'Blokady i brak odczytu')}
+      {input('notes','Ustalenia i uwagi')}
+    </div>
+    {!!questions.length && <details className="flow-details"><summary>Do ustalenia · {questions.length}<Icon name="ChevronDown" size={15}/></summary>
+      <ul>{questions.map(q => <li key={q}>{q}</li>)}</ul></details>}
+    <button className="primary full" type="button" onClick={close}>Gotowe</button>
+  </section>;
+}
+
+export function HomeDevicesPanel({project, room, edit, selected, select}: {
+  project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void;
+}) {
+  const devices = project.homeDevices ?? [];
+  const current = devices.find(item => item.id === selected);
+  const add = (kind: HomeKind) => {
+    if (devices.length >= 250) return;
+    const draft = {...project, homeDevices: [...devices]};
+    const device = addHomeDevice(draft,kind,room);
+    edit(p => {
+      (p.homeDevices ??= []).push(device);
+      p.nextHomeNumber = draft.nextHomeNumber;
+    });
+    select(device.id);
+  };
+  return <aside className="right-panel flow-context home-devices" aria-label="Urządzenia domu" key={current?.id || 'devices'}>
+    {current ? <HomeEditor key={current.id} project={project} device={current} edit={edit} close={() => select('')}/> : <>
+      <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{devices.length}</span></header>
+      <p className="small muted">Dodaj urządzenie raz. Wybierz wszystkie pomieszczenia, które obsługuje.</p>
+      <div className="home-grid">{(Object.keys(homeCatalog) as HomeKind[]).map(kind => {
+        const spec = homeCatalog[kind];
+        return <button type="button" className="home-tile" key={kind} aria-label={'Dodaj urządzenie · '+spec.title}
+          disabled={devices.length>=250} onClick={() => add(kind)}>
+          <Icon name={spec.icon} size={20}/><span>{spec.title}</span><Icon name="Plus" size={12}/>
+        </button>;
+      })}</div>
+      {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
+      {!!devices.length && <h4>W projekcie · {devices.length}</h4>}
+      <div className="home-list">{devices.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
+        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{d.roomIds.length} stref · {d.channels.filter(c => !['off','pending'].includes(c.access)).length} funkcji
+        {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}</div>
+    </>}
+  </aside>;
+}
+
+export function HomeSceneActions({project, scene, edit, open, renderAction}: {
+  project: Project; scene: Scene; edit: Edit; open: (id: string) => void; renderAction: (action: Scene['actions'][number]) => React.ReactNode;
+}) {
+  if (!project.homeDevices?.length) return null;
+  const ports = homePorts(project);
+  const writes = ports.filter(canWrite);
+  const actions = scene.actions.filter(a => writes.some(port => port.id === a.target));
+  const available = writes.filter(port => !actions.some(action => action.target === port.id));
+  const readings = ports.filter(p => canRead(p) && p.field.limit);
+  const linked = readings.filter(port => port.channel.rule?.sceneId === scene.id);
+  const free = readings.filter(port => !port.channel.rule?.sceneId);
+  return <section className="home-scene">
+    <h4><Icon name="Cpu" size={16}/>Urządzenia domu</h4>
+    <div className="scene-actions">{actions.map(a => renderAction(a))}</div>
+    {!!available.length && scene.actions.length < MAX_SCENE_ACTIONS && <Field label="Dodaj polecenie urządzenia">
+      <select value="" onChange={e => {
+        const target = e.target.value;
+        if (target) edit(p => p.scenes.find(s => s.id === scene.id)!.actions.push({id:crypto.randomUUID(), target, action:'Do ustalenia'}));
+      }}>
+        <option value="">Wybierz funkcję…</option>
+        {available.map(port => <option key={port.id} value={port.id}>{port.label}</option>)}
+      </select>
+    </Field>}
+    {!writes.length && <p className="small muted">Aby dodać polecenie, zaznacz sterowanie w karcie urządzenia.</p>}
+    {linked.map(port => <button type="button" key={port.id} className="quiet home-rule-link" onClick={() => open(port.device.id)}>
+      <Icon name={port.icon} size={16}/><span>{homeName(port.device)}<small>{ruleText(port, project)}</small></span><Icon name="Pencil" size={14}/></button>)}
+    {!!free.length && <Field label="Uruchom scenę z pomiaru"><select value="" onChange={e => {
+      const port=free.find(q => q.id===e.target.value);
+      if (!port) return;
+      edit(p => {const channel = p.homeDevices!.find(d => d.id===port.device.id)!.channels.find(c => c.id===port.id)!;
+        channel.rule = {...(channel.rule ?? defaultRule(port,scene.id)),sceneId:scene.id};
+      });
+      open(port.device.id);
+    }}><option value="">Wybierz odczyt…</option>{free.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>}
+  </section>;
+}

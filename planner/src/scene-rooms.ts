@@ -1,3 +1,4 @@
+import { homePorts } from './home-devices';
 import type { Binding, Project, Scene } from './model';
 
 export const actionRoomId = (project: Project, action: Pick<Binding, 'target'>) =>
@@ -13,8 +14,15 @@ export function sceneRoomIds(project: Project, scene: Scene): string[] {
   return project.rooms.filter(room => ids.has(room.id) || room.circuits.some(c => targets.has(c.id))).map(room => room.id);
 }
 
+export function affectedRoomIds(project: Project, scene: Scene): string[] {
+  const ids = new Set(sceneRoomIds(project, scene));
+  const actions = new Set(scene.actions.map(a => a.target));
+  for (const port of homePorts(project)) if (actions.has(port.id)) port.device.roomIds.forEach(id => ids.add(id));
+  return project.rooms.filter(r => ids.has(r.id)).map(r => r.id);
+}
+
 export function sceneRoomsLabel(project: Project, scene: Scene): string {
-  return sceneRoomIds(project, scene).map(id => {
+  return affectedRoomIds(project, scene).map(id => {
     const room = project.rooms.find(r => r.id === id)!;
     return project.rooms.filter(r => r.name === room.name).length > 1 ? `${room.name} (${room.floor})` : room.name;
   }).join(', ') || 'Pomieszczenia do wyboru';

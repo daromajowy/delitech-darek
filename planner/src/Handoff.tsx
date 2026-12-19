@@ -37,6 +37,7 @@ export function Handoff({project,exportFile,downloadJson,upload,removeFile,busy,
                       {Object.entries({
                         Pomieszczenia: summary(project).rooms,
                         Obwody: summary(project).circuits,
+                        ...(project.homeDevices?.length ? { 'Urządzenia domu': project.homeDevices.length } : {}),
                         Sterowanie: summary(project).points,
                         Sceny: summary(project).scenes,
                       }).map(([label, n]) => (

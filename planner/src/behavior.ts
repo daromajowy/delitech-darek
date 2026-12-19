@@ -1,5 +1,6 @@
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
+import { canRead, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions } from './home-devices';
 import { sceneRoomIds } from './scene-rooms';
 
 export type Command = Pick<Binding, 'target' | 'action'>;
@@ -52,6 +53,8 @@ export function initialStateOptions(c: Circuit): string[] {
 
 export function actionOptions(p: Project, target: string, scene = false, detector = false): string[] {
   if (p.scenes.some(s => s.id === target)) return ['Uruchom scenę', 'Do ustalenia'];
+  const port = homePort(p, target);
+  if (port && canWrite(port)) return [...port.field.commands!, 'Do ustalenia'];
   const c = findCircuit(p, target);
   return circuitActions(c, scene, detector);
 }
@@ -85,6 +88,12 @@ export function availableSceneCircuits(room: Room, scene: Scene) {
 export function actionProblem(p: Project, command: Command, detector = false, scene = false): string | undefined {
   if (!command.target) return 'Wybierz obwód lub scenę';
   if (p.scenes.some(s => s.id === command.target)) return command.action === 'Uruchom scenę' ? undefined : 'Scena wymaga polecenia „Uruchom scenę”';
+  const port = homePort(p, command.target);
+  if (port) {
+    if (!canWrite(port)) return 'Funkcja urządzenia nie jest przeznaczona do sterowania';
+    if (!port.field.commands!.includes(command.action)) return 'Wybierz polecenie urządzenia';
+    return;
+  }
   const c = findCircuit(p, command.target);
   if (!c) return 'Brak wskazanego obwodu';
   if (command.action === 'Do ustalenia' || !command.action) return 'Ustal działanie';
@@ -153,6 +162,12 @@ export function simulate(p: Project, command: Command, previous: SimState = {}):
       scene.actions.forEach(a => apply(a, new Set([...path, scene.id])));
       return;
     }
+    const port = homePort(p, cmd.target);
+    if (port) {
+      result.values[cmd.target] = deviceAction(port, cmd.action);
+      result.changed.push(cmd.target);
+      return;
+    }
     const c = findCircuit(p, cmd.target)!;
     const prev = result.values[c.id];
     let value: string | undefined;
@@ -188,16 +203,20 @@ export function simulate(p: Project, command: Command, previous: SimState = {}):
   return result;
 }
 
-export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; openScenes?: boolean }
+export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; homeId?: string; openScenes?: boolean }
 export function reviewItems(p: Project): ReviewItem[] {
   const rows: ReviewItem[] = [];
   const add = (label: string, step: number, context: Partial<ReviewItem> = {}) => rows.push({ label, step, ...context });
   if (!p.rooms.length) add('Dodaj pomieszczenie', 0);
   if (!p.date) add('Termin uruchomienia', 0);
   if (p.budget === 'Do ustalenia') add('Budżet automatyki', 0);
+  const ports = homePorts(p);
+  for (const device of p.homeDevices ?? []) {
+    for (const question of homeQuestions(p, device)) add(homeName(device) + ': ' + question, 1, { homeId: device.id });
+  }
   p.rooms.forEach(r => {
     if (r.area === null) add(`${r.name}: powierzchnia`, 0, { roomId: r.id });
-    if (!r.circuits.length) add(`${r.name}: zakres funkcji`, 1, { roomId: r.id });
+    if (!r.circuits.length && !p.homeDevices?.some(d => d.roomIds.includes(r.id))) add(`${r.name}: zakres funkcji`, 1, { roomId: r.id });
     const names = new Set<string>();
     r.circuits.forEach(c => {
       const name = c.name.trim().toLocaleLowerCase('pl');
@@ -236,12 +255,13 @@ export function reviewItems(p: Project): ReviewItem[] {
       ...context, roomId: p.rooms.find(r => r.circuits.some(c => c.id === repeated.target))?.id ?? context.roomId,
     });
     const actionTargets = new Set(s.actions.map(a => a.target));
-    p.rooms.filter(r => s.roomIds?.includes(r.id) && !r.circuits.some(c => actionTargets.has(c.id)))
+    p.rooms.filter(r => s.roomIds?.includes(r.id) && !r.circuits.some(c => actionTargets.has(c.id))
+      && !ports.some(port => actionTargets.has(port.id) && port.device.roomIds.includes(r.id)))
       .forEach(r => add(`${s.name}: ${r.name} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
     const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
     const assigned = p.points.some(pt => pt.bindings.some(b => launches(b) || launches(b.hold))
       || pt.detector?.rules.some(rule => rule.actions.some(launches)));
-    if (!s.triggers.length && !assigned) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
+    if (!s.triggers.length && !assigned && !ports.some(c => canRead(c) && c.channel.rule?.sceneId === s.id)) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
     const warnings = simulate(p, { target: s.id, action: 'Uruchom scenę' }).warnings;
     if (warnings.some(w => w.startsWith('Zapętlenie'))) add(`${s.name}: zapętlenie scen`, 1, context);
   });

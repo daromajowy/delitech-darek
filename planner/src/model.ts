@@ -1,3 +1,4 @@
+import { homePorts, canWrite, detachHomeReferences, type HomeDevice } from './home-devices';
 import { reviewItems } from './behavior';
 import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
 import { assignRoomColors } from './room-colors';
@@ -148,6 +149,8 @@ export interface Project {
   integrations: Integration[];
   attachments: Attachment[];
   submissions: { id: string; revision: number; createdAt: string }[];
+  homeDevices?: HomeDevice[];
+  nextHomeNumber?: number;
   nextPointNumber?: number;
   nextCircuitNumber?: number;
   planView?: PlanView;
@@ -311,6 +314,8 @@ export const sceneTemplates = [
   ["Podlewanie", "Droplets", "Na zewnątrz"],
   ["Koszenie", "Flower2", "Na zewnątrz"],
   ["Silny wiatr", "Wind", "Na zewnątrz"],
+  ["Prysznic", "Droplets", "Dom"],
+  ["Wyjazd", "Plane", "Dom"],
 ];
 export const newScene = (template = sceneTemplates[0]): Scene => ({
   id: uid(),
@@ -474,6 +479,7 @@ export function duplicateRoom(p: Project, roomId: string): Project {
 export function removeTargets(p: Project, ids: string[]): Project {
   const n = structuredClone(p),
     invalid = new Set(ids);
+  detachHomeReferences(n, invalid);
   n.points.forEach((pt) =>
     [...pt.bindings, ...(pt.detector?.rules.flatMap(r => r.actions) ?? [])].forEach((b) => {
       if (invalid.has(b.target)) b.target = "";
@@ -492,6 +498,7 @@ export function targets(p: Project) {
     ...p.rooms.flatMap((r) =>
       r.circuits.map((c) => ({ id: c.id, label: `${r.name} · ${c.name}` })),
     ),
+    ...homePorts(p).filter(canWrite).map(port => ({ id: port.id, label: port.label })),
     ...Array.from(sceneChoiceLabels(p), ([id, name]) => ({ id, label: `Scena · ${name}` })),
   ];
 }

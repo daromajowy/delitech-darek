@@ -1,4 +1,5 @@
 import type { DetectorSimulation } from './detector-behavior';
+import { homePorts } from './home-devices';
 import { roomFloor } from './floors';
 import type { FloorPlan, Project, Room } from './model';
 
@@ -44,8 +45,12 @@ export function reviewPlanTargets(project: Project, result?: DetectorSimulation,
 
   const changed = new Set(result.changed);
   const executed = new Set([...changed, ...Object.keys(result.controlEffects ?? {})]);
+  const shared = homePorts(project).filter(port => executed.has(port.id));
   for (const room of project.rooms) {
-    const circuits = room.circuits.filter(circuit => executed.has(circuit.id));
+    const circuits = [
+      ...room.circuits.filter(circuit => executed.has(circuit.id)),
+      ...shared.filter(port => port.device.roomIds.includes(room.id)).map(port => ({ id: port.id, name: port.label })),
+    ];
     if (!circuits.length) continue;
     const area = room.planArea;
     const hasOutline = validPage(area) && Number.isFinite(area.x) && Number.isFinite(area.y)

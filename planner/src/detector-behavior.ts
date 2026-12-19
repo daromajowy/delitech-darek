@@ -1,3 +1,4 @@
+import { canRead, homePort } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
 import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate, unlockShades } from './detector-config';
@@ -5,6 +6,8 @@ import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate
 export interface DetectorContext { period: 'day' | 'night'; lux: number; elapsedSeconds: number; manual: boolean }
 export interface DetectorSimulation extends Simulation {
   /** Outcomes of automation commands that do not set a receiver's physical state. */
+  readings?: Record<string, { before: Record<string, { value?: string; minSeconds: number }> }>;
+  readingStatus?: string;
   controlEffects?: Record<string, string>;
   automation?: {
     paused: Record<string, { owners: string[]; previous?: string }>;
@@ -16,6 +19,7 @@ export interface DetectorSimulation extends Simulation {
 export function simulateDetector(project: Project, point: Point, event: DetectorEvent, context: DetectorContext,
   previous: DetectorSimulation = { values: {}, warnings: [], changed: [] }): DetectorSimulation {
   const result: DetectorSimulation = { values: { ...previous.values }, warnings: [], changed: [],
+    readings: structuredClone(previous.readings),
     automation: structuredClone(previous.automation ?? { paused: {}, shadeLocks: {} }) };
   const detector = point.detector;
   if (!detector || !detectorKinds[detector.kind].events.includes(event)) {
@@ -24,59 +28,9 @@ export function simulateDetector(project: Project, point: Point, event: Detector
   if (![context.lux, context.elapsedSeconds].every(n => Number.isFinite(n) && n >= 0)) {
     result.warnings.push('Uzupełnij prawidłowe warunki symulacji'); return result;
   }
-  const memory = result.automation!;
   const rules = detector.rules.filter(rule => rule.event === event);
   if (!rules.length) result.warnings.push(`${detectorEvents[event]}: brak przypisanej reakcji`);
-  let remaining = 1000;
-  const apply = (command: Command, path: Set<string>) => {
-    if (--remaining < 0) { if (remaining === -1) result.warnings.push('Przekroczono limit złożoności sceny'); return; }
-    const problem = actionProblem(project, command, path.size === 0, path.size > 0);
-    if (problem) { result.warnings.push(problem); return; }
-    const scene = project.scenes.find(s => s.id === command.target);
-    if (scene) {
-      if (path.has(scene.id)) { result.warnings.push(`Zapętlenie sceny: ${scene.name}`); return; }
-      if (context.manual && scene.exception) { result.warnings.push(`${scene.name}: pierwszeństwo ręcznego sterowania`); return; }
-      if (!scene.actions.length) result.warnings.push(`${scene.name}: brak działań`);
-      scene.actions.forEach(action => apply(action, new Set([...path, scene.id])));
-      return;
-    }
-    const circuit = findCircuit(project, command.target)!;
-    const target = circuit.id;
-    if (command.action === pauseClimate) {
-      const hold = memory.paused[target] ?? { owners: [], previous: result.values[target] };
-      if (!hold.owners.includes(point.id)) hold.owners.push(point.id);
-      memory.paused[target] = hold;
-      result.values[target] = 'Wstrzymane przez kontaktron'; result.changed.push(target); return;
-    }
-    if (command.action === restoreClimate) {
-      const hold = memory.paused[target];
-      if (!hold?.owners.includes(point.id)) { result.warnings.push(`${circuit.name}: brak zapamiętanego trybu dla tego czujnika`); return; }
-      hold.owners = hold.owners.filter(id => id !== point.id);
-      if (hold.owners.length) {
-        (result.controlEffects ??= {})[target] = 'Inny kontaktron nadal wstrzymuje sterowanie';
-        result.warnings.push(`${circuit.name}: inne okno / drzwi nadal wstrzymują sterowanie`); return;
-      }
-      if (hold.previous === undefined) { delete result.values[target]; result.warnings.push(`${circuit.name}: poprzedni tryb nie był ustalony`); }
-      else result.values[target] = hold.previous;
-      delete memory.paused[target]; result.changed.push(target); return;
-    }
-    if (command.action === lockShades) {
-      memory.shadeLocks[target] = [...new Set([...(memory.shadeLocks[target] ?? []), point.id])];
-      (result.controlEffects ??= {})[target] = 'Automatyczne zamykanie zablokowane';
-      result.warnings.push(`${circuit.name}: automatyczne zamykanie zablokowane`); return;
-    }
-    if (command.action === unlockShades) {
-      memory.shadeLocks[target] = (memory.shadeLocks[target] ?? []).filter(id => id !== point.id);
-      (result.controlEffects ??= {})[target] = memory.shadeLocks[target].length ? 'Pozostała blokada innego czujnika' : 'Automatyczne zamykanie odblokowane';
-      result.warnings.push(`${circuit.name}: ${memory.shadeLocks[target].length ? 'pozostała blokada innego czujnika' : 'automatyczne zamykanie odblokowane'}`); return;
-    }
-    if (command.action === 'Zamknij' && memory.shadeLocks[target]?.length) {
-      result.warnings.push(`${circuit.name}: pominięto zamykanie — otwarte drzwi / okno`); return;
-    }
-    if (memory.paused[target]?.owners.length) { result.warnings.push(`${circuit.name}: pominięto automatykę — sterowanie wstrzymane`); return; }
-    const next = simulate(project, command, result.values);
-    result.values = next.values; result.changed.push(...next.changed); result.warnings.push(...next.warnings);
-  };
+  const apply = automationCommands(project, point.id, context.manual, result);
   for (const rule of rules) {
     if (context.manual && detector.manualOverride) { result.warnings.push('Reakcja pominięta: aktywne pierwszeństwo ręcznego sterowania'); continue; }
     if ((rule.condition === 'dark' && context.lux >= rule.luxThreshold)
@@ -89,13 +43,142 @@ export function simulateDetector(project: Project, point: Point, event: Detector
     if (!rule.actions.length) result.warnings.push('Reakcja nie ma działań');
     rule.actions.forEach(action => apply(action, new Set()));
   }
-  result.changed = [...new Set(result.changed)]; result.warnings = [...new Set(result.warnings)];
+  finishAutomation(result);
   return result;
+}
+
+function automationCommands(project: Project, owner: string, manual: boolean, result: DetectorSimulation) {
+  const memory = result.automation!;
+  let remaining = 1000;
+  const apply = (command: Command, path: Set<string>) => {
+    if (--remaining < 0) { if (remaining === -1) result.warnings.push('Przekroczono limit złożoności sceny'); return; }
+    const problem = actionProblem(project, command, path.size === 0, path.size > 0);
+    if (problem) { result.warnings.push(problem); return; }
+    const scene = project.scenes.find(s => s.id === command.target);
+    if (scene) {
+      if (path.has(scene.id)) { result.warnings.push(`Zapętlenie sceny: ${scene.name}`); return; }
+      if (manual && scene.exception) { result.warnings.push(`${scene.name}: pierwszeństwo ręcznego sterowania`); return; }
+      if (!scene.actions.length) result.warnings.push(`${scene.name}: brak działań`);
+      scene.actions.forEach(action => apply(action, new Set([...path, scene.id])));
+      return;
+    }
+    const circuit = findCircuit(project, command.target);
+    if (!circuit) {
+      const next = simulate(project, command, result.values);
+      result.values = next.values; result.changed.push(...next.changed); result.warnings.push(...next.warnings);
+      return;
+    }
+    const target = circuit.id;
+    if (command.action === pauseClimate) {
+      const hold = memory.paused[target] ?? { owners: [], previous: result.values[target] };
+      if (!hold.owners.includes(owner)) hold.owners.push(owner);
+      memory.paused[target] = hold;
+      result.values[target] = 'Wstrzymane przez kontaktron'; result.changed.push(target); return;
+    }
+    if (command.action === restoreClimate) {
+      const hold = memory.paused[target];
+      if (!hold?.owners.includes(owner)) { result.warnings.push(`${circuit.name}: brak zapamiętanego trybu dla tego czujnika`); return; }
+      hold.owners = hold.owners.filter(id => id !== owner);
+      if (hold.owners.length) {
+        (result.controlEffects ??= {})[target] = 'Inny kontaktron nadal wstrzymuje sterowanie';
+        result.warnings.push(`${circuit.name}: inne okno / drzwi nadal wstrzymują sterowanie`); return;
+      }
+      if (hold.previous === undefined) { delete result.values[target]; result.warnings.push(`${circuit.name}: poprzedni tryb nie był ustalony`); }
+      else result.values[target] = hold.previous;
+      delete memory.paused[target]; result.changed.push(target); return;
+    }
+    if (command.action === lockShades) {
+      memory.shadeLocks[target] = [...new Set([...(memory.shadeLocks[target] ?? []), owner])];
+      (result.controlEffects ??= {})[target] = 'Automatyczne zamykanie zablokowane';
+      result.warnings.push(`${circuit.name}: automatyczne zamykanie zablokowane`); return;
+    }
+    if (command.action === unlockShades) {
+      memory.shadeLocks[target] = (memory.shadeLocks[target] ?? []).filter(id => id !== owner);
+      (result.controlEffects ??= {})[target] = memory.shadeLocks[target].length ? 'Pozostała blokada innego czujnika' : 'Automatyczne zamykanie odblokowane';
+      result.warnings.push(`${circuit.name}: ${memory.shadeLocks[target].length ? 'pozostała blokada innego czujnika' : 'automatyczne zamykanie odblokowane'}`); return;
+    }
+    if (command.action === 'Zamknij' && memory.shadeLocks[target]?.length) {
+      result.warnings.push(`${circuit.name}: pominięto zamykanie — otwarte drzwi / okno`); return;
+    }
+    if (memory.paused[target]?.owners.length) { result.warnings.push(`${circuit.name}: pominięto automatykę — sterowanie wstrzymane`); return; }
+    const next = simulate(project, command, result.values);
+    result.values = next.values; result.changed.push(...next.changed); result.warnings.push(...next.warnings);
+  };
+  return apply;
+}
+
+// A later action takes ownership, even if it happens to select the same value.
+export function cancelReturn(result: DetectorSimulation, id: string) {
+  for (const state of Object.values(result.readings ?? {})) delete state.before[id];
+}
+function finishAutomation(result: DetectorSimulation) {
+  result.changed = [...new Set(result.changed)]; result.warnings = [...new Set(result.warnings)];
+  result.changed.forEach(id => cancelReturn(result, id));
+}
+
+export interface ReadingContext { value: number | null; seconds: number; manual: boolean }
+
+/** Seconds measure the sustained condition on entry and time since activation on return.
+ * Only the preview changes. An unknown previous state is never fabricated. */
+export function simulateReading(project: Project, id: string, context: ReadingContext,
+  previous: DetectorSimulation = { values: {}, warnings: [], changed: [] }): DetectorSimulation {
+  const result: DetectorSimulation = { values: {...previous.values}, changed: [], warnings: [],
+    readings: structuredClone(previous.readings ?? {}),
+    automation: structuredClone(previous.automation ?? { paused: {}, shadeLocks: {} }) };
+  const status = (readingStatus: string) => ({...result, readingStatus});
+  const port = homePort(project, id);
+  const rule = port?.channel.rule;
+  if (!port || !canRead(port) || !port.field.limit || !rule || !project.scenes.some(s => s.id === rule.sceneId))
+    return status('Brak odczytu z przypisaną sceną.');
+  const { value, seconds, manual } = context;
+  const [min, max] = port.field.limit;
+  if (value === null) return status('Brak odczytu. Bez nowego polecenia. Sprawdź ustalenia dla awarii.');
+  if (!Number.isFinite(value) || value < min || value > max || (port.field.unit === '0 / 1' && !Number.isInteger(value))
+    || !Number.isInteger(seconds) || seconds < 0) return status('Sprawdź zakres pomiaru i czas w sekundach.');
+  const active = result.readings![id];
+  const distance = (value - rule.threshold) * (rule.direction === 'above' ? 1 : -1);
+  if (!active) {
+    if (distance < 0) return status('Warunek niespełniony.');
+    if (seconds < rule.hold) return status(`Do uruchomienia pozostało ${rule.hold - seconds} s.`);
+    const apply = automationCommands(project, id, manual, result);
+    apply({target: rule.sceneId, action: 'Uruchom scenę'}, new Set());
+    finishAutomation(result);
+    if (!result.changed.length) return status(result.warnings[0] || 'Brak poleceń do wykonania.');
+    const before: Record<string, { value?: string; minSeconds: number }> = {};
+    for (const target of result.changed) {
+      const output = homePort(project, target);
+      if (output?.device.kind === 'valve' || port.device.kind === 'leak') continue;
+      const boost = output?.device.kind === 'ventilation' && result.values[target]?.startsWith('Przewietrzanie');
+      if (rule.clear === 'restore' || boost) before[target] = {
+        value: previous.values[target], minSeconds: boost ? output!.device.boostMinutes * 60 : 0,
+      };
+    }
+    result.readings![id] = {before};
+    return status('Warunek spełniony. Wywołano scenę w symulacji.');
+  }
+  if (distance >= 0 || distance > -rule.hysteresis)
+    return status('Warunek nadal aktywny. Bez powtórnego wywołania.');
+  let wait = 0;
+  for (const [target, saved] of Object.entries(active.before)) {
+    if (manual) { delete active.before[target]; continue; }
+    if (seconds < saved.minSeconds) { wait = Math.max(wait, saved.minSeconds - seconds); continue; }
+    if (saved.value === undefined) {
+      delete result.values[target];
+      result.warnings.push('Poprzednia nastawa nie była ustalona.');
+    } else result.values[target] = saved.value;
+    result.changed.push(target);
+    delete active.before[target];
+  }
+  if (wait) return status(`Warunek ustał. Do końca przewietrzania pozostało ${wait} s.`);
+  delete result.readings![id];
+  return status(result.changed.length ? 'Koniec warunku. Powrót do poprzednich nastaw.' : 'Koniec warunku. Bez zmiany nastaw.');
 }
 
 export function simulateManual(project: Project, command: Command, previous: DetectorSimulation): DetectorSimulation {
   const result = { ...structuredClone(previous), ...simulate(project, command, previous.values) };
   delete result.controlEffects;
+  delete result.readingStatus;
+  result.changed.forEach(id => cancelReturn(result, id));
   // A deliberate manual change supersedes a remembered automatic climate mode.
   for (const target of result.changed) if (result.automation) delete result.automation.paused[target];
   return result;

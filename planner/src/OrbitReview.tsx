@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import { Icon } from './components';
+import { ruleText } from './home-devices';
+import type { ReadingContext } from './detector-behavior';
+import { Field, Check } from './components';
 import { findCircuit, initialStateOptions } from './behavior';
 import { DetectorConditions, defaultDetectorContext } from './DetectorEditor';
 import type { DetectorContext, DetectorSimulation } from './detector-behavior';
@@ -27,6 +30,7 @@ interface Props {
   editRoom: (id: string, scene?: string) => void;
   simulation: DetectorSimulation;
   run: (target: string, action: string, label: string) => void;
+  runReading: (id: string, context: ReadingContext) => void;
   runDetector: (point: Point, event: DetectorEvent, context: DetectorContext) => void;
   reset: () => void;
   setInitial: (id: string, value: string) => void;
@@ -71,7 +75,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, reset, setInitial, openHandoff, openAgreements, renderPlan }: Props) {
+export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, setInitial, openHandoff, openAgreements, renderPlan }: Props) {
 
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
@@ -92,6 +96,8 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     [project, options, selected, played, simulation]);
   const scenes = options.filter(o => o.kind === 'scene');
   const keys = options.filter(o => o.kind === 'key');
+  const readings = options.filter(o => o.kind === 'reading');
+  const [reading, setReading] = useState({ value: '', seconds: '0', manual: false });
   const sensors = options.filter(o => o.kind === 'sensor');
   const devices = sensors.filter(option => option.event === 'detected' || option.event === 'opened');
   const events = selected?.kind === 'sensor' ? sensors.filter(o => o.pointId === selected.pointId) : [];
@@ -102,7 +108,10 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   function launch(option: OrbitOption, selectionId = option.id) {
     setInspected('');
     setPanelNotice('');
-    if (option.kind === 'sensor') {
+    if (option.kind === 'reading') {
+      runReading(option.port.id, { value: reading.value === '' ? null : Number(reading.value),
+        seconds: reading.seconds === '' ? NaN : Number(reading.seconds), manual: reading.manual });
+    } else if (option.kind === 'sensor') {
       const point = project.points.find(p => p.id === option.pointId);
       if (!point?.detector) return;
       runDetector(point, option.event, context);
@@ -114,6 +123,14 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
 
   function choose(option: OrbitOption) {
     setPicked(option.id);
+    if (option.kind === 'reading') {
+      if (selected?.id !== option.id) setReading({ value: String(option.port.channel.rule!.threshold),
+        seconds: String(option.port.channel.rule!.hold), manual: false });
+      setDevicesOpen(true);
+      setInspected('');
+      setTrial(null);
+      return;
+    }
     if (option.kind === 'scene') setSceneId(option.id);
     launch(option);
   }
@@ -121,7 +138,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   function fromDiagram(id: string) {
     const option = options.find(o => o.id === id);
     if (!selected || !option) return;
-    if (option.kind === 'sensor') choose(option);
+    if (option.kind === 'sensor' || (option.kind === 'reading' && option.id !== selected.id)) choose(option);
     else launch(option, selected.id);
   }
 
@@ -160,6 +177,23 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     </div>
     <aside hidden={!devicesOpen} ref={deviceSidebar} tabIndex={-1} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
         {unassignedPoint && <p className="summary-point-notice" role="status">{unassignedPoint.name || unassignedPoint.code} · brak przypisanych działań.</p>}
+        {!!readings.length && <ChoiceList label="Pomiary domu" items={readings} selected={selected} choose={choose} empty=""/>}
+        {selected?.kind === 'reading' && <div className="home-trial" role="group" aria-label="Symulacja odczytu">
+          <p>{ruleText(selected.port, project)}</p>
+          <div className="home-pair"><Field label={'Pomiar · ' + selected.port.field.unit}>
+            <input type="number" step={selected.port.field.unit === '0 / 1' ? 1 : 'any'} placeholder="Brak odczytu"
+              min={selected.port.field.limit![0]} max={selected.port.field.limit![1]} value={reading.value}
+              onChange={e => {setReading({...reading, value: e.target.value}); setTrial(null);}}/>
+          </Field><Field label={simulation.readings?.[selected.port.id] ? 'Od wywołania · s' : 'Trwa przez · s'}>
+            <input type="number" min="0" step="1" value={reading.seconds}
+              onChange={e => {setReading({...reading, seconds: e.target.value}); setTrial(null);}}/>
+          </Field></div>
+          <Check label="Sterowanie ręczne" checked={reading.manual} onChange={manual => { setReading({...reading, manual}); setTrial(null); }}/>
+          <button type="button" className="outline" onClick={() => launch(selected)}><Play size={14}/>Sprawdź odczyt</button>
+          {played && <output>{simulation.readingStatus}</output>}
+          <small>Wyczyść pomiar, by sprawdzić brak odczytu.</small>
+        </div>}
+        {!!project.homeDevices?.length && <p className="small muted">Symulacja projektu. Wynik pokazuje przewidywany skutek polecenia. Potwierdzenie wymaga odczytu z urządzenia.</p>}
         <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak przypisanych klawiszy."/>
         <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
         {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
@@ -198,7 +232,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
         {selected && model && <>
           <div className="orbit-feedback"><p role="status">{played
             ? `Wypróbowano: ${selected.kind === 'sensor' ? selected.eventLabel : selected.title}.`
-            : selected.kind === 'sensor' ? 'Wybierz zdarzenie, aby wypróbować reakcję.' : selected.kind === 'scene' ? 'Kliknij scenę na pasku, aby ją wypróbować.' : 'Kliknij klawisz na liście lub na schemacie.'}</p>
+            : selected.kind === 'reading' ? 'Wybierz pomiar i sprawdź odczyt.' : selected.kind === 'sensor' ? 'Wybierz zdarzenie, aby wypróbować reakcję.' : selected.kind === 'scene' ? 'Kliknij scenę na pasku, aby ją wypróbować.' : 'Kliknij klawisz na liście lub na schemacie.'}</p>
             <button className="quiet" type="button" onClick={() => { reset(); setTrial(null); }}><Icon name="RotateCcw" size={14}/>Resetuj podgląd</button>
           </div>
           {played && <Outcome model={model} warnings={simulation.warnings}/>}
@@ -212,7 +246,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
       <footer className="simulation-strip work-strip">
         <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} empty="Brak scen w projekcie."/>
         {selected && model && <div className="trial-actions">
-          <span role="status">{source?.source?.code && source.source.code + ' · '}Pomieszczenia {model.rooms.length} · Działania {model.rooms.reduce((n, r) => n + r.effects.length, 0)}</span>
+          <span role="status">{source?.source?.code && source.source.code + ' · '}Pomieszczenia {new Set(model.rooms.flatMap(r => r.zones ?? [r.id])).size}{model.rooms.some(r => r.zones) && ' · Urządzenia ' + model.rooms.filter(r => r.zones).length} · Działania {model.rooms.reduce((n, r) => n + r.effects.length, 0)}</span>
           {played && !!simulation.warnings.length && <button className="quiet warning" onClick={() => setResultsOpen(true)}><Icon name="TriangleAlert" size={16}/>Uwagi ({simulation.warnings.length})</button>}
           <button type="button" className="primary" onClick={repeat}>{played ? <Icon name="RotateCcw" size={16}/> : <Play size={16}/>}{played ? 'Powtórz' : 'Wypróbuj'}</button>
         </div>}
