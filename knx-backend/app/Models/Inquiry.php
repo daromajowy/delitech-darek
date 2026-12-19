@@ -10,6 +10,8 @@ class Inquiry extends Model
 {
     use HasFactory, HasUuids;
 
+    public const PLANNER_KINDS = ['planner_bug' => 'Błąd', 'planner_idea' => 'Pomysł'];
+
     protected $fillable = ['id', 'reference', 'kind', 'payload', 'files'];
 
     protected function casts(): array

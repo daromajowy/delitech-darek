@@ -1,7 +1,8 @@
 import { RoomStrip } from './PlanNavigation';
 import { pointIcon } from './detector-config';
 import { simulateDetector, simulateManual, type DetectorContext, type DetectorSimulation } from './detector-behavior';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { Destination } from './assistant';
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { humiditySource } from './circuit-plan';
 import { CircuitPalette } from './CircuitPalette';
@@ -32,6 +33,7 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
+  helpNavigation?: Ref<(to: Destination) => void>;
   project: Project; step: number; roomId: string; setRoomId: (id: string) => void; pointId: string; setPointId: (id: string) => void;
   sceneId: string; setSceneId: (id: string) => void; edit: Edit; upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
   go: (step: number) => void; openDetails: () => void; openHandoff: () => void;
@@ -165,6 +167,19 @@ export function ProjectFlow(props: FlowProps) {
     if (item.step === 0) { setProperties(true); if (!project.rooms.length) setRoomsOpen(true); }
     go(item.step);
   };
+  useImperativeHandle(props.helpNavigation, () => (to: Destination) => {
+    if (typeof to === 'object') { jump(to); return; }
+    switch (to) {
+      case 'rooms': setRoomsOpen(true); go(0); break;
+      case 'circuits': setTools('functions'); setInspectors(prev => ({ ...prev, functions: true })); go(1); break;
+      case 'home': openHome(''); setInspectors(prev => ({ ...prev, functions: true })); go(1); break;
+      case 'scenes': setTools('scenes'); setInspectors(prev => ({ ...prev, functions: true })); go(1); break;
+      case 'controls': setInspectors(prev => ({ ...prev, controls: true })); go(2); break;
+      case 'simulation': go(3); break;
+      case 'summary': go(4); break;
+      case 'documents': props.openHandoff(); break;
+    }
+  });
   const editRoom = (id: string, scene?: string) => {
     if (project.homeDevices?.some(d => d.id === id)) { openHome(id); go(1); return; }
     chooseRoom(id);

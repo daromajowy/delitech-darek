@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Models\Inquiry;
 use App\Models\Project;
 use App\Models\ProjectRevision;
 use App\Models\ProjectSubmission;
@@ -11,7 +12,9 @@ use App\Support\ProjectPayload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlannerController extends Controller
@@ -20,7 +23,7 @@ class PlannerController extends Controller
     {
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
-            'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
+            'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
         abort_unless(is_string($action) && isset($methods[$action]), 404);
         abort_unless($r->method() === $methods[$action], 405);
@@ -34,7 +37,37 @@ class PlannerController extends Controller
             'submission' => $this->submission($r), 'logout' => $this->logout($r),
             'revisions' => ['revisions' => $this->project($r, $r->query('project'))->revisions()->latest('revision')->get(['revision', 'created_at', 'author_id'])],
             'revision' => $this->revision($r),
+            'feedback' => $this->feedback($r),
         };
+    }
+
+    /** @return array{reference: string} */
+    private function feedback(Request $r): array
+    {
+        abort_unless($r->isJson() && $r->allFiles() === [], 422);
+        abort_if(strlen($r->getContent()) > 24000, 413);
+        $data = $r->validate([
+            'id' => ['required', 'uuid'],
+            'kind' => ['required', 'string', Rule::in(array_keys(Inquiry::PLANNER_KINDS))],
+            'step' => ['required', 'string', Rule::in(['Start', 'Przestrzeń', 'Funkcje i sceny', 'Sterowanie', 'Działanie domu', 'Podsumowanie'])],
+            'description' => ['required', 'string', 'min:5', 'max:2000', 'regex:/\S/u'],
+        ]);
+        $userId = $r->user()->id;
+        $payload = ['author_id' => $userId, 'step' => $data['step'], 'description' => trim($data['description'])];
+        // One reference per author and draft, even if a response was lost in transit.
+        $reference = 'KNX-'.strtoupper(substr(hash('sha256', $userId.':'.$data['id']), 0, 16));
+        $record = Inquiry::where('reference', $reference)->first();
+        if (! $record) {
+            $key = 'planner-feedback:'.$userId;
+            abort_if(RateLimiter::tooManyAttempts($key, 10), 429);
+            RateLimiter::hit($key, 3600);
+            $record = Inquiry::createOrFirst(['reference' => $reference], [
+                'kind' => $data['kind'], 'payload' => $payload, 'files' => [],
+            ]);
+        }
+        abort_if($record->kind !== $data['kind'] || $record->payload !== $payload, 409);
+
+        return ['reference' => $record->reference];
     }
 
     private function project(Request $r, mixed $id, bool $lock = false): Project

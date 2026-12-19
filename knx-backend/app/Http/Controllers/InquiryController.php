@@ -61,6 +61,7 @@ class InquiryController extends Controller
     public function show(Inquiry $inquiry): View
     {
         Gate::authorize('view', $inquiry);
+        abort_if(isset(Inquiry::PLANNER_KINDS[$inquiry->kind]), 404);
 
         return view('inquiry', ['inquiry' => $inquiry]);
     }
@@ -68,6 +69,7 @@ class InquiryController extends Controller
     public function download(Inquiry $inquiry, string $index): StreamedResponse
     {
         Gate::authorize('view', $inquiry);
+        abort_if(isset(Inquiry::PLANNER_KINDS[$inquiry->kind]), 404);
         abort_unless(ctype_digit($index), 404);
         $file = $inquiry->files[(int) $index] ?? null;
         abort_unless($file && str_starts_with($file['path'], 'inquiries/'.$inquiry->id.'/') && Storage::disk('local')->exists($file['path']), 404);

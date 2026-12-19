@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class InquiryResource extends Resource
 {
@@ -16,6 +17,11 @@ class InquiryResource extends Resource
     protected static ?string $modelLabel = 'zapytanie ze strony';
 
     protected static ?string $pluralModelLabel = 'Zapytania ze strony';
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereNotIn('kind', array_keys(Inquiry::PLANNER_KINDS));
+    }
 
     public static function table(Table $table): Table
     {

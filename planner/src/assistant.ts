@@ -1,0 +1,92 @@
+import { reviewItems, type ReviewItem } from './behavior';
+import { roomFloor } from './floors';
+import { canWrite, homePorts } from './home-devices';
+import type { Project } from './model';
+
+export const steps = ['Przestrzeń', 'Funkcje i sceny', 'Sterowanie', 'Działanie domu', 'Podsumowanie'];
+export type Destination = 'rooms' | 'circuits' | 'scenes' | 'home' | 'controls' | 'simulation' | 'summary' | 'documents' | ReviewItem;
+
+export const destinations: Record<Exclude<Destination, ReviewItem>, string> = {
+  rooms: 'Pokaż pomieszczenia', circuits: 'Otwórz obwody', scenes: 'Otwórz sceny', home: 'Pokaż urządzenia domu',
+  controls: 'Przejdź do sterowania', simulation: 'Sprawdź działanie domu', summary: 'Przejdź do podsumowania',
+  documents: 'Otwórz dokumentację',
+};
+
+type Topic = { step: number; question: string; answer: string; to?: Destination };
+const topics: Topic[] = [
+  { step: 0, question: 'Jak dodać rzut PDF?', to: 'rooms',
+    answer: 'Wybierz kondygnację, kliknij „Dodaj rzut PDF” i wskaż stronę z planem. Możesz też zacząć od listy pomieszczeń i dodać plik później.' },
+  { step: 0, question: 'Jak zaznaczyć pokój o nietypowym kształcie?', to: 'rooms',
+    answer: 'Wybierz pomieszczenie i narzędzie „Wielokąt”. Klikaj kolejne narożniki na rzucie, a na końcu „Zamknij obrys”. Backspace cofa ostatni punkt.' },
+  { step: 1, question: 'Jak umieścić obwód na rzucie?', to: 'circuits',
+    answer: 'Wybierz pokój. Przeciągnij kafelek funkcji na rzut, aby utworzyć obwód. Jeśli obwód już istnieje, przeciągnij jego kafelek z listy poniżej.' },
+  { step: 1, question: 'Jak zbudować scenę?', to: 'scenes',
+    answer: 'Najpierw dodaj obwody. W „Scenach” wybierz scenę i pokoje, określ działanie każdego obwodu, a potem kliknij „Sprawdź działanie”.' },
+  { step: 1, question: 'Gdzie jest czujnik wilgotności?', to: 'circuits',
+    answer: 'W „Obwodach” otwórz „Klimat” i przeciągnij „Czujnik wilgotności” na rzut. Sam pomiar nie steruje obwodem. Reakcję ustaw w „Urządzeniach domu”.' },
+  { step: 1, question: 'Jak dodać pompę ciepła lub rekuperację?', to: 'home',
+    answer: 'W „Urządzeniach domu” dodaj urządzenie raz, a następnie zaznacz wszystkie obsługiwane pokoje. Wybierz dostępne funkcje i sposób połączenia.' },
+  { step: 2, question: 'Jak przypisać kilka obwodów do klawisza?', to: 'controls',
+    answer: 'Wybierz przycisk i klawisz. Przy krótkim naciśnięciu lub przytrzymaniu użyj plusa „Dodaj kilka”, zaznacz obwody lub sceny i ustaw działanie dla każdego wyboru.' },
+  { step: 2, question: 'Jak ustawić reakcję czujki ruchu?', to: 'controls',
+    answer: 'Dodaj czujkę w wybranym pokoju. Ustaw sposób podłączenia, wybierz zdarzenie, warunek i działanie. Pamiętaj też o reakcji po ustaniu ruchu.' },
+  { step: 3, question: 'Jak sprawdzić scenę lub przycisk?',
+    answer: 'W panelu „Urządzenia” wybierz scenę lub klawisz. Prześledź efekt na schemacie, a następnie przełącz na „Rzut”, aby sprawdzić pomieszczenia.' },
+  { step: 3, question: 'Czy symulacja steruje domem?',
+    answer: 'Symulacja pokazuje przewidywany efekt w projekcie. Możesz zmienić warunki początkowe i powtórzyć próbę bez wysyłania poleceń do instalacji KNX.' },
+  { step: 4, question: 'Jak wrócić do brakujących ustawień?',
+    answer: 'W podsumowaniu wybierz otwarte ustalenie. Projektant przeniesie Cię do odpowiedniego miejsca. Po zmianie wróć do kroku 05.' },
+  { step: 4, question: 'Jak pobrać PDF lub Excel?', to: 'documents',
+    answer: 'Otwórz „Dokumentację”. PDF zawiera ustalenia i sceny, a XLSX zestawienie pomieszczeń i obwodów. Pobranie pliku nie wysyła briefu.' },
+];
+const simplify = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
+
+export function helpTopics(step: number, query: string) {
+  const words = simplify(query.trim()).split(/\s+/);
+  return topics.filter(t => !query.trim() ? t.step === step
+    : words.every(w => simplify(t.question + ' ' + t.answer).includes(w)));
+}
+
+type Suggestion = { short: string; title: string; text: string; to?: Destination };
+export function suggestion(p: Project | null, step: number, roomId: string, pointId: string): Suggestion {
+  if (!p) return { short: 'Zacznij tutaj', title: 'Wybierz projekt', text: 'Kliknij „Nowy projekt” lub otwórz istniejący przez ikonę folderu w górnym pasku.' };
+  const room = p.rooms.find(r => r.id === roomId) ?? (roomId || step >= 3 ? p.rooms[0] : undefined);
+  const hasPlan = !!roomFloor(p, room)?.plan;
+  if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Zacznij od pomieszczenia',
+    text: 'Wybierz „Dodaj pomieszczenie” lub skorzystaj z szablonu. Rzut PDF możesz wczytać także później.', to: 'rooms' };
+  if (step === 0 && room) {
+    if (hasPlan && !room.planArea) return { short: 'Oznacz pokój', title: `Zaznacz obrys · ${room.name}`,
+      text: 'Wybierz „Prostokąt” i przeciągnij od rogu do rogu. Przy nieregularnym kształcie użyj narzędzia „Wielokąt”.' };
+    return { short: 'Wybierz obwody', title: 'Zaplanuj funkcje pomieszczenia',
+      text: hasPlan ? 'Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
+        : 'Możesz już dodać obwody bez rzutu. Jeśli masz PDF, wczytaj go w tym kroku i zaznacz obrys pokoju.', to: 'circuits' };
+  }
+  if (step === 1 && room && !room.circuits.length && !p.homeDevices?.some(d => d.roomIds.includes(room.id)))
+    return { short: 'Dodaj obwód', title: `Pierwszy obwód · ${room.name}`,
+      text: hasPlan ? 'Przeciągnij kafelek „Światło” na rzut. Nadaj obwodowi nazwę, po której rozpoznasz go przy układaniu scen.'
+        : 'Wybierz kafelek „Światło” i dodaj pierwszy obwód. Nadaj mu nazwę, po której rozpoznasz go przy układaniu scen.', to: 'circuits' };
+  if (step >= 1 && step <= 3) {
+    const targets = p.rooms.some(r => r.circuits.length) || homePorts(p).some(canWrite);
+    if (!targets && !p.scenes.length && !p.points.length) return { short: 'Zacznij od funkcji', title: 'Co ma robić dom?',
+      text: 'Dodaj obwód lub wybierz urządzenie domu. Wtedy będzie można przypisać działanie do klawisza lub sceny.', to: room ? 'circuits' : 'rooms' };
+  }
+  if (step === 1) return !p.scenes.length
+    ? { short: 'Ułóż scenę', title: 'Połącz obwody w scenę', text: 'Na przykład w scenie „Wyjście” zgaś światła i opuść rolety. Wybierz pokoje i ustaw osobne działanie dla każdego obwodu.', to: 'scenes' }
+    : { short: 'Sprawdź scenę', title: 'Wypróbuj scenę', text: 'Wybierz scenę w panelu urządzeń. Sprawdź, co zmieni się w każdym pomieszczeniu i czy jakieś urządzenie pominięto.', to: 'simulation' };
+  if (step === 2 && room) {
+    const point = p.points.find(pt => pt.id === pointId) ?? p.points.find(pt => pt.roomId === room.id);
+    if (!point) return { short: 'Dodaj przycisk', title: 'Wybierz punkt sterowania',
+      text: 'Na pasku „Przyciski i czujniki” wybierz „Dodaj urządzenie”. Przypisz mu klawisze albo reakcje czujnika.', to: 'controls' };
+    if (point.detector) return { short: 'Reakcje czujnika', title: `${point.name} · reakcje`,
+      text: 'Sprawdź, co uruchamia czujnik i po jakim czasie. Przetestuj także drugie zdarzenie, np. zamknięcie okna po otwarciu.', to: 'simulation' };
+    return { short: 'Funkcje klawisza', title: 'Jeden klawisz, kilka działań',
+      text: 'Przy funkcji klawisza kliknij „Dodaj kilka” i zaznacz kilka obwodów lub scen. Przytrzymaniu możesz przypisać inne działania.', to: 'simulation' };
+  }
+  if (step === 3) return !p.points.length && !p.scenes.length && !p.homeDevices?.length
+    ? { short: 'Dodaj scenę', title: 'Przygotuj pierwszą próbę', text: 'Dodaj scenę i wybierz, które obwody mają zadziałać. Wróć tutaj, aby sprawdzić efekt.', to: 'scenes' }
+    : { short: 'Przetestuj dom', title: 'Sprawdź efekt na rzucie', text: 'W panelu „Urządzenia” wybierz zdarzenie. Prześledź połączenia na schemacie i porównaj je z widokiem „Rzut”.', to: 'summary' };
+  const first = reviewItems(p)[0];
+  return first
+    ? { short: 'Do ustalenia', title: 'Wróć do otwartej kwestii', text: first.label, to: first }
+    : { short: 'Pobierz pliki', title: 'Przygotuj dokumentację', text: 'Pobierz uzgodnienia w PDF lub zestawienie obwodów w Excelu. Możesz też zachować kopię projektu w JSON.', to: 'documents' };
+}

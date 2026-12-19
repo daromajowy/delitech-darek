@@ -12,13 +12,14 @@ import {
 import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
 import { ProjectFlow } from './ProjectFlow';
+import { PlannerAssistant } from './PlannerAssistant';
+import { steps, type Destination } from './assistant';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
 import { PlanAppearanceProvider } from './PlanAppearance';
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
-const steps = ["Przestrzeń", "Funkcje i sceny", "Sterowanie", "Działanie domu", "Podsumowanie"];
 type ProjectRow = Pick<
   Project,
   "id" | "name" | "studio" | "revision" | "updatedAt" | "submissions"
@@ -38,6 +39,7 @@ export function download(blob: Blob, name: string) {
 }
 export function App() {
   const appearance = usePlannerTheme();
+  const helpNavigation = useRef<((to: Destination) => void) | null>(null);
   const [project, setProject] = useState<Project | null>(null),
     [ready, setReady] = useState(false),
     [step, setStep] = useState(0);
@@ -385,6 +387,8 @@ export function App() {
           </>
         )}
         <div className="top-actions">
+          <PlannerAssistant project={project} step={step} roomId={roomId} pointId={pointId}
+            navigate={to => helpNavigation.current?.(to)} busy={busy} ready={ready && !authExpired}/>
           <ThemeSwitch {...appearance}/>
           <button
             className="quiet"
@@ -533,7 +537,7 @@ export function App() {
           <main className={`workspace step-${step} unified-workspace`}>
             <div className="stage-heading"><span>0{step + 1}</span><h2>{steps[step]}</h2></div>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+              <ProjectFlow helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                 edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={() => setShowHandoff(true)}/>
             </PlanAppearanceProvider>
