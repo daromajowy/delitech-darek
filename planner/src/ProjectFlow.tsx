@@ -312,7 +312,7 @@ function ReviewStep({ project, step, go, upload, busy, openHandoff, jump, sceneI
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
-  const run = (target: string, action: string) => setSimulation(previous => simulateManual(project, { target, action }, previous));
+  const run = (commands: Parameters<typeof simulateManual>[1]) => setSimulation(previous => simulateManual(project, commands, previous));
   const runReading = (id: string, context: ReadingContext) =>
     setSimulation(previous => simulateReading(project, id, context, previous));
   const runDetector = (sensor: Point, event: DetectorEvent, context: DetectorContext) =>

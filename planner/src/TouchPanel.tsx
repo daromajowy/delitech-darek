@@ -26,11 +26,12 @@ export function TouchPanel({ project, point, active, choose, pageId, changePage,
           {page.bindingIds.map((id, slot) => {
             const binding = point.bindings.find(b => b.id === id);
             if (!binding) return null;
+            const actionLabel = binding.extra?.length ? 'Cele · ' + (binding.extra.length + 1) : binding.action;
             return <button key={id} className={active === id ? 'active' : ''} aria-pressed={active === id}
               aria-label={`${simulate ? 'Naciśnij' : 'Edytuj'} pole ${slot + 1}: ${touchBindingLabel(project, binding)}`}
-              title={`${touchBindingLabel(project, binding)} · ${binding.action}`} onClick={() => choose(id)}>
+              title={`${touchBindingLabel(project, binding)} · ${actionLabel}`} onClick={() => choose(id)}>
               <span className="touch-tile-number">{slot + 1}</span><Icon name={touchBindingIcon(project, binding)} size={25}/>
-              <strong>{touchBindingLabel(project, binding)}</strong><small>{binding.action}</small>
+              <strong>{touchBindingLabel(project, binding)}</strong><small>{actionLabel}</small>
             </button>;
           })}
         </div>

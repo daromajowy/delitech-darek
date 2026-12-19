@@ -111,6 +111,59 @@ class PlannerTest extends TestCase
         $this->assertDatabaseCount('projects', 0);
     }
 
+    private function multiCommandPayload(): array
+    {
+        $p = $this->homePayload();
+        $heat = $p['points'][0]['bindings'][0]['hold'];
+        $first = ['target' => $p['rooms'][0]['circuits'][0]['id'], 'action' => 'Włącz'];
+        $second = ['target' => $p['rooms'][0]['circuits'][1]['id'], 'action' => 'Wyłącz'];
+        $scene = ['target' => $p['scenes'][0]['id'], 'action' => 'Uruchom scenę'];
+        $p['points'][0]['bindings'][0] = $first + [
+            'id' => $p['points'][0]['bindings'][0]['id'], 'label' => 'Wspólny klawisz', 'extra' => [$second, $scene, $heat],
+            'hold' => $scene + ['extra' => [$first, $second]],
+        ];
+
+        return $p;
+    }
+
+    public function test_one_key_can_keep_multiple_commands_per_gesture_in_revision_history(): void
+    {
+        $p = $this->multiCommandPayload();
+        $key = $p['points'][0]['bindings'][0];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($key, $saved['points'][0]['bindings'][0]);
+        array_shift($saved['points'][0]['bindings'][0]['extra']);
+        $this->save($saved)->assertOk();
+        $history = $this->getJson('/api?api=revision&project='.$p['id'].'&revision=1')->assertOk()->json('project');
+        $this->assertSame($key, $history['points'][0]['bindings'][0]);
+        $current = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+        $this->assertSame($saved['points'], $current['points']);
+    }
+
+    public function test_multiple_targets_are_unique_within_each_press_and_limited_to_valid_project_outputs(): void
+    {
+        $p = $this->multiCommandPayload();
+        $key = $p['points'][0]['bindings'][0];
+        $reading = array_values(array_filter($p['homeDevices'], fn ($d) => $d['kind'] === 'humidity'))[0]['channels'][0]['id'];
+        foreach ([
+            'points.0.bindings.0.extra.0.target' => $key['target'],
+            'points.0.bindings.0.extra.1.target' => $key['extra'][0]['target'],
+            'points.0.bindings.0.extra.2.action' => 'Przewietrzanie',
+            'points.0.bindings.0.hold.extra.0.target' => $reading,
+            'points.0.bindings.0.hold.extra.1.target' => (string) Str::uuid(),
+            'points.0.bindings.0.extra.0.extra' => $key['extra'],
+            'points.0.bindings.0.extra.0' => false,
+            'points.0.bindings.0.hold.extra' => 'tekst',
+            'points.0.bindings.0.extra' => array_fill(0, 100, $key['extra'][0]),
+            'scenes.0.actions.0.extra' => $key['extra'],
+        ] as $path => $value) {
+            $invalid = $p;
+            data_set($invalid, $path, $value);
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('projects', 0);
+    }
+
     private function detectorPayload(): array
     {
         $p = $this->payload();

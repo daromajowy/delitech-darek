@@ -4,14 +4,14 @@ import { Icon } from './components';
 import { ruleText } from './home-devices';
 import type { ReadingContext } from './detector-behavior';
 import { Field, Check } from './components';
-import { findCircuit, initialStateOptions } from './behavior';
+import { findCircuit, initialStateOptions, type Command } from './behavior';
 import { DetectorConditions, defaultDetectorContext } from './DetectorEditor';
 import type { DetectorContext, DetectorSimulation } from './detector-behavior';
 import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
 import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
-import { orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
+import { orbitCommands, orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
 
 export interface OrbitPlanSelection {
@@ -29,7 +29,7 @@ interface Props {
   setSceneId: (id: string) => void;
   editRoom: (id: string, scene?: string) => void;
   simulation: DetectorSimulation;
-  run: (target: string, action: string, label: string) => void;
+  run: (commands: Command | Command[]) => void;
   runReading: (id: string, context: ReadingContext) => void;
   runDetector: (point: Point, event: DetectorEvent, context: DetectorContext) => void;
   reset: () => void;
@@ -101,9 +101,12 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const sensors = options.filter(o => o.kind === 'sensor');
   const devices = sensors.filter(option => option.event === 'detected' || option.event === 'opened');
   const events = selected?.kind === 'sensor' ? sensors.filter(o => o.pointId === selected.pointId) : [];
-  const direct = selected?.kind === 'key' && findCircuit(project, selected.command.target);
-  const initialValues = direct && initialStateOptions(direct);
-  const needsInitial = direct && ['Włącz / wyłącz', 'Otwórz / zamknij', 'Rozjaśnij', 'Przyciemnij'].includes(selected.command.action);
+  const initials = selected?.kind === 'key' ? orbitCommands(selected).flatMap(cmd => {
+    const direct = findCircuit(project,cmd.target);
+    if (!direct || !['Włącz / wyłącz','Otwórz / zamknij','Rozjaśnij','Przyciemnij'].includes(cmd.action)) return [];
+    const initialValues = initialStateOptions(direct);
+    return initialValues.length ? [{direct,initialValues}] : [];
+  }) : [];
 
   function launch(option: OrbitOption, selectionId = option.id) {
     setInspected('');
@@ -116,7 +119,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
       if (!point?.detector) return;
       runDetector(point, option.event, context);
     } else {
-      run(option.command.target, option.command.action, option.kind === 'scene' ? `scena ${option.title}` : option.detail);
+      run(option.kind === 'key' && option.commands ? option.commands : option.command);
     }
     setTrial({ option: selectionId, source: option.source?.id ?? null, sequence: ++playNumber.current });
   }
@@ -138,7 +141,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   function fromDiagram(id: string) {
     const option = options.find(o => o.id === id);
     if (!selected || !option) return;
-    if (option.kind === 'sensor' || (option.kind === 'reading' && option.id !== selected.id)) choose(option);
+    if (option.kind === 'sensor' || ((option.kind === 'reading' || (option.kind === 'key' && option.commands)) && option.id !== selected.id)) choose(option);
     else launch(option, selected.id);
   }
 
@@ -160,7 +163,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const panelOption = source ?? (scenePanel ? keys.find(option => option.id === scenePanel.id) : undefined);
   const panel = project.points.find(p => p.id === (inspected || panelOption?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
   const panelBinding = panel && panelOption?.pointId === panel.id ? panelOption.bindingId : undefined;
-  const targetScene = selected && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
+  const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
   const repeat = () => {
     if (!selected) return;
     if (source && selected.kind === 'scene') fromDiagram(source.id);
@@ -222,10 +225,10 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
               <DetectorConditions context={context} onChange={next => { setContext(next); setTrial(null); }}/>
               <button type="button" className="quiet" onClick={() => launch(selected)}><Play size={13}/>Sprawdź w tych warunkach</button>
             </details>}
-          {needsInitial && initialValues && initialValues.length > 0 && <label className="orbit-initial">Stan początkowy w symulacji · {direct.name}
+          {!!initials.length && <div className="key-initials">{initials.map(({direct,initialValues}) => <label className="orbit-initial" key={direct.id}>Stan początkowy w symulacji · {direct.name}
             <select value={simulation.values[direct.id] ?? ''} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
               <option value="" disabled>Wybierz stan</option>{[...new Set([...initialValues, ...(simulation.values[direct.id] ? [simulation.values[direct.id]] : [])])].map(value => <option key={value}>{value}</option>)}
-            </select></label>}
+            </select></label>)}</div>}
         </>}
       </div>
       <aside className="results-panel" hidden={!resultsOpen}>

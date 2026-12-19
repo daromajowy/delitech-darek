@@ -1,3 +1,4 @@
+import { commandsOf } from './key-commands';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
 import type { Category, Project, Room } from './model';
 
@@ -88,7 +89,7 @@ export function detachHomeReferences(p: Project, removed: Set<string>) {
 }
 
 export function portInUse(p: Project, id: string) {
-  return p.points.some(pt => pt.bindings.some(b => b.target === id || b.hold?.target === id)
+  return p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(cmd => cmd.target === id))
       || pt.detector?.rules.some(rule => rule.actions.some(a => a.target === id)))
     || p.scenes.some(s => s.actions.some(a => a.target === id));
 }

@@ -1,6 +1,7 @@
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
 import { canRead, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions } from './home-devices';
+import { commandsOf } from './key-commands';
 import { sceneRoomIds } from './scene-rooms';
 
 export type Command = Pick<Binding, 'target' | 'action'>;
@@ -145,10 +146,46 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
   return { id: crypto.randomUUID(), name: preset, icon, roomId: room.id, roomIds: [room.id], area: 'Dom', priority: 'Konieczne', triggers: [], exception: false, notes: '', actions };
 }
 
+/** Resolve one gesture before applying any effects. Identical assignments run once.
+ * A contradictory receiver stays unchanged. Other receivers can still be previewed. */
+export function resolveKeyCommands(p: Project, commands: Command[]) {
+  const leaf = new Map<string, Command>();
+  const conflicts = new Map<string,string>();
+  const warnings = new Set<string>();
+  const scenes = new Map(p.scenes.map(s => [s.id,s]));
+  const visited = new Set<string>();
+  let budget = 1000;
+  const visit = (cmd: Command, path: Set<string>) => {
+    if (--budget < 0) { warnings.add('Przekroczono limit złożoności sceny'); return; }
+    const problem = actionProblem(p, cmd, false, !!path.size);
+    if (problem) { warnings.add(problem); return; }
+    const scene = scenes.get(cmd.target);
+    if (scene) {
+      if (path.has(scene.id)) { warnings.add(`Zapętlenie sceny: ${scene.name}`); return; }
+      if (visited.has(scene.id)) return;
+      visited.add(scene.id);
+      if (!scene.actions.length) warnings.add(`${scene.name}: brak działań`);
+      const next = new Set([...path, scene.id]);
+      for (const child of scene.actions) visit(child, next);
+      return;
+    }
+    const before = leaf.get(cmd.target);
+    if (before && before.action !== cmd.action) {
+      const room = p.rooms.find(r => r.circuits.some(c => c.id === cmd.target));
+      const name = homePort(p,cmd.target)?.label || [room?.name, findCircuit(p,cmd.target)?.name].filter(Boolean).join(' · ');
+      const warning = `${name} — sprzeczne polecenia „${before.action}” i „${cmd.action}”. W symulacji ten cel pozostanie bez zmian.`;
+      conflicts.set(cmd.target,warning);
+      warnings.add(warning);
+    } else leaf.set(cmd.target,cmd);
+  };
+  commands.forEach(cmd => visit(cmd,new Set()));
+  return { commands: budget < 0 ? [] : [...leaf.values()].filter(c => !conflicts.has(c.target)), warnings: [...warnings], conflicts: [...conflicts.values()] };
+}
+
 export type SimState = Record<string, string>;
 export interface Simulation { values: SimState; warnings: string[]; changed: string[] }
 /** Simulation is a pure interpreter: it cannot save, contact hardware or alter the project. */
-export function simulate(p: Project, command: Command, previous: SimState = {}): Simulation {
+export function simulate(p: Project, command: Command | Command[], previous: SimState = {}): Simulation {
   const result: Simulation = { values: { ...previous }, warnings: [], changed: [] };
   let remaining = 1000;
   const apply = (cmd: Command, path: Set<string>) => {
@@ -197,7 +234,11 @@ export function simulate(p: Project, command: Command, previous: SimState = {}):
     }
     if (value !== undefined) { result.values[c.id] = value; result.changed.push(c.id); }
   };
-  apply(command, new Set());
+  if (Array.isArray(command)) {
+    const resolved = resolveKeyCommands(p, command);
+    result.warnings.push(...resolved.warnings);
+    resolved.commands.forEach(cmd => apply(cmd, new Set()));
+  } else apply(command, new Set());
   result.warnings = [...new Set(result.warnings)];
   result.changed = [...new Set(result.changed)];
   return result;
@@ -229,8 +270,11 @@ export function reviewItems(p: Project): ReviewItem[] {
   p.points.forEach(pt => {
     if (pt.height === null) add(`${pt.code}: wysokość montażu`, 2, { pointId: pt.id });
     pt.bindings.forEach((b, i) => {
-      if (actionProblem(p, b)) add(`${pt.code}, klawisz ${i + 1}: ${actionProblem(p, b)}`, 2, { pointId: pt.id });
-      if (b.hold && actionProblem(p, b.hold)) add(`${pt.code}, przytrzymanie ${i + 1}: ${actionProblem(p, b.hold)}`, 2, { pointId: pt.id });
+      for (const [press, label] of [[b,'klawisz'],[b.hold,'przytrzymanie']] as const) {
+        const commands = commandsOf(press);
+        const problems = commands.length > 1 ? resolveKeyCommands(p, commands).warnings : commands.map(c => actionProblem(p, c));
+        for (const problem of problems) if (problem) add(`${pt.code}, ${label} ${i + 1}: ${problem}`, 2, { pointId: pt.id });
+      }
     });
     if (pt.detector) {
       if (pt.detector.connection === 'undecided') add(`${pt.code}: sposób podłączenia czujnika`, 2, { pointId: pt.id });
@@ -259,7 +303,7 @@ export function reviewItems(p: Project): ReviewItem[] {
       && !ports.some(port => actionTargets.has(port.id) && port.device.roomIds.includes(r.id)))
       .forEach(r => add(`${s.name}: ${r.name} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
     const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
-    const assigned = p.points.some(pt => pt.bindings.some(b => launches(b) || launches(b.hold))
+    const assigned = p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(launches))
       || pt.detector?.rules.some(rule => rule.actions.some(launches)));
     if (!s.triggers.length && !assigned && !ports.some(c => canRead(c) && c.channel.rule?.sceneId === s.id)) add(`${s.name}: wybierz wyzwalanie lub przypisz klawisz`, 1, context);
     const warnings = simulate(p, { target: s.id, action: 'Uruchom scenę' }).warnings;

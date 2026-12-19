@@ -1,0 +1,34 @@
+// The first command stays in the original slot, so old saves and LS TOUCH page IDs remain valid.
+export type KeyCommand = { target: string; action: string };
+export type KeyPress = KeyCommand & { extra?: KeyCommand[] };
+export const MAX_KEY_TARGETS = 100;
+
+export function commandsOf(press?: KeyPress): KeyCommand[] {
+  return press ? [{ target: press.target, action: press.action }, ...(press.extra ?? [])] : [];
+}
+
+export function assignCommands(press: KeyPress, commands: KeyCommand[]) {
+  const [first, ...rest] = commands;
+  press.target = first?.target ?? '';
+  press.action = first?.action ?? 'Do ustalenia';
+  if (rest.length) press.extra = rest.map(({target,action}) => ({target,action}));
+  else delete press.extra;
+}
+
+export function detachCommands(press: KeyPress | undefined, removed: Set<string>) {
+  if (!press) return;
+  if (!press.extra?.length) {
+    if (removed.has(press.target)) press.target = '';
+    return;
+  }
+  const commands = commandsOf(press);
+  const kept = commands.filter(c => !removed.has(c.target));
+  if (kept.length !== commands.length) assignCommands(press, kept);
+}
+
+export function remapCommands(press: KeyPress, ids: Map<string, string>) {
+  assignCommands(press, commandsOf(press).map(c => ({target: ids.get(c.target) ?? c.target, action: c.action})));
+}
+
+export const keyPressId = (point: string, binding: string, hold: boolean) =>
+  `key:${encodeURIComponent(point)}/${encodeURIComponent(binding)}/${hold ? 'hold' : 'press'}`;

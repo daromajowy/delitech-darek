@@ -5,7 +5,8 @@ import { addControlPoint, deviceTypes, sensors, selectSensor, targets, uid, type
 import { SensorKeys } from "./SensorPreview";
 import { TouchPageEditor } from "./TouchPanel";
 import { ensureTouchPages, isLsTouch, touchPages } from "./touch-pages";
-import { ActionField } from "./ActionField";
+import { KeyActions } from './KeyActions';
+import { assignCommands, keyPressId } from './key-commands';
 import { actionOptions } from "./behavior";
 import { PlanBoard } from "./PlanBoard";
 import { DetectorEditor } from './DetectorEditor';
@@ -97,20 +98,22 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           <details className="flow-details choose-finish" key={point.id + point.sensor}><summary>Wykończenie · {point.finish}<Icon name="ChevronDown" size={16}/></summary><PanelFinishPicker point={point} change={finish => update(p => { p.finish = finish; })}/></details>
           <SensorKeys project={project} point={point} active={key?.id} choose={setKeyId} pageId={page?.id} changePage={id => { setPageId(id); setKeyId(''); }}/>
           {touch && <TouchPageEditor project={project} point={point} pageId={page!.id} changePage={id => { setPageId(id); setKeyId(''); }} choose={setKeyId} update={update}/>}
-          {key && project.scenes.find(s => s.id === key.target) && key.action === 'Uruchom scenę' &&
+          {key && !key.extra?.length && project.scenes.find(s => s.id === key.target) && key.action === 'Uruchom scenę' &&
             <button type="button" className="outline full" onClick={() => tryScene(key.target)}>
               <Icon name="Network" size={16}/>Sprawdź scenę · {project.scenes.find(s => s.id === key.target)?.name}
             </button>}
           <details className="flow-details touch-functions" open={!key && !touch} key={`functions-${point.id}-${touch}`}><summary>{touch ? `Wszystkie funkcje (${point.bindings.length}/32)` : 'Lista klawiszy'}<Icon name="ChevronDown" size={16}/></summary>
-            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
+            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
           </details>
           {key && <div className="key-editor" key={`${point.id}-${key.id}`}><h3>{touch ? 'Funkcja' : 'Klawisz'} {point.bindings.indexOf(key) + 1}</h3>
             {touch && <Field label="Opis na ekranie"><input value={key.label ?? ""} placeholder="Nazwa obwodu lub sceny" maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
-            <ActionField project={project} value={key} label="Krótkie naciśnięcie" change={value => updateKey(b => Object.assign(b, value))}/>
-            {project.scenes.some(s => s.id === key.target) && <p className="small muted">{project.scenes.find(s => s.id === key.target)!.actions.map(a => `${allTargets.find(t => t.id === a.target)?.label ?? 'Do ustalenia'}: ${a.action}`).join(' · ') || 'Scena nie ma jeszcze działań.'}</p>}
+            <KeyActions project={project} roomId={point.roomId} press={key} label="Krótkie naciśnięcie"
+              preview={() => tryScene(keyPressId(point.id,key.id,false))} change={commands => updateKey(b => assignCommands(b,commands))}/>
+            {!key.extra?.length && project.scenes.some(s => s.id === key.target) && <p className="small muted">{project.scenes.find(s => s.id === key.target)!.actions.map(a => `${allTargets.find(t => t.id === a.target)?.label ?? 'Do ustalenia'}: ${a.action}`).join(' · ') || 'Scena nie ma jeszcze działań.'}</p>}
             <details className="flow-details"><summary>Przytrzymanie i opis klawisza<Icon name="ChevronDown" size={16}/></summary>
               <label className="check long-press"><input type="checkbox" checked={!!key.hold} onChange={e => updateKey(b => { if (e.target.checked) b.hold = { target: b.target, action: actionOptions(project, b.target)[0] }; else delete b.hold; })}/><span>Długie naciśnięcie</span></label>
-              {key.hold && <ActionField project={project} value={key.hold} label="Długie naciśnięcie" change={value => updateKey(b => { b.hold = value; })}/>}
+              {key.hold && <KeyActions project={project} roomId={point.roomId} press={key.hold} label="Długie naciśnięcie"
+                preview={() => tryScene(keyPressId(point.id,key.id,true))} change={commands => updateKey(b => { if (b.hold) assignCommands(b.hold,commands); })}/>}
               {!touch && <Field label="Nazwa / opis klawisza"><input value={key.label ?? ""} maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
               <Field label="Szczegóły działania"><textarea rows={3} value={key.notes ?? ""} maxLength={3000} onChange={e => updateKey(b => { b.notes = e.target.value; })}/></Field>
             </details>

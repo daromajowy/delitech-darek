@@ -140,7 +140,34 @@ final class ProjectPayload
         }
         $commands = HomeDevices::validate($p, $roomIds, $circuits, $targets, $addId, $text);
         $targets += $commands;
-        $bindings = function ($rows) use ($addId, $text, &$targets, $commands) {
+        // The first command is stored in the legacy fields. Extra commands belong to
+        // a single press, never to a scene action or a detector reaction.
+        $validateExtra = function (array $press, bool $isKey) use ($targets, $commands, $text) {
+            if (! array_key_exists('extra', $press)) {
+                return;
+            }
+            $extra = $press['extra'];
+            if (! $isKey || ! is_array($extra) || ! array_is_list($extra) || count($extra) > 99
+                || ($extra !== [] && $press['target'] === '')) {
+                self::fail('Nieprawidłowa lista działań klawisza.');
+            }
+            $seen = [$press['target'] => true];
+            foreach ($extra as $cmd) {
+                if (! is_array($cmd) || count($cmd) !== 2) {
+                    self::fail('Nieprawidłowe działanie klawisza.');
+                }
+                $text($cmd, ['target', 'action']);
+                $target = $cmd['target'];
+                if (! isset($targets[$target]) || isset($seen[$target])) {
+                    self::fail('Powtórzony cel lub element spoza projektu.');
+                }
+                if (isset($commands[$target]) && ! in_array($cmd['action'], $commands[$target], true)) {
+                    self::fail('Nieprawidłowe polecenie urządzenia domu.');
+                }
+                $seen[$target] = true;
+            }
+        };
+        $bindings = function ($rows, bool $isKey = false) use ($addId, $text, &$targets, $commands, $validateExtra) {
             if (! is_array($rows) || ! array_is_list($rows) || count($rows) > 100) {
                 self::fail('Nieprawidłowe przypisania.');
             }
@@ -153,6 +180,7 @@ final class ProjectPayload
                 if (isset($commands[$b['target']]) && ! in_array($b['action'], $commands[$b['target']], true)) {
                     self::fail('Nieprawidłowe polecenie urządzenia domu.');
                 }
+                $validateExtra($b, $isKey);
                 foreach (['label', 'notes'] as $field) {
                     if (isset($b[$field])) {
                         $text($b, [$field]);
@@ -161,7 +189,9 @@ final class ProjectPayload
                 if (isset($b['hold'])) {
                     if (! is_array($b['hold'])) {
                         self::fail('Nieprawidłowe długie naciśnięcie.');
-                    }$text($b['hold'], ['target', 'action']);
+                    }
+                    $text($b['hold'], ['target', 'action']);
+                    $validateExtra($b['hold'], $isKey);
                     if (isset($commands[$b['hold']['target']]) && ! in_array($b['hold']['action'], $commands[$b['hold']['target']], true)) {
                         self::fail('Nieprawidłowe polecenie urządzenia przy przytrzymaniu.');
                     }
@@ -239,7 +269,7 @@ final class ProjectPayload
             if (! array_key_exists('height', $pt) || ($pt['height'] !== null && (! is_numeric($pt['height']) || $pt['height'] < 0 || $pt['height'] > 500))) {
                 self::fail('Nieprawidłowa wysokość.');
             }
-            $bindings($pt['bindings'] ?? null);
+            $bindings($pt['bindings'] ?? null, true);
             if (array_key_exists('detector', $pt)) {
                 $detector = $pt['detector'];
                 if (! in_array($detector['kind'] ?? null, ['motion', 'presence', 'window', 'door'], true)

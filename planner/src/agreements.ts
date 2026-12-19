@@ -1,3 +1,4 @@
+import { commandsOf } from './key-commands';
 import { canRead, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
 import { reviewItems, type Command } from './behavior';
 import { circuitCodes } from './circuit-plan';
@@ -57,8 +58,14 @@ function pointGroup(point: Point, file: (id: string) => string, describe: Descri
   }
   point.bindings.forEach((binding, index) => {
     const key = join(`${touch ? 'Funkcja' : 'Klawisz'} ${index + 1}`, binding.label);
-    fields.push(...details([key, describe(binding)],
-      [`${key} · przytrzymanie`, binding.hold && describe(binding.hold)], [`${key} · uwagi`, binding.notes]));
+    for (const [press,gesture] of [[binding, key],[binding.hold, key + ' · przytrzymanie']] as const) {
+      const commands = commandsOf(press);
+      commands.forEach((cmd, i) => fields.push({
+        label: commands.length > 1 ? gesture + ' · ' + (i + 1) + '/' + commands.length : gesture,
+        value: describe(cmd),
+      }));
+    }
+    fields.push(...details([key + ' · uwagi', binding.notes]));
   });
   if (touch) {
     const labels = new Map(point.bindings.map((b, i) => [b.id, join(`Funkcja ${i + 1}`, b.label)]));
@@ -82,8 +89,8 @@ function assignedSceneSources(p: Project, describePoint: (point: Point) => strin
     const location = describePoint(pt);
     pt.bindings.forEach((b, i) => {
       const key = join(`${isLsTouch(pt) ? 'Funkcja' : 'Klawisz'} ${i + 1}`, b.label);
-      addSource(b, location, join(key, isLsTouch(pt) ? 'Dotknięcie' : 'Naciśnięcie'));
-      if (b.hold) addSource(b.hold, location, join(key, 'Przytrzymanie'));
+      for (const cmd of commandsOf(b)) addSource(cmd, location, join(key, isLsTouch(pt) ? 'Dotknięcie' : 'Naciśnięcie'));
+      for (const cmd of commandsOf(b.hold)) addSource(cmd, location, join(key, 'Przytrzymanie'));
     });
     for (const rule of pt.detector?.rules ?? []) {
       for (const action of rule.actions) addSource(action, location, detectorRuleLabel(rule));

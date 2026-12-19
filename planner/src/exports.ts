@@ -1,3 +1,4 @@
+import { commandsOf } from './key-commands';
 import { homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { jsPDF } from "jspdf";
@@ -206,7 +207,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   for (const pt of p.points) {
-    const rows = pt.bindings.reduce((n, b) => n + 1 + (b.hold ? 1 : 0) + Math.ceil((b.notes?.length ?? 0) / 95), 0);
+    const rows = pt.bindings.reduce((n, b) => n + commandsOf(b).length + commandsOf(b.hold).length + Math.ceil((b.notes?.length ?? 0) / 95), 0);
     ensure(Math.min(230, 63 + rows * 9));
     title(`${pt.code} · ${p.rooms.find(r => r.id === pt.roomId)?.name} · ${pt.name}`);
     const top = y;
@@ -243,9 +244,14 @@ export async function buildPdf(p: Project): Promise<Blob> {
     }
     table([`${pt.code} · ${isLsTouch(pt) ? 'Funkcja' : 'Klawisz'} / opis`, "Naciśnięcie", "Obwód / scena i działanie"], pt.bindings.flatMap((binding, index) => {
       const name = `${index + 1}${binding.label ? ` · ${binding.label}` : ""}`;
-      const rows = [[name, "Krótkie", `${lookup.get(binding.target) ?? "Do ustalenia"}\n${binding.action}${binding.notes ? `\n${binding.notes}` : ""}`]];
-      if (binding.hold) rows.push([name, "Długie", `${lookup.get(binding.hold.target) ?? "Do ustalenia"}\n${binding.hold.action}`]);
-      return rows;
+      return [binding, binding.hold].flatMap((press, gesture) => {
+        const commands = commandsOf(press);
+        return commands.map((cmd, i) => [
+          name,
+          (gesture ? 'Długie' : 'Krótkie') + (commands.length > 1 ? ' · ' + (i + 1) + '/' + commands.length : ''),
+          (lookup.get(cmd.target) ?? 'Do ustalenia') + '\n' + cmd.action + (!gesture && !i && binding.notes ? '\n' + binding.notes : ''),
+        ]);
+      });
     }), true);
     if (pt.notes) text(pt.notes, 8);
   }
@@ -463,21 +469,19 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       "Uwagi",
     ],
     p.points.flatMap((pt) =>
-      pt.bindings.flatMap((b, i) => [
-        [
-        p.rooms.find((r) => r.id === pt.roomId)?.name ?? "",
-        `${pt.code} · ${pt.name}`,
-        pt.model || pt.sensor,
-        pt.finish,
-        pt.height,
-        pt.status,
-        `${i + 1} · ${b.label || "Krótkie naciśnięcie"}`,
-        lookup.get(b.target) ?? "Do ustalenia",
-        b.action,
-        [pt.notes, b.notes || "", pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name}, str. ${pt.placement.page}, x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : "Bez pozycji na rzucie"].join("\n"),
-        ],
-        ...(b.hold ? [[p.rooms.find(r => r.id === pt.roomId)?.name ?? "", `${pt.code} · ${pt.name}`, pt.model || pt.sensor, pt.finish, pt.height, pt.status, `${i + 1} · Długie naciśnięcie`, lookup.get(b.hold.target) ?? "Do ustalenia", b.hold.action, b.notes || ""]] : []),
-      ]),
+      pt.bindings.flatMap((b, i) => [b, b.hold].flatMap((press, gesture) => {
+        const commands = commandsOf(press);
+        const title = gesture ? 'Długie naciśnięcie' : 'Krótkie naciśnięcie';
+        const label = commands.length === 1 ? (gesture ? title : b.label || title)
+          : [b.label, title].filter(Boolean).join(' · ');
+        return commands.map((cmd, j) => [
+          p.rooms.find(r => r.id === pt.roomId)?.name ?? '', pt.code + ' · ' + pt.name,
+          pt.model || pt.sensor, pt.finish, pt.height, pt.status,
+          (i + 1) + ' · ' + label + (commands.length > 1 ? ' · ' + (j + 1) + '/' + commands.length : ''),
+          lookup.get(cmd.target) ?? 'Do ustalenia', cmd.action,
+          gesture || j ? b.notes || '' : [pt.notes, b.notes || "", pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name}, str. ${pt.placement.page}, x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : "Bez pozycji na rzucie"].join("\n"),
+        ]);
+      })),
     ),
   );
   if (p.points.some(pt => pt.detector)) sheet('Czujniki i reakcje',
@@ -493,9 +497,9 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       ]);
     }));
   if (p.points.some(isLsTouch)) sheet('Podstrony LS TOUCH', ['Punkt', 'Podstrona', 'Pole na ekranie', 'Numer funkcji', 'Opis', 'Obwód / scena', 'Działanie'],
-    p.points.filter(isLsTouch).flatMap(pt => touchPages(pt).flatMap((page, pageIndex) => page.bindingIds.map((id, slot) => {
+    p.points.filter(isLsTouch).flatMap(pt => touchPages(pt).flatMap((page, pageIndex) => page.bindingIds.flatMap((id, slot) => {
       const binding = pt.bindings.find(b => b.id === id)!;
-      return [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), lookup.get(binding.target) ?? 'Do ustalenia', binding.action];
+      return commandsOf(binding).map(cmd => [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), lookup.get(cmd.target) ?? 'Do ustalenia', cmd.action]);
     }))));
   sheet(
     "Sceny",

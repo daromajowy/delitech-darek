@@ -1,0 +1,68 @@
+.app .key-initials {max-height:24vh;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.key-actions {min-width:0;margin:6px 0 12px}
+.key-actions-bar,.key-picker footer,.key-picker .row,.key-filters,.key-search,.key-actions-add {display:flex;align-items:center;gap:8px}
+.key-actions-bar,.key-picker .row {justify-content:space-between}
+.key-actions-bar {margin-bottom:8px;flex-wrap:wrap}
+.app .key-actions .key-conflicts {margin:8px 0;padding:4px 10px;border-left:2px solid #d88b4a;background:var(--hover);border-radius:4px;line-height:1.38;font-size:12px}
+.key-actions-bar strong {font-weight:500;font-size:13px}
+.app .key-actions .key-actions-add {padding:7px 10px;border-radius:8px;border:1px solid var(--accent);background:var(--soft);color:var(--ink);font-weight:500;font-size:12px;gap:4px;white-space:nowrap}
+.key-actions-add svg,.key-picker header .small,.key-picker .quiet svg {color:var(--accent)}
+.key-action-row {min-width:0}
+.key-action-row.is-multi {display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:3px;margin:5px 0;padding:5px;background:var(--hover);border-radius:9px;border:1px solid var(--label-edge)}
+.app .key-action-row .action-fields,.app .key-action-row .field {margin:0;min-width:0}
+.app .key-action-row .field select {max-width:100%;width:100%;min-width:0;text-overflow:ellipsis}
+.app .key-action-row.is-multi > button {height:34px;width:30px;padding:4px}
+.app .key-action-row.is-multi .action-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,40%);gap:4px;align-items:center}
+.app .is-multi .action-fields .field:first-child {position:relative;display:flex;flex-direction:row;align-items:center;text-align:left;gap:2px;min-height:36px;border-radius:6px;padding:4px 6px}
+.app .is-multi .action-fields .field:first-child:hover {background:var(--hover)}
+.app .is-multi .action-fields .field:first-child:focus-within {outline:2px solid var(--accent)}
+.app .is-multi .action-fields .field:first-child > span {color:var(--ink);font-weight:450;line-height:1.35;overflow-wrap:anywhere;flex:1;font-size:12px}
+.app .is-multi .action-fields .field:first-child::after {content:"";height:5px;width:5px;margin:0 3px 4px 6px;transform:rotate(45deg);border-right:1px solid var(--muted);border-bottom:1px solid var(--muted)}
+.app .is-multi .action-fields .field:first-child select {cursor:pointer;position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.app .is-multi .action-fields .field + .field > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.app .is-multi .action-fields .field + .field select {font-size:12px;height:36px;padding:5px 4px;min-height:36px}
+.app .is-multi .action-fields > :is(.field:only-child,.field-warning,.level-control) {grid-column:1/-1}
+@media (max-width:380px) {
+  .app .key-actions .key-actions-add {padding:6px;font-size:11px}
+  .app .key-actions-bar strong {font-size:12px}
+  .app .key-action-row.is-multi .action-fields {grid-template-columns:minmax(0,1fr)}
+}
+.app .key-actions .field-warning {margin:6px 0;line-height:1.4}
+.app dialog.key-picker {margin:auto;padding:0;box-sizing:border-box;width:min(670px,calc(100vw - 28px));height:min(680px,calc(100dvh - 48px));max-width:none;max-height:none;overflow:hidden;border:1px solid var(--label-edge);border-radius:17px;background:var(--surface);color:var(--ink);box-shadow:0 20px 85px #0006;text-align:left}
+.app dialog.key-picker[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.app dialog.key-picker::backdrop {background:#0d1013a8;backdrop-filter:blur(3px)}
+.app .key-picker header {background:var(--surface);padding:19px 22px 14px;min-width:0;border-bottom:1px solid var(--line);display:block;height:auto;position:static}
+.app .key-picker header h3 {margin:4px 0;font-size:21px;font-weight:450;line-height:1.25;color:var(--ink);text-transform:none;letter-spacing:normal}
+.app .key-picker header .small {font-size:12px;font-weight:500}
+.app .key-picker .key-search {margin:13px 0 10px;position:relative}
+.app .key-picker .key-search svg {position:absolute;left:13px;color:var(--muted)}
+.app .key-picker .key-search input {width:100%;padding:10px 12px 10px 38px;min-height:40px;border-radius:9px;font-size:14px}
+.key-filters {flex-wrap:wrap;gap:5px}
+.app .key-picker .key-filters button {min-height:32px;padding:6px 10px;background:var(--hover);border:1px solid transparent;color:var(--ink);font-size:12px;border-radius:7px}
+.app .key-picker .key-filters button[aria-pressed=true] {border-color:var(--accent);background:var(--soft)}
+.key-options {min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 18px;scroll-padding-block:10px}
+.key-options section {margin:16px 0 0}
+.key-options .row {padding-bottom:7px}
+.app .key-picker .key-options h4 {font-size:14px;font-weight:500;line-height:1.3;letter-spacing:normal;color:var(--ink);text-transform:none;margin:0;overflow-wrap:anywhere}
+.app .key-picker .key-options .quiet {flex-shrink:0;gap:3px;font-size:12px;padding:6px;background:none;border:0}
+.key-option-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.app .key-picker .key-option {height:auto;min-width:0;text-align:left;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:11px 12px;line-height:1.25;font-size:14px;border:1px solid var(--label-edge);background:var(--hover);border-radius:10px;color:var(--ink);white-space:normal}
+.app .key-option span {min-width:0;flex:1;overflow-wrap:anywhere;font-weight:450}
+.app .key-option small {display:block;font-weight:400;margin-top:4px;color:var(--muted);font-size:11px}
+.app .key-option i {display:grid;width:24px;height:24px;place-items:center;flex:none;color:var(--accent);border:1px solid var(--label-edge);border-radius:7px}
+.app .key-picker .key-option[aria-pressed=true],.app .key-picker .key-option:hover {border-color:var(--accent);background:var(--soft)}
+.app .key-option[aria-pressed=true] i {background:var(--accent);color:var(--surface)}
+.app .key-option > svg {flex:none}
+.app .key-picker button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.app .key-picker footer {position:static;height:auto;padding:13px 22px;border-top:1px solid var(--line);background:var(--surface)}
+.key-picker footer span {margin-right:auto;font-size:13px}
+.app .key-picker footer button {padding:10px 16px;font-size:13px}
+@media (max-width:590px) {
+  .app dialog.key-picker {width:calc(100vw - 16px);height:calc(100dvh - 24px);border-radius:13px}
+  .app .key-picker header,.app .key-picker footer {padding:12px}
+  .app .key-picker header h3 {font-size:18px}
+  .app .key-picker .key-filters button,.app .key-picker footer button {padding:7px;font-size:12px}
+  .app .key-picker .key-search input {font-size:16px}
+  .key-options {padding:0 12px 14px}
+  .key-option-grid {grid-template-columns:minmax(0,1fr)}
+}

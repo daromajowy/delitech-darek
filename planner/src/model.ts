@@ -1,4 +1,5 @@
 import { homePorts, canWrite, detachHomeReferences, type HomeDevice } from './home-devices';
+import { detachCommands, type KeyPress } from './key-commands';
 import { reviewItems } from './behavior';
 import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
 import { assignRoomColors } from './room-colors';
@@ -30,13 +31,11 @@ export interface Room {
   planArea?: RoomPlanArea;
   color?: string;
 }
-export interface Binding {
+export interface Binding extends KeyPress {
   id: string;
-  target: string;
-  action: string;
   label?: string;
   notes?: string;
-  hold?: { target: string; action: string };
+  hold?: KeyPress;
 }
 export interface Placement {
   documentId: string;
@@ -482,8 +481,8 @@ export function removeTargets(p: Project, ids: string[]): Project {
   detachHomeReferences(n, invalid);
   n.points.forEach((pt) =>
     [...pt.bindings, ...(pt.detector?.rules.flatMap(r => r.actions) ?? [])].forEach((b) => {
-      if (invalid.has(b.target)) b.target = "";
-      if (b.hold && invalid.has(b.hold.target)) b.hold.target = "";
+      detachCommands(b, invalid);
+      detachCommands(b.hold, invalid);
     }),
   );
   n.scenes.forEach((s) =>

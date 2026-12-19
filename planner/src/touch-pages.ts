@@ -1,3 +1,4 @@
+import { remapCommands } from './key-commands';
 import type { Binding, Point, Project, TouchPage } from './model';
 
 export const isLsTouch = (point: Point) => point.sensor === 'JUNG LS TOUCH';
@@ -61,10 +62,12 @@ export function removeTouchPage(point: Point, pageId: string) {
 
 export function clonePointControls(point: Point, targetIds = new Map<string, string>()) {
   const ids = new Map(point.bindings.map(b => [b.id, crypto.randomUUID()]));
-  const bindings = point.bindings.map(b => ({ ...structuredClone(b), id: ids.get(b.id)!,
-    target: targetIds.get(b.target) ?? b.target,
-    hold: b.hold ? { ...b.hold, target: targetIds.get(b.hold.target) ?? b.hold.target } : undefined,
-  }));
+  const bindings = point.bindings.map(b => {
+    const copy = { ...structuredClone(b), id: ids.get(b.id)! };
+    remapCommands(copy,targetIds);
+    if (copy.hold) remapCommands(copy.hold,targetIds);
+    return copy;
+  });
   const panelPages = point.panelPages?.map(page => ({ ...page, id: crypto.randomUUID(), bindingIds: page.bindingIds.map(id => ids.get(id)!).filter(Boolean) }));
   const detector = point.detector ? { ...structuredClone(point.detector), rules: point.detector.rules.map(rule => ({
     ...structuredClone(rule), id: crypto.randomUUID(), actions: rule.actions.map(action => ({
@@ -77,11 +80,13 @@ export function clonePointControls(point: Point, targetIds = new Map<string, str
 import { homePort } from './home-devices';
 
 export function touchBindingLabel(project: Project, binding: Binding) {
-  return binding.label || homePort(project, binding.target)?.label || project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target)?.name
+  const name = binding.label || homePort(project, binding.target)?.label || project.rooms.flatMap(r => r.circuits).find(c => c.id === binding.target)?.name
     || project.scenes.find(s => s.id === binding.target)?.name || 'Do ustalenia';
+  return !binding.label && binding.extra?.length ? name + ' +' + binding.extra.length : name;
 }
 
 export function touchBindingIcon(project: Project, binding: Binding) {
+  if (binding.extra?.length) return 'Layers';
   const scene = project.scenes.find(s => s.id === binding.target);
   if (scene) return scene.icon;
   const port = homePort(project, binding.target);

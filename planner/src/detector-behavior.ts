@@ -174,7 +174,7 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
   return status(result.changed.length ? 'Koniec warunku. Powrót do poprzednich nastaw.' : 'Koniec warunku. Bez zmiany nastaw.');
 }
 
-export function simulateManual(project: Project, command: Command, previous: DetectorSimulation): DetectorSimulation {
+export function simulateManual(project: Project, command: Command | Command[], previous: DetectorSimulation): DetectorSimulation {
   const result = { ...structuredClone(previous), ...simulate(project, command, previous.values) };
   delete result.controlEffects;
   delete result.readingStatus;

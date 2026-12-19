@@ -161,7 +161,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
   const { inputs, rooms } = model;
   const itemCount = rooms.reduce((total, room) => total + 1 + room.effects.length, inputs.length);
   const selectedSource = activeSource ?? (model.kind === 'sensor' ? inputs[0]?.id : undefined);
-  const direct = model.kind === 'key' && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
+  const direct = model.kind === 'key' && !model.group && !model.via && inputs.length === 1 && rooms.length === 1 && rooms[0].effects.length === 1;
   useLayoutEffect(() => {
     const el = chart.current;
     if (!el) return;
@@ -202,7 +202,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
   }, [runId]);
   const effect = direct ? rooms[0].effects[0] : null;
   const isSensor = model.kind === 'sensor';
-  const primaryName = isSensor ? model.title : model.via || model.title;
+  const primaryName = model.group ? 'Cele · ' + model.group.count : isSensor ? model.title : model.via || model.title;
 
   return <><header className="section-heading orbit-intro">{children}
     {canEnlarge && <button type="button" className="quiet orb-zoom" aria-pressed={actualSize}
@@ -239,6 +239,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
           <Icon name={model.icon} size={20}/><strong title={primaryName}>{primaryName}</strong>
           <span>{isSensor ? 'Zdarzenie' : model.kind === 'scene' || model.via ? 'Scena' : 'Klawisz'}</span>
         </div>{!inputs.length && <small className="orb-empty">Brak przypisanego urządzenia</small>}
+          {!!model.group?.scenes.length && <small className="orb-scene-link">{model.group.scenes.join(' · ')}</small>}
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
         <div className="orb-rooms">{rooms.map(room =>
           <div key={room.id} className="orb-room">

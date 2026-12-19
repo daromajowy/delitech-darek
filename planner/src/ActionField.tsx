@@ -4,8 +4,9 @@ import { Field, Select } from './components';
 import { type Command } from './behavior';
 import { targets, type Project } from './model';
 
-export function ActionField({ project, value, change, label, scene = false, detector = false, roomId, usedTargets }: {
+export function ActionField({ project, value, change, label, scene = false, detector = false, roomId, usedTargets, compact = false }: {
   usedTargets?: Set<string>;
+  compact?: boolean;
   project: Project; value: Command; change: (value: Command) => void; label: string; scene?: boolean; detector?: boolean; roomId?: string;
 }) {
   const home = homePort(project, value.target);
@@ -20,11 +21,13 @@ export function ActionField({ project, value, change, label, scene = false, dete
   if (allowed && !room) for (const port of homePorts(project)) {
     if (canWrite(port) && !usedTargets?.has(port.id)) allowed.add(port.id);
   }
+  const choices = targets(project);
+  const targetName = compact && choices.find(t => t.id === value.target)?.label;
   return <div className="action-fields">
-    <Field label={home ? 'Urządzenie domu' : scene ? 'Obwód' : project.homeDevices?.length ? 'Obwód, urządzenie lub scena' : 'Obwód lub scena'}><select aria-label={`${label}: cel`} value={value.target} onChange={e => {
+    <Field label={targetName || (home ? 'Urządzenie domu' : scene ? 'Obwód' : project.homeDevices?.length ? 'Obwód, urządzenie lub scena' : 'Obwód lub scena')}><select aria-label={`${label}: cel`} value={value.target} onChange={e => {
       const target = e.target.value;
       change({ target, action: scene || homePort(project, target) ? 'Do ustalenia' : actionOptions(project, target, scene, detector)[0] });
-    }}>{(!room || !value.target) && <option value="">Do ustalenia</option>}{targets(project).filter(t => !allowed || allowed.has(t.id) || t.id === value.target).map(t => <option key={t.id} value={t.id}>{room?.circuits.find(c => c.id === t.id)?.name ?? t.label}</option>)}</select></Field>
+    }}>{(!room || !value.target) && <option value="">Do ustalenia</option>}{choices.filter(t => t.id === value.target || (allowed ? allowed.has(t.id) : !usedTargets?.has(t.id))).map(t => <option key={t.id} value={t.id}>{room?.circuits.find(c => c.id === t.id)?.name ?? t.label}</option>)}</select></Field>
     {value.target && usedTargets?.has(value.target) && <small className="field-warning">Ten cel ma kilka działań w jednej scenie. Wybierz inny obwód lub usuń powtórzenie.</small>}
     {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie"><Select label={`${label}: działanie`} value={value.action} options={current} onChange={action => change({ ...value, action })}/></Field>}
     {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => change({ ...value, action: `${e.target.value}%` })}/><output>{value.action}</output></label>}

@@ -1,4 +1,5 @@
 import { canRead, deviceAction, homeName, homePort, homePorts, ruleText, type HomePort } from './home-devices';
+import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
@@ -34,13 +35,14 @@ interface OptionLabel {
 }
 
 export type OrbitOption = OptionLabel & (
-  { kind: 'scene' | 'key'; command: Command }
+  { kind: 'scene' | 'key'; command: Command; commands?: Command[] }
   | { kind: 'reading'; command: Command; port: HomePort; source: OrbitSource }
   | { kind: 'sensor'; pointId: string; event: DetectorEvent; eventLabel: string; source: OrbitSource; actions: Binding[] }
 );
 
 export interface OrbitModel {
   kind: OrbitOption['kind'];
+  group?: { count: number; scenes: string[] };
   title: string;
   via: string | null;
   icon: string;
@@ -49,6 +51,10 @@ export interface OrbitModel {
 }
 
 const startScene = 'Uruchom scenę';
+function gestureCount(n: number) {
+  const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+  return n + (few ? ' działania' : ' działań');
+}
 
 function eventText(kind: DetectorKind, event: DetectorEvent) {
   if (kind === 'motion') return event === 'detected' ? 'Wykrycie ruchu' : 'Brak ruchu';
@@ -108,17 +114,22 @@ export function orbitOptions(project: Project): OrbitOption[] {
     point.bindings.forEach((binding, index) => {
       if (!binding.target && !binding.hold?.target) return;
       const slot = sourceSlot(point, binding, index);
-      const add = (command: Command, hold: boolean) => {
-        if (!command.target) return;
-        const scene = sceneMap.get(command.target);
-        const target = sceneLabels.get(command.target) || circuits.get(command.target)?.name || homePort(project, command.target)?.label || 'Odbiornik do ustalenia';
-        const id = `key:${encodeURIComponent(point.id)}/${encodeURIComponent(binding.id)}/${hold ? 'hold' : 'press'}`;
+      const add = (press: KeyPress, hold: boolean) => {
+        const commands = commandsOf(press).filter(cmd => cmd.target);
+        if (!commands.length) return;
+        const [command] = commands;
+        const names = commands.map(c => sceneLabels.get(c.target) || circuits.get(c.target)?.name || homePort(project, c.target)?.label || 'Odbiornik do ustalenia');
+        const target = names.length > 1 ? (binding.label || slot.key) + ' · ' + gestureCount(names.length) : names[0];
+        const id = keyPressId(point.id, binding.id, hold);
         const gesture = hold ? 'Przytrzymanie' : slot.touch ? 'Dotknięcie' : 'Naciśnięcie';
         const source = { ...slot, id, device: point.model || point.sensor, code: point.code || '', place, gesture };
-        const detail = [source.code, source.panel && (point.model || point.sensor), source.key, gesture, place, binding.label].filter(Boolean).join(' · ');
-        devices.push({ id, kind: 'key', title: target, detail, icon: touchBindingIcon(project, { ...binding, ...command }),
-          command: { target: command.target, action: command.action }, pointId: point.id, bindingId: binding.id, hold, source });
-        if (scene && command.action === startScene) sceneKeyCounts.set(scene.id, (sceneKeyCounts.get(scene.id) ?? 0) + 1);
+        const detail = [source.code, source.panel && (point.model || point.sensor), names.length === 1 || binding.label ? source.key : '', gesture, place, names.length > 1 ? names.join(', ') : binding.label].filter(Boolean).join(' · ');
+        devices.push({ id, kind: 'key', title: target, detail, icon: commands.length > 1 ? 'Layers' : touchBindingIcon(project, { id: binding.id, ...command }),
+          command, ...(commands.length > 1 ? {commands} : {}), pointId: point.id, bindingId: binding.id, hold, source });
+        for (const cmd of commands) {
+          if (sceneMap.has(cmd.target) && cmd.action === startScene)
+            sceneKeyCounts.set(cmd.target, (sceneKeyCounts.get(cmd.target) ?? 0) + 1);
+        }
       };
       add(binding, false);
       if (binding.hold) add(binding.hold, true);
@@ -182,13 +193,22 @@ function effectValue(project: Project, circuit: Circuit, actions: Set<string>, s
   return [...labels].join(' · ');
 }
 
+export function orbitCommands(option: OrbitOption): Command[] {
+  if (option.kind === 'sensor') return option.actions;
+  return option.kind === 'key' && option.commands ? option.commands : [option.command];
+}
+
 export function orbitModel(project: Project, options: OrbitOption[], selected: OrbitOption, result?: DetectorSimulation): OrbitModel {
   const sensor = selected.kind === 'sensor';
-  const roots = sensor ? selected.actions : [selected.command];
+  const roots = orbitCommands(selected);
+  const group = selected.kind === 'key' && roots.length > 1 ? {
+    count: roots.length,
+    scenes: roots.flatMap(cmd => project.scenes.find(s => s.id === cmd.target)?.name ?? []),
+  } : undefined;
   const singleScene = roots.length && roots.every(a => a.action === startScene && a.target === roots[0].target)
     ? project.scenes.find(s => s.id === roots[0].target) : undefined;
   const sources = selected.kind !== 'scene' ? [selected] : options.filter(option =>
-    option.source && (option.kind === 'sensor' ? option.actions : [option.command]).some(a => a.target === selected.id && a.action === startScene));
+    option.source && orbitCommands(option).some(a => a.target === selected.id && a.action === startScene));
   const actions = receiverCommands(project, roots);
   const rooms: OrbitModel['rooms'] = project.rooms.flatMap(room => {
     const effects = room.circuits.flatMap(circuit => {
@@ -212,6 +232,6 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
     });
     if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: device.roomIds, icon: effects[0].icon, effects});
   }
-  return { kind: selected.kind, title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
+  return { kind: selected.kind, ...(group ? {group} : {}), title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
     icon: selected.icon, inputs: sources.flatMap(option => option.source ?? []), rooms };
 }
