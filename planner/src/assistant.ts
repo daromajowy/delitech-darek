@@ -67,7 +67,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   if (step === 1 && !room) return { short: 'Integracje', title: 'Zacznij od integracji projektu',
     text: 'Dodaj system alarmowy, sieć lub inne integracje. Do ich konfiguracji nie potrzebujesz jeszcze pomieszczeń.', to: 'home' };
   if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Zacznij od pomieszczenia',
-    text: 'Wybierz „Dodaj pomieszczenie” lub skorzystaj z szablonu. Rzut PDF możesz wczytać także później.', to: 'rooms' };
+    text: 'Kliknij górny plus po prawej stronie paska pomieszczeń. Strzałka obok otwiera szablony. Rzut PDF możesz wczytać także później.', to: 'rooms' };
   if (step === 0 && room) {
     if (hasPlan && !room.planArea) return { short: 'Oznacz pokój', title: `Zaznacz obrys · ${room.name}`,
       text: 'Wybierz „Prostokąt” i kliknij dwa przeciwległe narożniki. Przy nieregularnym kształcie użyj narzędzia „Wielokąt”.' };

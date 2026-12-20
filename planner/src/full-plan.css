@@ -129,9 +129,10 @@
     .app .steps button:is(:hover,:focus-visible) .stage-label { display:block; }
   }
   .app .unified-workspace {
+    --rail-space: calc(var(--rail) + var(--gap));
     --room-strip-item-height: 64px;
     --work-height: max(460px, calc(100dvh - var(--demo) - var(--head) - 5 * var(--gap) - 132px));
-    position: relative; padding: 0; min-height: 0; margin: var(--gap) 0 0 calc(var(--rail) + var(--gap));
+    position: relative; padding: 0; min-height: 0; margin: var(--gap) 0 0 var(--rail-space);
   }
   .stage-heading { display: flex; align-items: center; gap: 10px; height: 50px; position: absolute; top: 0; left: 0; }
   .stage-heading > span { color: var(--accent); background: var(--surface); padding: 7px 9px; font-size: 13px; border-radius: 7px; }
@@ -220,6 +221,10 @@
   .app .plan-empty.no-pdf-drop { text-align:center; gap:9px; padding:15px; border:1px dashed var(--muted); overflow-wrap:anywhere; }
   .app .plan-empty.no-pdf-drop[data-drop-active=true] { border-color:var(--accent); color:var(--accent); background:var(--soft); }
   .app .work-strip,.app .control-point-palette,.control-workspace > .outline { grid-area:strip; min-width:0; display:flex; align-items:center; margin:0; gap:6px; padding:7px; min-height:80px; }
+  .app .plan-stage > .room-dock { margin-inline-start:calc(-1 * var(--rail-space)); }
+  @media (min-width:961px) and (min-height:531px) and (max-height:740px) {
+    .app:has(.plan-stage) .workflow-navigation { top:calc(50% - 44px); }
+  }
   .app .room-strip { overflow-x:auto; scrollbar-width:thin; }
   .room-strip button { position:relative; flex:1 0 105px; min-width:0; height:65px; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:7px; font-size:14px; border:1px solid transparent; border-radius:8px; }
   .room-strip button:hover { background:var(--hover); }
@@ -459,7 +464,7 @@
     .app .workflow-navigation { position:static; transform:none; margin-top:var(--gap); }
     .app .steps { flex-direction:row; padding:4px; }
     .app .steps button { flex:1; height:40px; flex-direction:row; gap:8px; }
-    .app .unified-workspace { margin-left:0; --work-height:max(425px,calc(100dvh - 320px)); }
+    .app .unified-workspace { --rail-space:0px; --work-height:max(425px,calc(100dvh - 320px)); }
     .app .project-agreements .agreements-nav { left:var(--gap); }
     .app .stage-toolbar { padding-left:0; justify-content:flex-start; min-height:0; }
     .app .stage-heading { position:static; margin-bottom:6px; }
@@ -659,11 +664,11 @@
     .app:has(.plan-stage) .steps .step-number { display:none; }
   }
   @media (max-height:530px) and (min-width:540px) {
-    .app:has(.plan-stage) .workflow-navigation { position:fixed; transform:translateY(-50%); margin:0; }
+    .app:has(.plan-stage) .workflow-navigation { position:fixed; top:calc(50% - 16px); transform:translateY(-50%); margin:0; }
     .app:has(.plan-stage) .steps { flex-direction:column; }
-    .app:has(.plan-stage) .workflow-navigation .steps button { width:38px; flex:none; padding:0; }
+    .app:has(.plan-stage) .workflow-navigation .steps button { width:38px; height:clamp(28px,calc(20dvh - 32px),36px); flex:none; padding:0; }
     .app:has(.plan-stage) .steps :is(.stage-label,.step-number) { display:none; }
-    .app .unified-workspace:has(.plan-stage) { margin-left:48px; }
+    .app .unified-workspace:has(.plan-stage) { --rail-space:48px; }
     .app .unified-workspace .plan-stage { display:grid; gap:var(--gap) 0; }
     .app .unified-workspace .plan-stage:has(> :is(aside,.function-panel):not([hidden])) { --right:clamp(235px,39vw,360px); }
     .app .unified-workspace .plan-stage > :is(aside,.function-panel) { margin-left:var(--gap); }

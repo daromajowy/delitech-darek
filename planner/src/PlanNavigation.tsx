@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './components';
 import { FloorEditor } from './FloorEditor';
 import { MAX_FLOORS, namedRoom, roomFloor, samePlan } from './floors';
@@ -47,7 +47,7 @@ export function RoomStrip({ project, floor, room, select, selectFloor, inScene =
         const plan = project.attachments.find(a => a.id === f.plan?.documentId);
         const info = f.plan ? `${plan?.name ?? 'PDF'} · str. ${f.plan.page} · ${f.roomsConfirmed ? 'potwierdzono' : 'sprawdź obrysy'}` : 'Dodaj rzut PDF';
         return <section className="floor-cluster" aria-label={f.name} key={f.id} data-current={current}
-          style={{flexGrow:Math.max(1,rooms.length)}}>
+          style={{ '--room-slots': Math.max(1, rooms.length) } as CSSProperties}>
           <div className="floor-rooms">
             {rooms.map(r => {
               const included = inScene.includes(r.id);
@@ -76,9 +76,9 @@ export function RoomStrip({ project, floor, room, select, selectFloor, inScene =
     </div>
     <div className="strip-actions">
       <div>
-        <button type="button" className="add-room-shortcut" data-guide="add-room" onClick={()=>addRoom?.()} disabled={!addRoom}
+        <button type="button" className="add-room-shortcut" data-guide="add-room" aria-label="Dodaj pomieszczenie" onClick={()=>addRoom?.()} disabled={!addRoom}
           title={addRoom ? 'Dodaj pomieszczenie · '+floor?.name : 'Osiągnięto limit pomieszczeń'}>
-          <Icon name="Plus" size={17}/><span>Dodaj pomieszczenie</span>
+          <Icon name="Plus" size={16}/>
         </button>
         <label title="Dodaj pomieszczenie z szablonu"><Icon name="ChevronDown" size={15}/>
           <select value="" aria-label="Dodaj pomieszczenie z szablonu" disabled={!addRoom}
@@ -88,9 +88,9 @@ export function RoomStrip({ project, floor, room, select, selectFloor, inScene =
           </select>
         </label>
       </div>
-      <button type="button" className="add-floor-shortcut" data-guide="add-floor" disabled={busy || full}
+      <button type="button" className="add-floor-shortcut" data-guide="add-floor" aria-label="Dodaj kondygnację" disabled={busy || full}
         title={full ? 'Osiągnięto limit kondygnacji' : 'Dodaj kondygnację'} onClick={()=>setEditing('new')}>
-        <Icon name="Plus" size={17}/><span>Dodaj kondygnację</span>
+        <Icon name="Plus" size={16}/><Icon name="Layers" size={15}/>
       </button>
     </div>
     {editing && <FloorEditor project={project} floor={editing === 'new' ? undefined : editing} edit={edit} upload={upload} busy={busy}

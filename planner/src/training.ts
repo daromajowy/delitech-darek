@@ -59,7 +59,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
     const plan=find('.plan-board');
     const active = checks.find(f=>f.floor.id===roomFloor(project,room)?.id);
     if (!pending && !checks.length && !project.rooms.length && skipped!=='plan')
-      return cue(0,'.plan-empty button','Wczytaj rzut kondygnacji','Wybierz PDF. Kolejne piętra dodasz przyciskiem „Dodaj kondygnację” na dole po prawej. Możesz też zacząć bez rzutu.',undefined,'plan');
+      return cue(0,'.plan-empty button','Wczytaj rzut kondygnacji','Wybierz PDF. Kolejne piętra dodasz dolnym plusem po prawej stronie paska pomieszczeń. Możesz też zacząć bez rzutu.',undefined,'plan');
     if (room && !namedRoom(room)) return cue(1,'[data-guide="room-name"]','Nazwij pomieszczenie',
       'Zastąp nazwę roboczą nazwą z rzutu, np. „Salon”.','focus') ??
       cue(1,'.inspector-toggle','Otwórz dane pokoju','Wpisz nazwę tego pomieszczenia.','open');
@@ -78,9 +78,9 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
     if (pending) return cue(1,'[data-guide="missing-room"]','Uzupełnij pomieszczenie','Wybierz wskazany pokój. Nadaj mu nazwę i oznacz jego obrys na właściwym rzucie.','open') ??
       cue(1,'[data-guide="confirm-rooms"]','Sprawdź całą kondygnację','Dodaj kolejne pomieszczenia. Dopiero gdy zaznaczysz wszystkie, potwierdź kompletność tej kondygnacji.') ??
       cue(1,'[data-guide="next-floor"]','Kolejna kondygnacja','Pozostały pokoje do oznaczenia na innym rzucie.','open') ??
-      cue(1,'[data-guide="add-room"]','Dodaj pomieszczenie','Kliknij „Dodaj pomieszczenie”, wpisz jego nazwę i zaznacz obrys. Powtórz dla każdego pokoju.');
+      cue(1,'[data-guide="add-room"]','Dodaj pomieszczenie','Kliknij górny plus po prawej stronie paska, wpisz nazwę i zaznacz obrys. Powtórz dla każdego pokoju.');
     if (!project.rooms.length) return cue(1,'.add-room-shortcut','Dodaj pierwsze pomieszczenie','Nazwij każdy pokój. Przed przejściem dalej możesz również wczytać PDF.');
-    return next(2,'Przejdź do funkcji','Linie na dole grupują pokoje według pięter. Użyj „Dodaj kondygnację”, jeśli brakuje piętra. Gdy lista jest kompletna, kliknij „Dalej”.');
+    return next(2,'Przejdź do funkcji','Linie na dole grupują pokoje według pięter. Jeśli brakuje piętra, kliknij dolny plus po prawej. Gdy lista jest kompletna, kliknij „Dalej”.');
   }
   if (step===1) {
     if (!find('[data-guide="scenes"][aria-pressed=true]')) {
