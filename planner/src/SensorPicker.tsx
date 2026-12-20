@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Icon, Modal } from './components';
 import { selectSensor, type Point } from './model';
 import { panelArtwork } from './panel-artwork';
-import { assembleFrame, deviceLayout, emptyBinding, f40, f50, ff, frameConflicts, isJung, isScreen, layoutName, modules, sensorLabel, splitFrame, variants, type DeviceLayout } from './sensor-layout';
+import { assembleFrame, deviceLayout, emptyBinding, f40, f50, ff, frameConflicts, isJung, isScreen, layoutName, sensorLabel, splitFrame, variants, type DeviceLayout } from './sensor-layout';
 import { ensureTouchPages, isLsTouch } from './touch-pages';
 import './sensor-picker.css';
 
@@ -118,15 +118,4 @@ export function SensorPicker({ initial, save, close }: {
       </footer>
     </section>
   </Modal>;
-}
-
-export function FrameTabs({point,index,choose}: {point: Point; index:number; choose:(id:string)=>void}) {
-  if (modules(point).length<2) return null;
-  return <div className="module-tabs" aria-label="Moduły w ramce">
-    <div className="module-overview" style={{gridRow: '1 / span ' + modules(point).length}}>
-      <img alt={sensorLabel(point)} src={panelArtwork(point)!}/>
-    </div>
-    {splitFrame(point).map((part,i) => <button type="button" key={i} aria-pressed={i===index} onClick={() => choose(part.bindings[0].id)}>
-      {i+1} · {part.sensor.slice(5)}</button>)}
-  </div>;
 }

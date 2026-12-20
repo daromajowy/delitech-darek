@@ -15,7 +15,23 @@
 .panel-finish-single { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 10px; color: var(--muted); }
 .panel-key-stage { position: relative; width: 100%; }
 .sensor-key-preview .panel-key-stage > img, .sensor-key-preview .panel-key-stage > .sensor-placeholder { display: block; width: 100%; height: 210px; object-fit: contain; }
-.sensor-key-preview.finish-spatial .panel-key-stage { aspect-ratio: 1; }
+.sensor-key-preview.finish-spatial .panel-key-stage { aspect-ratio: var(--panel-ratio, 1); }
+.sensor-key-preview[data-modules] { max-width: 290px; margin: 6px auto 12px; }
+.sensor-key-preview[data-modules] .panel-key-stage {
+  width: min(100% - 34px, clamp(158px, 56dvh * var(--panel-ratio), 228px));
+  margin: 0 auto; left: 12px; container-type: inline-size;
+}
+.sensor-key-preview .frame-label {
+  position: absolute; right: 95%; transform: translateY(-50%); color: var(--muted);
+  font-size: 12px; padding: 5px 4px; line-height: 1.2; border-radius: 6px;
+}
+.sensor-key-preview .frame-label[data-selected=true] { background: var(--soft); color: var(--accent); }
+.sensor-key-preview .frame-label small { font-size: 10px; color: inherit; }
+.sensor-key-preview[data-modules] > small { font-size: 11px; margin-top: 0; color: var(--muted); }
+@container (max-width: 205px) {
+  .sensor-key-preview[data-modules].finish-spatial .sensor-key-map button > span { top: 0; left: 1px; font-size: 7px; }
+  .sensor-key-preview[data-modules] .sensor-key-map button svg { width: 14px; height: 14px; }
+}
 .sensor-key-preview.finish-spatial .panel-key-stage > img { height: auto; width: 100%; }
 .sensor-key-preview.finish-spatial .sensor-key-map { position: absolute; inset: 0; margin: 0; max-width: none; display: block; pointer-events: none; }
 .sensor-key-preview.finish-spatial .sensor-key-map button { position: absolute; min-height: 0; border: 1px solid transparent; border-radius: 1px; padding: 2px; display: grid; place-items: center; background: transparent; color: var(--panel-ink); pointer-events: auto; }

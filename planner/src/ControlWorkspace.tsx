@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { Field, Icon, NumberInput, Select, Tool } from "./components";
 import { addControlPoint, deviceTypes, sensors, targets, uid, type Attachment, type Binding, type Placement, type Point, type Project } from "./model";
-import { SensorPicker, FrameTabs } from './SensorPicker';
-import { ff, frameConflicts, isJung, isScreen, keyLabel, keyPosition, knownLayout, modules, sensorLabel } from './sensor-layout';
+import { SensorPicker } from './SensorPicker';
+import { ff, frameConflicts, isJung, isScreen, keyLabel, knownLayout, modules, sensorLabel } from './sensor-layout';
 import { SensorKeys } from "./SensorPreview";
 import { TouchPageEditor } from "./TouchPanel";
 import { ensureTouchPages, isLsTouch, touchPages } from "./touch-pages";
@@ -105,7 +105,6 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
             {!point.frame && <Field label={touch ? "Zdjęcie w PDF" : "Zdjęcie sensora"}><select value={point.photoId ?? ""} onChange={e => update(p => { p.photoId = e.target.value || undefined; })}><option value="">Referencyjne</option>{project.attachments.filter(a => a.mime.startsWith("image/")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}
           </div></details>
           <details className="flow-details choose-finish" key={point.id + point.sensor}><summary>Wykończenie · {point.finish}<Icon name="ChevronDown" size={16}/></summary><PanelFinishPicker point={point} change={finish => update(p => { p.finish = finish; })}/></details>
-          <FrameTabs point={point} index={keyPosition(point,point.bindings.indexOf(key)).module} choose={setKeyId}/>
           <SensorKeys project={project} point={point} active={key?.id} choose={setKeyId} pageId={page?.id} changePage={id => { setPageId(id); setKeyId(''); }}/>
           {touch && <TouchPageEditor project={project} point={point} pageId={page!.id} changePage={id => { setPageId(id); setKeyId(''); }} choose={setKeyId} update={update}/>}
           {key && !key.extra?.length && project.scenes.find(s => s.id === key.target) && key.action === 'Uruchom scenę' &&

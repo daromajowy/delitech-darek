@@ -2,7 +2,28 @@ import { mixFinish, panelFinish } from './panel-finishes';
 
 import { f40, f50, ff, knownLayout, modules, type Panel as PanelIdentity } from './sensor-layout';
 export type KeyZone = { x: number; y: number; width: number; height: number };
+
+// Each insert crops the 230-unit face of a single sensor into a 220-unit slot.
+// The drawing and its clickable keys must use the same offsets and pitch.
+const face = 230, inset = 45, slot = 220, pitch = 256 * 71 / 81;
+export function frameLayout(point: PanelIdentity) {
+  const row = modules(point);
+  if (row.length < 2) return undefined;
+  return {
+    height: 320 + pitch * (row.length - 1),
+    inserts: row.map((m, i) => ({ ...m, x: 50, y: 50 + i * pitch, size: slot })),
+  };
+}
+
 export function panelKeyZones(point: PanelIdentity): KeyZone[] {
+  const frame = frameLayout(point);
+  if (frame) return frame.inserts.flatMap(m => {
+    const ratio = m.size / face;
+    return panelKeyZones({sensor:m.sensor,finish:point.finish,bindings:Array(m.keys)}).map(z => ({
+      x: m.x + (z.x - inset) * ratio, y: m.y + (z.y - inset) * ratio,
+      width: z.width * ratio, height: z.height * ratio,
+    }));
+  });
   if (point.frame || !knownLayout(point)) return [];
   const count = point.bindings.length;
   const zone = (x: number,y: number,width: number,height: number) => ({x,y,width,height});
@@ -27,14 +48,13 @@ export function panelKeyZones(point: PanelIdentity): KeyZone[] {
 // No project strings are interpolated into XML: only known geometry and palette colours.
 export function panelArtwork(point: PanelIdentity): string | null {
   if (!['JUNG F40', 'JUNG F50', 'JUNG LS TOUCH', 'Ekinex FF · bez ramki (NF)'].includes(point.sensor)) return null;
-  const row = modules(point);
-  if (row.length > 1) {
-    // LS 990 centres are spaced 71 mm apart, outer width 81 mm. Stack the modules without rotating the keys.
-    const pitch = 256 * 71 / 81, height = 320 + pitch * (row.length-1);
+  const layout = frameLayout(point);
+  if (layout) {
+    const { height } = layout;
     const colour = panelFinish(point.sensor,point.finish).color;
-    const inserts = row.map((m,i) => {
+    const inserts = layout.inserts.map(m => {
       const part = panelArtwork({sensor:m.sensor,finish:point.finish,bindings:Array(m.keys)})!;
-      return `<svg x="50" y="${50+i*pitch}" width="220" height="220" viewBox="45 45 230 230"><image href="${part}" width="320" height="320"/></svg>`;
+      return `<svg x="${m.x}" y="${m.y}" width="${m.size}" height="${m.size}" viewBox="${inset} ${inset} ${face} ${face}"><image href="${part}" width="320" height="320"/></svg>`;
     }).join('');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="${height}" viewBox="0 0 320 ${height}"><rect x="32" y="32" width="256" height="${height-64}" rx="3" fill="${colour}" stroke="#777"/>${inserts}</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

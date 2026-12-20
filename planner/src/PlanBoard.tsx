@@ -34,7 +34,7 @@ function moveCamera(ref: ReactZoomPanPinchRef, x: number, y: number, scale: numb
     void ref.setTransform(x, y, scale, 1, 'linear');
   }
   const state = ref.state;
-  if (preference.matches || (state.positionX === x && state.positionY === y && state.scale === scale)) {
+  if (!duration || preference.matches || (state.positionX === x && state.positionY === y && state.scale === scale)) {
     snap();
     return;
   }
@@ -91,13 +91,11 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
   const [size, setSize] = useState({ width: 640, height: 560 });
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
-  const focusedView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
+  const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
   const reviewCameraKey = useRef('');
   const latest = useRef({ project, edit }); latest.current = { project, edit };
   const activeFloor = useRef(floor?.id); activeFloor.current = floor?.id;
   const viewedContext = useRef<{ roomId?: string; pointId?: string } | undefined>(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const liveView = useRef<Project["planView"]>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const [rendered, setRendered] = useState(false);
   const paintedSheet = useRef<{ docId: string; pageNumber: number; page: PDFPageProxy } | null>(null);
@@ -138,15 +136,9 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     if (pdf) pdf.getPage(pageNumber).then(p => { if (!disposed) setPage(p); }).catch(() => { if (!disposed) setFailure("Nie można otworzyć strony PDF."); });
     return () => { disposed = true; };
   }, [pdf, pageNumber]);
-  useEffect(() => () => {
-    clearTimeout(timer.current);
-    const v = liveView.current;
-    if (!readOnly && v && latest.current.project.attachments.some(a => a.id === v.documentId)) latest.current.edit(p => { p.planView = v; });
-  }, []);
-
   const viewport = page?.getViewport({ scale: 1 });
   const pageWidth = viewport?.width ?? 842, pageHeight = viewport?.height ?? 595;
-  const fit = Math.max(.05, Math.min((size.width - 32) / pageWidth, (size.height - 32) / pageHeight));
+  const fit = Math.min(Math.max(1, size.width - 32) / pageWidth, Math.max(1, size.height - 32) / pageHeight);
   useEffect(() => {
     if (!page || !canvas.current) return;
     let disposed = false, render: ReturnType<PDFPageProxy["render"]> | undefined;
@@ -173,19 +165,7 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
       }).finally(() => { if (target !== node) { target.width = 0; target.height = 0; } });
     }, 130);
     return () => { disposed = true; clearTimeout(delay); render?.cancel(); };
-  // A resized full-plan wrapper can remount the canvas without changing its PDF scale.
-  }, [page, scale, fit, pageWidth, pageHeight, size.width, size.height, reviewMode]);
-
-  function persistView(ref: ReactZoomPanPinchRef) {
-    const s = ref.state;
-    setScale(s.scale);
-    // The automatic close-up in Sterowanie must not replace the overview in Przestrzeń.
-    if (readOnly || !roomMode) return;
-    liveView.current = { documentId: docId, page: pageNumber, zoom: s.scale / fit,
-      centerX: (size.width / 2 - s.positionX) / (pageWidth * s.scale), centerY: (size.height / 2 - s.positionY) / (pageHeight * s.scale) };
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => { const v = liveView.current; if (v) latest.current.edit(p => { p.planView = v; }); }, 700);
-  }
+  }, [page, scale, fit, pageWidth, pageHeight, reviewMode]);
   function controlPosition(x:number, y:number) {
     if (readOnly || !page || !sheetReady || !sheet.current || !container.current) return;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !sheet.current.contains(document.elementFromPoint(x,y))) return;
@@ -242,7 +222,6 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     drawingMode(startRoom ? 'room' : 'pan');
   }, [roomId, docId, pageNumber, readOnly, roomMode, drawRequest]);
   useEffect(() => {
-    clearTimeout(timer.current); liveView.current = undefined;
     const changedPointWithinRoom = viewedContext.current?.roomId === roomId && viewedContext.current?.pointId !== point?.id;
     viewedContext.current = { roomId, pointId: point?.id };
     const position = reviewFocus ?? (roomMode && !readOnly ? floor?.plan : undefined) ?? (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
@@ -258,7 +237,6 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
       latest.current.edit(p => setFloorPlan(p, floor.id, plan));
     }
     if (activeFloor.current !== floor?.id) return;
-    clearTimeout(timer.current); liveView.current = undefined;
     setPage(null); setDocId(documentId); setPageNumber(page);
   }
   function zoomStep(direction: number) {
@@ -331,10 +309,12 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     centerX: roomArea.x + roomArea.width / 2, centerY: roomArea.y + roomArea.height / 2,
   } : undefined;
   const reviewView = effectView ?? (reviewMode && !reviewFocus ? areaView : undefined);
-  const savedView = reviewMode ? reviewView : focusRoom ? areaView : readOnly || !roomMode ? undefined : (project.planView?.documentId === docId && project.planView.page === pageNumber ? project.planView : undefined);
-  const initialScale = Math.max(fit / 2, Math.min(fit * 10, fit * (savedView?.zoom ?? 1)));
-  const initialX = size.width / 2 - pageWidth * initialScale * (savedView?.centerX ?? 0.5);
-  const initialY = size.height / 2 - pageHeight * initialScale * (savedView?.centerY ?? 0.5);
+  // A saved pan/zoom may belong to a different screen. Keep manual adjustments local
+  // to the current view and fit the sheet or the selected room on each new layout.
+  const targetView = reviewMode ? reviewView : areaView;
+  const initialScale = Math.max(fit / 2, Math.min(fit * 10, fit * (targetView?.zoom ?? 1)));
+  const initialX = size.width / 2 - pageWidth * initialScale * (targetView?.centerX ?? 0.5);
+  const initialY = size.height / 2 - pageHeight * initialScale * (targetView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
   const circuitRooms = circuits ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
   const plan = { documentId: docId, page: pageNumber };
@@ -350,22 +330,17 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     if (!ref) return;
     moveCamera(ref, initialX, initialY, initialScale, 490);
   }, [reviewMode, sheetReady, page, cameraKey, initialX, initialY, initialScale]);
-  useEffect(() => {
-    if (!focusRoom || !page) { focusedView.current = undefined; return; }
-    const previous = focusedView.current;
-    focusedView.current = { page, roomId, ...size };
-    // Keep the PDF mounted and move its camera. A different PDF page starts at its own view.
-    if (!previous || previous.page !== page || (previous.roomId === roomId && previous.width === size.width && previous.height === size.height)) return;
-    const frame = requestAnimationFrame(() => {
-      if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
+  useLayoutEffect(() => {
+    if (reviewMode || !page || !transform.current) return;
+    const previous = editorView.current;
+    editorView.current = { page, roomId, ...size };
+    if (!previous || previous.page !== page) return;
+    const roomChange = focusRoom && previous.roomId !== roomId
+      && previous.width === size.width && previous.height === size.height;
+    moveCamera(transform.current, initialX, initialY, initialScale, roomChange ? 460 : 0);
+  }, [reviewMode, focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
   function fitView() {
-    const targetView = reviewMode ? reviewView : areaView;
-    const targetScale = targetView ? initialScale : fit;
-    if (transform.current) moveCamera(transform.current, size.width / 2 - pageWidth * targetScale * (targetView?.centerX ?? 0.5),
-      size.height / 2 - pageHeight * targetScale * (targetView?.centerY ?? 0.5), targetScale, 460);
+    if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
   }
   return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} data-mode={mode} data-corners={corner ? 1 : vertices.length} data-ready={sheetReady} aria-label="Rzut architektoniczny">
     <div className="plan-heading">
@@ -411,12 +386,12 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
       if (mode === 'polygon' && e.target === container.current && e.key === 'Enter') { e.preventDefault(); finishPolygon(); }
       if (mode === 'polygon' && e.target === container.current && e.key === 'Backspace') { e.preventDefault(); undoVertex(); }
     }}>
-      {page && <TransformWrapper key={`${docId}-${pageNumber}-${reviewMode ? 'review' : focusRoom ? 'room' : `${size.width}-${size.height}`}`} ref={transform} minScale={Math.max(0.05, fit / 2)} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
+      {page && <TransformWrapper key={`${docId}-${pageNumber}`} ref={transform} minScale={fit / 2} maxScale={fit * 10} limitToBounds={false} centerOnInit={false}
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
         panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle", "room-outline"], velocityDisabled: true }}
-        doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={persistView}
+        doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={ref => setScale(ref.state.scale)}
         onInit={ref => setScale(ref.state.scale)}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
           <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoStart, chapterOf, trainingComplete, resumeStep } from '../src/training';
-import { panelArtwork, panelKeyZones } from '../src/panel-artwork';
+import { frameLayout, panelArtwork, panelKeyZones } from '../src/panel-artwork';
 import { addControlPoint, exampleProject, newPoint, normalizeProject } from '../src/model';
 import { assembleFrame, emptyBinding, f40, f50, ff, keyLabel, moduleAt, modules, sensorLabel, splitFrame, variants, type JungModule } from '../src/sensor-layout';
 import { buildXlsx } from '../src/exports';
@@ -33,6 +33,32 @@ test('each physical module offers only catalogue layouts and all clickable areas
     assert.equal(art.size,models.length);
   }
   assert.equal(panelKeyZones({...newPoint('a'),bindings:Array(3)}).length,0);
+});
+test('all keys in vertical JUNG frames match their insert and keep their own binding', () => {
+  for (const [sensor, counts] of [[f50, [6, 2, 8, 4, 6]], [f40, [1, 3, 2, 4, 1]]] as const) {
+    for (let length = 2; length <= 5; length++) {
+      const point = newPoint('room');
+      assembleFrame(point, counts.slice(0, length).map(keys => ({
+        sensor, keys, bindings: Array.from({length: keys}, emptyBinding),
+      })));
+      const layout = frameLayout(point)!;
+      const zones = panelKeyZones(point);
+      assert.equal(zones.length, point.bindings.length);
+      assert.equal(layout.inserts.length, length);
+      let n = 0;
+      layout.inserts.forEach((part, i) => {
+        assert.ok(part.y + part.size < layout.height);
+        for (let k = 0; k < part.keys; k++, n++) {
+          const a = zones[n];
+          assert.equal(keyLabel(point, n), `M${i + 1} · K${k + 1}`);
+          assert.ok(a.x >= part.x && a.y >= part.y && a.x + a.width <= part.x + part.size && a.y + a.height <= part.y + part.size);
+          for (const b of zones.slice(0, n)) {
+            assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+          }
+        }
+      });
+    }
+  }
 });
 test('moving an insert keeps commands with the physical module through save, copy and export',async()=>{
   const project=normalizeProject(exampleProject());
