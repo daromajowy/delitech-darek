@@ -15,6 +15,7 @@ import { ProjectFlow } from './ProjectFlow';
 import { roomChecks, updateRoomChecks } from './floors';
 import { PlannerAssistant } from './PlannerAssistant';
 import { Training } from './TrainingDialog';
+import type { GuideActivity, MarkActivity } from './guide-progress';
 import { useTraining } from './useTraining';
 import { steps, type Destination } from './assistant';
 import { ProjectAccess, useBackofficeAccess } from './ProjectAccess';
@@ -49,6 +50,10 @@ export function App() {
     [step, setStep] = useState(0);
   const [isAdmin,setIsAdmin] = useState(false);
   const [exported,setExported] = useState(0);
+  const [activity, setActivity] = useState<GuideActivity>({});
+  const markActivity = React.useCallback<MarkActivity>(key => {
+    setActivity(previous => previous[key] ? previous : { ...previous, [key]: true });
+  }, []);
   const [trainingStep,setTrainingStep] = useState<number|null>();
   const [checkFloor,setCheckFloor] = useState<{id:string}>();
   const access = useBackofficeAccess(project?.id, isAdmin);
@@ -84,6 +89,7 @@ export function App() {
   };
   const adopt = (p: Project) => {
     p = normalizeProject(p);
+    setActivity({});
     setCheckFloor(undefined);
     current.current = p;
     setProject(p);
@@ -127,7 +133,12 @@ export function App() {
       mounted = false;
     };
   }, []);
-  const dirty = !!project && !access?.closed && businessData(project) !== saved;
+  const projectData = React.useMemo(() => project && businessData(project), [project]);
+  const dirty = !!project && !access?.closed && projectData !== saved;
+  // A simulation or file only covers the version the designer actually tried.
+  useEffect(() => {
+    setActivity(previous => Object.keys(previous).length ? {} : previous);
+  }, [projectData]);
   useEffect(() => {
     const prevent = (e: BeforeUnloadEvent) => {
       if (dirty) {
@@ -273,6 +284,7 @@ export function App() {
           : await exports.buildXlsx(p);
       download(blob, `${p.name.replace(/[^\p{L}\d_-]/gu, "_")}-KNX.${format}`);
       setExported(count => count + 1);
+      markActivity('file');
       setNotice(`Przygotowano plik ${format.toUpperCase()}.`);
     } catch (e) {
       report(e);
@@ -368,7 +380,11 @@ export function App() {
   useEffect(() => {
     if (pending && step > 0) returnToRooms();
   }, [step,pending?.floor.id]);
-  const openHandoff = () => pending ? returnToRooms() : setShowHandoff(true);
+  const openHandoff = () => {
+    if (pending) return returnToRooms();
+    setShowHandoff(true);
+    markActivity('documentation');
+  };
   const go = (n: number) => {
     if (n > 0 && pending) { returnToRooms(); return; }
     setStep(n);
@@ -551,14 +567,14 @@ export function App() {
           </div>
           <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+              <ProjectFlow markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                 edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
             </PlanAppearanceProvider>
           </main>
         </>
       )}
-      {training.start!==null && !authExpired && <Training project={project} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
+      {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>

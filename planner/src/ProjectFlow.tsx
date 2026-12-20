@@ -21,6 +21,7 @@ import { ControlWorkspace } from './ControlWorkspace';
 import { PlanBoard } from './PlanBoard';
 import { ScenePicker } from './ScenePicker';
 import { OrbitReview } from './OrbitReview';
+import type { MarkActivity } from './guide-progress';
 import { ReviewFloorPlan } from './ReviewFloorPlan';
 import { ProjectAgreements } from './ProjectAgreements';
 import { RoomPoints } from './RoomPoints';
@@ -35,6 +36,7 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
+  markActivity: MarkActivity;
   checkFloor?: {id:string};
   helpNavigation?: Ref<(to: Destination) => void>;
   project: Project; step: number; roomId: string; setRoomId: (id: string) => void; pointId: string; setPointId: (id: string) => void;
@@ -388,7 +390,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
   </section>;
 }
 
-function ReviewStep({ project, roomId, step, go, upload, busy, openHandoff, jump, sceneId, setSceneId, editRoom }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ project, roomId, step, go, upload, busy, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
@@ -407,7 +409,7 @@ function ReviewStep({ project, roomId, step, go, upload, busy, openHandoff, jump
     return next;
   });
   if (step === 4) return <ProjectAgreements project={project} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
-  return <OrbitReview sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
+  return <OrbitReview markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     renderPlan={selection => <ReviewFloorPlan roomId={roomId} project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>;
 }

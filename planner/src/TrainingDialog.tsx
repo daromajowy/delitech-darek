@@ -1,20 +1,45 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, ChevronDown, GraduationCap, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, GraduationCap, X } from 'lucide-react';
 import type { Project } from './model';
 import { guideChoices, guideTarget, liveCue, rememberHint, trainingComplete, type Cue, type Hint } from './training';
 import { alignGuide, revealControl } from './guide-layout';
 import { steps } from './assistant';
+import { guideTasks, type GuideActivity } from './guide-progress';
 import './training.css';
 
 type Props = {
+  activity: GuideActivity;
   project:Project|null; step:number; roomId:string; pointId:string; exported:number;
   start:number; restart:number; save:(step:number)=>void; exit:(n:number)=>void;
 };
 type Current = {host:HTMLElement; cue:Cue};
 const nameFields='[data-guide="project-name"],[data-guide="room-name"],.floor-editor input:not([type=file]),.circuit-heading input';
 
-export function Training({project,step,roomId,pointId,start,restart,save,exit,exported}:Props) {
+function StepProgress({project, step, activity, withoutPdf}: {
+  project: Project; step: number; activity: GuideActivity; withoutPdf: boolean;
+}) {
+  const tasks = useMemo(() => guideTasks(project, step, activity, withoutPdf), [project, step, activity, withoutPdf]);
+  const done = tasks.filter(t => t.done === t.total).length;
+  const summary = `${steps[step]} — wykonano ${done} z ${tasks.length} zadań`;
+  return <details className="live-tasks">
+    <summary aria-label={summary} title="Lista zadań tego kroku">
+      <span className="live-progress" aria-hidden="true">
+        {tasks.map(t => <i key={t.label} title={`${t.label} · ${t.done}/${t.total}`}>
+          <span style={{width: `${100 * t.done / t.total}%`}}/>
+        </i>)}
+      </span>
+      <span aria-live="polite" aria-atomic="true">{done}/{tasks.length}</span>
+      <ChevronDown size={13} aria-hidden="true"/>
+    </summary>
+    <ul>{tasks.map(t => <li key={t.label}>
+      <span>{t.label}</span>
+      {t.done === t.total ? <Check size={14} aria-label="Wykonano" role="img"/> : <span>{t.done}/{t.total}</span>}
+    </li>)}</ul>
+  </details>;
+}
+
+export function Training({project,step,roomId,pointId,start,restart,save,exit,exported,activity}:Props) {
   const [current,setCurrent]=useState<Current>();
   const [mini,setMini]=useState(false);
   const [skipped,setSkipped]=useState<Cue['skip']>();
@@ -72,13 +97,15 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
     const blur=(event:FocusEvent)=>{if(event.target===field)finish();};
     const enter=(event:KeyboardEvent)=>{if(event.target===field && event.key==='Enter' && !event.isComposing)finish();};
     setEditing(null);
-    document.addEventListener('input',type,true);
+    // Let React commit the field first. Updating the guide in capture phase
+    // can restore the old controlled value before the first keystroke lands.
+    document.addEventListener('input',type);
     document.addEventListener('compositionend',type,true);
     document.addEventListener('focusout',blur,true);
     document.addEventListener('keydown',enter,true);
     return ()=>{
       window.clearTimeout(timer);
-      document.removeEventListener('input',type,true);
+      document.removeEventListener('input',type);
       document.removeEventListener('compositionend',type,true);
       document.removeEventListener('focusout',blur,true);
       document.removeEventListener('keydown',enter,true);
@@ -186,6 +213,7 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
   const {host,cue}=current;
   const hint=past??cue;
   const intro=hint.index===0 && /project-actions|project-setup|project-name|empty-start/.test(hint.selector);
+  const progressStep=cue.index===21 ? 4 : step;
   const done=completed && cue.index===21;
   const previous=(review??history.length-1)-1;
   return createPortal(<div id="knx-szkolenie" data-guide-index={hint.index} data-review={!!past}>
@@ -196,12 +224,13 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
         {!mini && previous>=0 ?
           <button type="button" className="live-back" aria-label="Poprzednia wskazówka" title="Poprzednia wskazówka"
             onClick={()=>setReview(previous)}><ArrowLeft size={17}/></button> : <GraduationCap size={19}/>}
-        <strong>Asystent</strong><small>{intro?'Start':steps[step]}</small>
+        <strong>Asystent</strong><small>{intro?'Start':steps[progressStep]}</small>
         <button type="button" aria-label={mini?'Rozwiń asystenta':'Zwiń asystenta'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
         <button type="button" aria-label="Zamknij asystenta" onClick={()=>exit(saved.current)}><X size={16}/></button>
       </div>
       {!mini && <>
-        <div className="live-progress" aria-hidden="true">{steps.map((s,i)=><i key={s} data-active={!intro && i===step}/>)}</div>
+        {!intro && project && <StepProgress key={progressStep} project={project} step={progressStep}
+          activity={activity} withoutPdf={skipped==='plan'}/>}
         <div aria-live="polite" aria-atomic="true"><h3>{hint.title}</h3><p>{hint.text}</p></div>
         {(past || cue.skip || done) && <div className="live-actions">
           {past ? <button type="button" className="live-primary" onClick={()=>setReview(undefined)}>Bieżąca wskazówka <ArrowRight size={15}/></button> :

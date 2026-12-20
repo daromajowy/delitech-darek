@@ -10,6 +10,7 @@ import type { DetectorContext, DetectorSimulation } from './detector-behavior';
 import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
 import { useHorizontalWheel } from './useHorizontalWheel';
+import type { MarkActivity } from './guide-progress';
 import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
 import { hasSetpoint, isTemperatureStep, setpoints } from './circuit-catalog';
@@ -26,6 +27,7 @@ export interface OrbitPlanSelection {
 }
 
 interface Props {
+  markActivity: MarkActivity;
   project: Project;
   sceneId: string;
   setSceneId: (id: string) => void;
@@ -78,7 +80,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, setInitial, openHandoff, openAgreements, renderPlan }: Props) {
+export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
 
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
@@ -130,6 +132,15 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     const value = temperature && !current.endsWith('°C') ? '' : current;
     return initialValues.length ? [{ direct, initialValues, temperature, value }] : [];
   }) : [];
+
+  const needsInitial = initials.some(item => !item.value);
+  useLayoutEffect(() => {
+    if (!played) return;
+    markActivity('trial');
+    if (needsInitial) return;
+    if (resultsOpen) markActivity('results');
+    markActivity(plan ? 'plan' : 'diagram');
+  }, [played, needsInitial, resultsOpen, plan, markActivity]);
 
   function launch(option: OrbitOption, selectionId = option.id) {
     setInspected('');
@@ -187,7 +198,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const panel = project.points.find(p => p.id === (inspected || panelOption?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
   const panelBinding = panel && panelOption?.pointId === panel.id ? panelOption.bindingId : undefined;
   const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
-  return <section className="orbit-workspace" data-played={played} data-needs-initial={initials.some(item => !item.value)} aria-label="Symulacja działania domu">
+  return <section className="orbit-workspace" data-played={played} data-needs-initial={needsInitial} aria-label="Symulacja działania domu">
     <div className="stage-toolbar">
       <button className="quiet" aria-expanded={devicesOpen} onClick={() => setDevicesOpen(!devicesOpen)}><Icon name="PanelTop" size={16}/>Urządzenia</button>
       <button className="quiet" data-guide="simulation-results" aria-expanded={resultsOpen} onClick={() => setResultsOpen(!resultsOpen)}><Icon name="ListTree" size={16}/>Wynik{played && simulation.warnings.length > 0 && ` (${simulation.warnings.length})`}</button>

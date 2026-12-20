@@ -29,9 +29,18 @@
 #knx-szkolenie .live-actions .live-primary:hover {background:#fff7}
 #knx-szkolenie h3 {margin:8px 0 4px;font-size:15px;line-height:1.28;color:inherit;font-weight:550;letter-spacing:-.2px}
 #knx-szkolenie p {margin:0;font-size:13px;line-height:1.45;color:inherit}
-.live-progress {display:flex;gap:4px;margin-top:3px}
-.live-progress i {height:3px;flex:1;background:#0003;border-radius:8px}
-.live-progress i[data-active=true] {background:#000}
+#knx-szkolenie .live-tasks {font-size:11px;line-height:1.35;font-variant-numeric:tabular-nums;margin:0 0 -4px}
+#knx-szkolenie .live-tasks summary {display:flex;align-items:center;gap:3px;min-height:24px;cursor:pointer;list-style:none;border-radius:4px}
+#knx-szkolenie .live-tasks summary::-webkit-details-marker {display:none}
+#knx-szkolenie .live-tasks summary:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+#knx-szkolenie .live-tasks summary:hover {background:#0001}
+#knx-szkolenie .live-tasks[open] summary svg {transform:rotate(180deg)}
+#knx-szkolenie .live-progress {display:flex;flex:1;gap:4px;margin-right:5px}
+#knx-szkolenie .live-progress i {height:4px;flex:1;background:#0003;border-radius:8px;overflow:hidden}
+#knx-szkolenie .live-progress i span {display:block;height:100%;background:currentColor}
+#knx-szkolenie .live-tasks ul {list-style:none;margin:0 0 8px;padding:4px 0 6px;border-block:1px solid #0003}
+#knx-szkolenie .live-tasks li {display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 0;font-size:12px}
+#knx-szkolenie .live-tasks li > :last-child {flex-shrink:0}
 #knx-szkolenie .live-coach[data-mini=true] {width:186px}
 #knx-szkolenie .live-coach[data-mini=true] .live-body {padding:4px 9px}
 .live-coach[data-mini=true] small,.live-ring:has(+.live-coach[data-mini=true]) {display:none}
@@ -40,7 +49,6 @@
 .live-ring {position:fixed;pointer-events:none;box-sizing:border-box;border:2px solid var(--accent);border-radius:10px;box-shadow:0 0 0 4px #a9c64235,0 2px 6px #1012144d}
 @media(max-width:720px),(max-height:620px){
   #knx-szkolenie .live-body {padding:5px 11px 8px}
-  #knx-szkolenie .live-progress {margin-top:0}
   #knx-szkolenie h3 {font-size:14px;margin:6px 0 3px}
   #knx-szkolenie p {font-size:12px;line-height:1.32}
 }

@@ -68,6 +68,10 @@ export function alignGuide(target:HTMLElement|undefined, card:HTMLElement, ring:
   const mini=card.dataset.mini==='true';
   const point=!!target && !mini && right-left>2 && bottom-top>2 && target.isConnected;
   ring.hidden=!point;
+  // Keep the vertical step switcher reachable even with the task list open.
+  const steps = !card.closest('dialog') && document.querySelector('nav.steps')?.getBoundingClientRect();
+  if (steps && steps.height > steps.width && left >= steps.right && view.right - steps.right >= card.offsetWidth + 2 * margin)
+    view.left = Math.max(view.left, steps.right);
   card.style.maxWidth=Math.max(1,view.right-view.left-2*margin)+'px';
   const vertical=!!target?.closest('dialog,.scene-ideas,.room-dock,.topbar,.stage-toolbar,.simulation-strip');
   // On a very short screen leave the control accessible and scroll the hint itself.
