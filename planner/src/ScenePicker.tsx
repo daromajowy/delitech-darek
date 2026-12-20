@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './components';
 import { canWrite, homePorts, projectWide } from './home-devices';
 import { MAX_SCENE_ACTIONS, canReceiveScene, sceneIdeaName, sceneIdeas, suggestedScene } from './behavior';
-import { addSceneRoom, affectedRoomIds, sceneChoiceLabels, sceneRoomIds } from './scene-rooms';
+import { addSceneRoom, affectedRoomIds, sceneChoiceLabels, sceneHeading, sceneRoomIds } from './scene-rooms';
 import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
 
 type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
@@ -99,8 +99,17 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
   }, [transfer]);
 
   return <>
-    {project.scenes.length > 0 && <div className="view-switch scene-shortcuts" role="group" aria-label="Sceny projektu">
-      {project.scenes.map(s => <button key={s.id} aria-pressed={s.id === expanded} onClick={() => activate(s, false)}><Icon name={s.icon} size={16}/>{labels.get(s.id)}</button>)}
+    {project.scenes.length > 0 && <div className="scene-shortcuts" role="group" aria-label="Sceny projektu">
+      {project.scenes.map(scene => {
+        const label = labels.get(scene.id)?.trim() || 'Bez nazwy';
+        // Keep the number visible even if a long scene name needs to be clipped.
+        const ordinal = sceneHeading(project, scene).slice(scene.name.length).trim();
+        return <button key={scene.id} type="button" aria-pressed={scene.id === expanded}
+          aria-controls={`${id}-${scene.id}`} aria-label={label} title={label} onClick={() => activate(scene, false)}>
+          <Icon name={scene.icon} size={18}/>
+          <span><bdi>{scene.name.trim() || 'Bez nazwy'}</bdi>{ordinal && <> {ordinal}</>}</span>
+        </button>;
+      })}
     </div>}
     {global && <button type="button" className="outline full" disabled={project.scenes.length >= 100} onClick={e => {
       const scene = newScene(['Nowa scena', 'Sparkles', 'Dom']);
