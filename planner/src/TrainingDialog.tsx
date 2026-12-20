@@ -148,11 +148,11 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
     <div ref={outline} className="live-ring" data-motion={show ? cue.show??'point':'idle'} hidden={mini} aria-hidden="true">
       {show && <><div className="live-example"/><MousePointer2 size={26}/></>}
     </div>
-    <aside ref={panel} className="live-coach" data-mini={mini} aria-label="Przewodnik po projekcie">
+    <aside ref={panel} className="live-coach" data-mini={mini} aria-label="Asystent projektu">
       <div className="live-body">
-      <div className="live-heading"><GraduationCap size={19}/><strong>Za rękę</strong><small>{step+1}/5 · {steps[step]}</small>
-        <button type="button" aria-label={mini?'Rozwiń przewodnik':'Zwiń przewodnik'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
-        <button type="button" aria-label="Zamknij przewodnik" onClick={()=>exit(saved.current)}><X size={16}/></button>
+      <div className="live-heading"><GraduationCap size={19}/><strong>Asystent</strong><small>{step+1}/5 · {steps[step]}</small>
+        <button type="button" aria-label={mini?'Rozwiń asystenta':'Zwiń asystenta'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
+        <button type="button" aria-label="Zamknij asystenta" onClick={()=>exit(saved.current)}><X size={16}/></button>
       </div>
       {!mini && <>
         <div className="live-progress" aria-hidden="true">{steps.map((s,i)=><i key={s} data-active={i<=step}/>)}</div>

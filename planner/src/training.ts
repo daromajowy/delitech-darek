@@ -46,7 +46,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       : cue(0,'.floor-editor > button.outline','Przypisz rzut','Kliknij „Wczytaj osobny PDF” i wybierz plik.',undefined,'plan');
   }
   if (find('.brief-layout')) return cue(21,'[data-guide="export-pdf"]',completed ? 'Dokumentacja gotowa':'Pobierz dokumentację',
-    completed ? 'Plik został przygotowany. Możesz zamknąć przewodnik i wrócić do pracy.' : 'Ten przycisk pobierze rzeczywisty PDF projektu. Plik pobierzesz samodzielnie.');
+    completed ? 'Plik został przygotowany. Możesz zamknąć asystenta i wrócić do pracy.' : 'Ten przycisk pobierze rzeczywisty PDF projektu. Plik pobierzesz samodzielnie.');
   if (find('.sensor-picker')) {
     const selected = find('.sensor-catalog button[aria-pressed=true]');
     if (!selected || skipped!=='sensor') return cue(12,selected ? '.sensor-catalog button[aria-pressed=true]' : '.sensor-catalog button',

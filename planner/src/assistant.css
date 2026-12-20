@@ -1,26 +1,44 @@
 @media screen {
-  .help-trigger {
-    display: flex; align-items: center; justify-content: center; flex: none; gap: 8px; position: relative;
+  .assistant-trigger, .help-trigger {
+    display: flex; align-items: center; justify-content: center; flex: none; gap: 6px; position: relative;
     min-height: 38px; width: 36px; border-radius: 9px; color: var(--muted); padding: 0;
   }
-  .help-trigger[data-enabled=true] svg, .help-heading > svg, .help-confirmation strong { color: var(--accent); }
-  .help-trigger:is(:hover, :focus-visible), .top-actions:has(.help-panel:popover-open) .help-trigger {
+  .assistant-trigger svg, .help-trigger[data-enabled=true] svg, .help-heading > svg, .help-confirmation strong { color: var(--accent); }
+  :is(.assistant-trigger,.help-trigger):is(:hover, :focus-visible), .top-actions:has(.help-panel:popover-open) .help-trigger {
     background: var(--soft); color: var(--accent);
   }
+  .app .top-actions .assistant-trigger[aria-pressed=true] { background:var(--lime); color:#000; }
+  .assistant-trigger[aria-pressed=true] svg { color:inherit; }
+  .app .top-actions :is(.assistant-trigger,.help-trigger):focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
   @media (min-width:1181px) {
-    .app .top-actions .help-trigger { width: 140px; justify-content: flex-start; padding-left: 6px; margin-right: 6px; }
-    .app .top-actions .help-trigger span { display: grid; text-align: left; gap: 2px; color: var(--ink); font-size: 13px; }
-    .help-trigger small { color: var(--muted); font-size: 11px; }
+    .app .top-actions :is(.assistant-trigger,.help-trigger) { width:auto; padding-inline:8px; color:var(--ink); }
+    .app .top-actions :is(.assistant-trigger,.help-trigger) span { display:block; font-size:13px; }
+    .app .top-actions .help-trigger { margin-right:6px; }
   }
   @media (min-width:1181px) and (max-width:1550px) {
     .app .topbar.has-project .app-name { display: none; }
   }
+  @media (min-width:721px) and (max-width:820px) {
+    .app .topbar.has-project { gap:6px; }
+    .app .topbar .workflow-navigation-actions button { width:36px; padding:0; justify-content:center; }
+    .app .topbar .workflow-navigation-actions button span { display:none; }
+  }
   @media (max-width:720px) {
     .app .topbar:not(.has-project) { flex-wrap: wrap; }
   }
+  @media (max-width:680px) {
+    /* Keep the actions and navigation together when the header wraps. */
+    .app .topbar.has-project .project-identity { flex-basis:calc(100% - 225px); }
+  }
+  @media (max-width:389px), (min-width:540px) and (max-width:600px) and (max-height:530px) {
+    .app .topbar .top-actions { gap:0; }
+    .app .topbar .top-actions :is(.assistant-trigger,.help-trigger,.quiet,.tool) { width:30px; }
+    .app .topbar .theme-switch button { width:28px; }
+    .app .topbar { column-gap:4px; }
+  }
   @media (max-width:360px) {
-    .help-trigger { width: 30px; }
-    .app .topbar { column-gap: 6px; }
+    .app .topbar.has-project { padding-inline:4px; column-gap:2px; }
+    .app .topbar .top-actions .theme-switch { margin-right:0; }
   }
 
   .app .help-panel {
@@ -88,7 +106,7 @@
   }
 }
 @media print {
-  .help-trigger, .help-panel { display: none !important; }
+  .assistant-trigger, .help-trigger, .help-panel { display: none !important; }
 }
 @media screen {
   .help-strip,.help-strip button,.app .help-panel .help-training button { display:flex; align-items:center; gap:9px; min-width:0; text-align:left }
@@ -98,7 +116,6 @@
   .help-strip .strip-tip strong,.help-strip span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
   .help-strip .strip-tip strong { flex:none; max-width:32%; color:var(--accent); font-size:13px }
   .help-strip button:hover { color:var(--ink); background:var(--hover) }
-  .help-strip .strip-train { color:var(--accent); white-space:nowrap }
   .help-strip svg { flex:none; color:var(--accent) }
   .app .help-panel .help-training { margin-top:12px; background:var(--bg); border-radius:9px; padding:6px 12px }
   .app .help-panel .help-training button { width:100%; min-height:44px; color:var(--accent) }

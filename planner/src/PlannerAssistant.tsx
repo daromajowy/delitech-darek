@@ -38,6 +38,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
   const panelId = useId();
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const assistant = useRef<HTMLButtonElement>(null);
   const [enabled, setEnabled] = useState(hintsEnabled);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind | null>(null);
@@ -114,33 +115,43 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
     } finally { setSending(false); }
   }
 
-  const title = reference ? 'Zapisano zgłoszenie' : form ? form.title : 'Asystent';
+  const title = reference ? 'Zapisano zgłoszenie' : form ? form.title : 'Pomoc';
   const Emblem = reference ? CheckCircle2 : form ? form.Icon : MessageCircleQuestionMark;
-  const train = (reset=false) => { close(); if(reset && project) navigate('rooms'); training.launch(reset); };
+  const guiding = training.start !== null;
+  function train(reset=false) {
+    panel.current?.hidePopover();
+    assistant.current?.focus({preventScroll:true});
+    if(reset && project) navigate('rooms');
+    training.launch(reset);
+  }
   return <>
-    {bar && ready && tip && training.start===null && createPortal(<aside className="help-strip" aria-label="Podpowiedź asystenta">
+    {bar && ready && tip && !guiding && createPortal(<aside className="help-strip" aria-label="Podpowiedź do bieżącego kroku">
       <button type="button" className="strip-tip" popoverTarget={panelId} title={tip.text}>
         <Lightbulb size={17}/><strong>{tip.title}</strong><span>{tip.text}</span>
       </button>
-      <button type="button" className="strip-train" onClick={()=>train()}><GraduationCap size={17}/>Za rękę</button>
       <button type="button" aria-label="Wyłącz podpowiedzi" title="Wyłącz podpowiedzi" onClick={toggle}><X size={16}/></button>
     </aside>,bar)}
-    <button type="button" className="help-trigger" data-enabled={enabled} ref={trigger} popoverTarget={panelId}
-      aria-haspopup="dialog" aria-label="Asystent i zgłoszenia" title={tip ? 'Asystent · ' + tip.title : 'Asystent i zgłoszenia · podpowiedzi wyłączone'}>
-      <MessageCircleQuestionMark aria-hidden size={21}/>
-      <span>Asystent<small>{tip ? tip.short : 'Wyłączony'}</small></span>
+    <button type="button" className="assistant-trigger" ref={assistant} disabled={!ready}
+      aria-label="Asystent" aria-pressed={guiding}
+      title={guiding ? 'Wyłącz asystenta' : training.progress ? 'Asystent · Wznów szkolenie' : 'Asystent · Prowadź mnie krok po kroku'}
+      onClick={()=>guiding ? training.exit(training.progress) : train()}>
+      <GraduationCap aria-hidden size={21}/><span>Asystent</span>
     </button>
-    <section ref={panel} id={panelId} popover="auto" role="dialog" aria-label="Asystent i zgłoszenia"
+    <button type="button" className="help-trigger" data-enabled={enabled} ref={trigger} popoverTarget={panelId}
+      aria-haspopup="dialog" aria-label="Pomoc" title={tip ? 'Pomoc i zgłoszenia · ' + tip.short : 'Pomoc i zgłoszenia · podpowiedzi wyłączone'}>
+      <MessageCircleQuestionMark aria-hidden size={21}/><span>Pomoc</span>
+    </button>
+    <section ref={panel} id={panelId} popover="auto" role="dialog" aria-label="Pomoc i zgłoszenia"
       className="help-panel" onKeyDown={e => e.stopPropagation()}
       onToggle={e => { if (e.newState === 'closed') setQuery(''); }}>
       <div className="help-heading">
         <Emblem size={22} aria-hidden/><h2>{title}</h2>
-        <button type="button" onClick={close} aria-label="Zamknij asystenta"><X size={19}/></button>
+        <button type="button" onClick={close} aria-label="Zamknij pomoc"><X size={19}/></button>
       </div>
       {reference ? <div className="help-confirmation" role="status">
         <p>Administrator otrzymał Twoje zgłoszenie.</p>
         <small>Numer zgłoszenia</small><strong>{reference}</strong>
-        <button type="button" className="outline" onClick={() => show(null)}>Wróć do asystenta</button>
+        <button type="button" className="outline" onClick={() => show(null)}>Wróć do pomocy</button>
       </div> : kind && form && draft ? <form onSubmit={e => { e.preventDefault(); void send(); }}>
         <div className="help-stage">Etap · {draft.step}</div>
         <label>{form.label}
@@ -164,7 +175,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
         </div>
       </form> : <>
         <div className="help-training">
-          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Za rękę<small>{training.progress ? 'Wznów w projekcie' : 'Prowadź mnie w projekcie'}</small></span><ChevronRight size={16}/></button>
+          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Asystent<small>{guiding ? 'Wróć do szkolenia' : training.progress ? 'Wznów w projekcie' : 'Prowadź mnie w projekcie'}</small></span><ChevronRight size={16}/></button>
           {!!training.progress && <button type="button" onClick={()=>train(true)}><RotateCcw size={15}/>Od początku</button>}
         </div>
         {training.warning && <p role="status">Nie udało się potwierdzić zapisu postępu szkolenia na koncie.</p>}

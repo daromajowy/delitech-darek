@@ -1,4 +1,4 @@
-import { Layers, SunMoon, SlidersHorizontal, Waypoints, FileText } from "lucide-react";
+import { Layers, SunMoon, SlidersHorizontal, Waypoints, FileText, GraduationCap } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
@@ -627,7 +627,7 @@ export function App() {
               <Icon name="House" />
               Projekt przykładowy
             </button>
-            {training.start===null && <button type="button" className="outline" onClick={()=>training.launch()}><Icon name="Play"/>Za rękę{training.progress ? ' · Wznów' : ''}</button>}
+            {training.start===null && <button type="button" className="outline" onClick={()=>training.launch()}><GraduationCap size={20} aria-hidden/>Asystent{training.progress ? ' · Wznów' : ''}</button>}
           </div>
           <div className="project-list">
             {projects.map((p) => (

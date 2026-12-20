@@ -1,12 +1,12 @@
 /* This layer never covers the actual control with an interactive overlay. */
 #knx-szkolenie { position:fixed;inset:0;pointer-events:none;z-index:1900;isolation:isolate;text-align:left;color:var(--ink);font:inherit }
 #knx-szkolenie .live-coach {
-  pointer-events:auto; position:fixed; box-sizing:border-box; width:282px; color:var(--ink);
-  background:var(--surface); border-radius:14px; box-shadow:0 6px 22px #10121442,0 1px 5px #10121433,inset 0 0 0 1px var(--label-edge);
+  pointer-events:auto; position:fixed; box-sizing:border-box; width:282px; color:#000;
+  background:var(--lime); border-radius:14px; box-shadow:0 6px 22px #10121442,0 1px 5px #10121433;
 }
 #knx-szkolenie .live-body {box-sizing:border-box; padding:9px 13px 12px; max-height:var(--guide-height); overflow:auto; overscroll-behavior:contain; border-radius:inherit}
 #knx-szkolenie .live-coach[data-side]::before {
-  content:""; position:absolute; pointer-events:none; background:var(--accent); width:24px; height:15px;
+  content:""; position:absolute; pointer-events:none; background:var(--lime); width:24px; height:15px;
   clip-path:polygon(0 0,100% 0,50% 100%); left:var(--guide-tip); top:100%; transform:translateX(-50%);
 }
 #knx-szkolenie .live-coach[data-side=below]::before {top:-15px;transform:translateX(-50%) rotate(180deg)}
@@ -15,20 +15,20 @@
 }
 #knx-szkolenie .live-coach[data-side=right]::before {left:-15px;transform:translateY(-50%) rotate(180deg)}
 #knx-szkolenie .live-heading,#knx-szkolenie .live-actions,#knx-szkolenie button {display:flex;align-items:center;gap:6px;min-width:0}
-#knx-szkolenie .live-heading {color:var(--accent);font-size:13px}
+#knx-szkolenie .live-heading {color:inherit;font-size:13px;gap:4px}
 #knx-szkolenie strong {white-space:nowrap;font-weight:550}
-#knx-szkolenie small {font-size:11px;color:var(--muted);margin-right:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#knx-szkolenie button {border:none;border-radius:8px;cursor:pointer;background:transparent;color:var(--muted);min-height:32px;justify-content:center;padding:5px 8px;font-size:12px;font-weight:500;box-shadow:none}
+#knx-szkolenie small {font-size:11px;color:inherit;margin-right:auto;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#knx-szkolenie button {border:none;border-radius:8px;cursor:pointer;background:transparent;color:inherit;min-height:32px;justify-content:center;padding:5px 8px;font-size:12px;font-weight:500;box-shadow:none}
 #knx-szkolenie .live-heading button {padding:4px;min-width:28px}
-#knx-szkolenie button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
-#knx-szkolenie button:hover {background:var(--hover);color:var(--ink)}
-#knx-szkolenie .live-actions .live-primary {background:var(--lime);padding:6px 13px;color:#1b230c;font-weight:550;margin-left:auto}
-#knx-szkolenie .live-actions .live-primary:hover {filter:brightness(1.09)}
-#knx-szkolenie h3 {margin:8px 0 4px;font-size:15px;line-height:1.28;color:var(--ink);font-weight:550;letter-spacing:-.2px}
-#knx-szkolenie p {margin:0 0 9px;font-size:13px;line-height:1.45;color:var(--muted)}
+#knx-szkolenie button:focus-visible {outline:2px solid #000;outline-offset:1px}
+#knx-szkolenie button:hover {background:#0001}
+#knx-szkolenie .live-actions .live-primary {background:#fff4;box-shadow:inset 0 0 0 1px #0006;padding:6px 13px;font-weight:550;margin-left:auto}
+#knx-szkolenie .live-actions .live-primary:hover {background:#fff7}
+#knx-szkolenie h3 {margin:8px 0 4px;font-size:15px;line-height:1.28;color:inherit;font-weight:550;letter-spacing:-.2px}
+#knx-szkolenie p {margin:0 0 9px;font-size:13px;line-height:1.45;color:inherit}
 .live-progress {display:flex;gap:4px;margin-top:3px}
-.live-progress i {height:3px;flex:1;background:var(--line);border-radius:8px}
-.live-progress i[data-active=true] {background:var(--lime)}
+.live-progress i {height:3px;flex:1;background:#0003;border-radius:8px}
+.live-progress i[data-active=true] {background:#000}
 #knx-szkolenie .live-coach[data-mini=true] {width:186px}
 #knx-szkolenie .live-coach[data-mini=true] .live-body {padding:4px 9px}
 .live-coach[data-mini=true] small,.live-ring:has(+.live-coach[data-mini=true]) {display:none}
