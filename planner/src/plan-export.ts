@@ -5,6 +5,7 @@ import { markerColors } from './room-colors';
 import { accessPointRoom, accessPoints, cameras } from './access-points';
 import { cameraRadius, cameraRay, sectorPath } from './camera-geometry';
 import { circuitCodes } from './circuit-plan';
+import { isRoomSensor } from './home-devices';
 import type { Project } from "./model";
 
 function pdfColor(hex: string) {
@@ -20,7 +21,7 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
     ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
       placement: c.placement, code: codes.get(c.id), colors: markerColors(r, 'circuit'), detector: false,
     }))),
-    ...(project.homeDevices ?? []).filter(d => d.kind === 'humidity' && d.placement).map(d => ({
+    ...(project.homeDevices ?? []).filter(d => isRoomSensor(d.kind) && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
     })),
     ...[...accessPoints(project), ...placedCameras].filter(ap => ap.placement).map(ap => ({

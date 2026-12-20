@@ -1,8 +1,7 @@
 import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
-import { detectorKinds } from './detector-config';
 import { useState } from 'react';
-import { Icon, Field, Check, TileText, Tool } from './components';
+import { Icon, Field, Check, Tool } from './components';
 import { removeTargets, type Project, type Room, type Scene } from './model';
 import { MAX_SCENE_ACTIONS } from './behavior';
 import { sceneChoiceLabels } from './scene-rooms';
@@ -10,7 +9,7 @@ import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
 import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
   measurementFunctions, readingDestination, setupBoost, homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, homeKinds, roomKinds, integrationKind,
-  hasLegacyRooms, projectWide, isIntegration, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
+  hasLegacyRooms, projectWide, isIntegration, isRoomSensor, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
 
@@ -120,11 +119,11 @@ export function ReadingEditor({ project, port, change, edit }: {
   </div>;
 }
 
-type PlaceHumidity = (room: Room, device: HomeDevice) => void;
+type PlaceSensor = (room: Room, device: HomeDevice) => void;
 
 function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
   pinTools: PinTools;
-  project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceHumidity;
+  project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceSensor;
 }) {
   const spec = homeCatalog[d.kind];
   const ports = homePorts(project);
@@ -188,7 +187,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
           if (!retainMountingPosition(project, d, id) && !confirm('Pozycja czujnika nie pasuje do nowego pomieszczenia. Zdjąć znacznik z rzutu i zachować ustawienia oraz strefy?')) return;
           update(item => assignMountingRoom(project, item, id));
         }}/>
-      {d.kind === 'humidity' && (installed && (installed.planArea || roomFloor(project, installed)?.plan)
+      {isRoomSensor(d.kind) && (installed && (installed.planArea || roomFloor(project, installed)?.plan)
         ? <button className="outline" type="button" onClick={() => place(installed, d)}>
           <Icon name="MapPinPlus" size={16}/>{d.placement ? 'Przesuń na rzucie' : 'Wskaż na rzucie'}
         </button>
@@ -265,13 +264,13 @@ const tileLabels: Partial<Record<HomeKind,string>> = {
   lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', ac: 'Klimatyzacja',
 };
 
-export function HomeDevicesPanel({project, room, edit, selected, select, place, pinTools, addMulti}: {
-  pinTools: PinTools; addMulti: () => void;
-  project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceHumidity;
+export function HomeDevicesPanel({project, room, edit, selected, select, place, pinTools}: {
+  pinTools: PinTools;
+  project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceSensor;
 }) {
   const devices = project.homeDevices ?? [];
-  const multi = project.points.filter(pt => pt.detector?.kind === 'multi');
-  const count = devices.length + multi.length;
+  const listed = devices.filter(d => d.kind !== 'leak');
+  const count = listed.length;
   const current = devices.find(item => item.id === selected);
   const add = (kind: HomeKind) => {
     if (devices.length >= 250) return;
@@ -285,37 +284,35 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
   };
   const tile = (kind: HomeKind) => {
     const spec = homeCatalog[kind];
-    const action = integrationKind(kind) ? 'Dodaj · ' : 'Dodaj urządzenie · ';
-    return <button type="button" className="home-tile" key={kind} title={spec.title} aria-label={action + spec.title}
-      disabled={devices.length >= 250} onClick={() => add(kind)}>
-      <Icon name={spec.icon} size={20}/><span>{tileLabels[kind] ?? spec.title}</span><Icon name="Plus" size={12}/>
+    const existing = listed.find(d => d.kind === kind && (integrationKind(kind) || mountingRoom(project,d)?.id === room?.id))
+      ?? listed.find(d => d.kind === kind);
+    const action = existing ? 'W projekcie · Otwórz · ' : integrationKind(kind) ? 'Dodaj · ' : 'Dodaj urządzenie · ';
+    return <button type="button" className="home-tile" key={kind} data-kind={kind} data-added={!!existing}
+      title={existing ? 'Otwórz · ' + homeName(existing) : spec.title} aria-label={action + spec.title}
+      disabled={!existing && devices.length >= 250} onClick={() => existing ? select(existing.id) : add(kind)}>
+      <Icon name={spec.icon} size={20}/><span>{tileLabels[kind] ?? spec.title}</span><Icon name={existing ? 'Check' : 'Plus'} size={existing ? 15 : 12}/>
     </button>;
   };
-  return <aside className="right-panel flow-context home-devices" aria-label="Urządzenia domu" key={current?.id || 'devices'}>
-    {current ? <HomeEditor pinTools={pinTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/> : <>
+  return <aside className="right-panel flow-context home-devices" aria-label={current?.kind === 'leak' ? 'Czujnik zalania' : 'Urządzenia domu'} key={current?.id || 'devices'}>
+    {current ? <>
+      <HomeEditor pinTools={pinTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/>
+      {(integrationKind(current.kind) || roomKinds.includes(current.kind)) && devices.length < 250 &&
+        <button className="quiet full" type="button" onClick={() => add(current.kind)}>
+          <Icon name="Plus" size={15}/>{integrationKind(current.kind) ? 'Dodaj kolejną integrację tego typu' : 'Dodaj kolejne urządzenie tego typu'}
+        </button>}
+    </> : <>
       <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{count}</span></header>
       <h4>Integracje projektu</h4>
       <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
       <div className="home-grid integration-grid">{homeKinds.filter(integrationKind).map(tile)}</div>
       <h4>Urządzenia i czujniki</h4>
-      <div className="home-grid room-device-grid">
-        <button type="button" className="home-tile" onClick={addMulti} title={detectorKinds.multi.label} disabled={!room || project.points.length >= 500} aria-label={'Dodaj · ' + detectorKinds.multi.label}>
-          <Icon name={detectorKinds.multi.icon}/><span><TileText text={detectorKinds.multi.label}/></span><Icon name="Plus" size={12}/>
-        </button>{roomKinds.map(tile)}
-      </div>
+      <div className="home-grid room-device-grid">{roomKinds.map(tile)}</div>
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
-      <div className="home-list">{devices.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
+      <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
         <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {d.kind === 'monitoring' ? 'Kamery · ' + (d.cameras?.length ?? 0) : isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
         {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}
-      {multi.map(pt => {
-        const owner = project.rooms.find(r => r.id === pt.roomId);
-        return <button key={pt.id} type="button" className="quiet" onClick={() => select(pt.id)}>
-          <Icon name="ScanEye" size={18}/><span>{pt.code} · {pt.name || detectorKinds.multi.label}
-            <small>{owner && zoneName(owner)} · {pt.placement ? 'Na rzucie' : 'Bez pozycji'} · Ustawienia i reguły</small>
-          </span><Icon name="ChevronRight" size={15}/>
-        </button>;
-      })}</div>
+      </div>
     </>}
   </aside>;
 }

@@ -6,6 +6,7 @@ import { Icon } from './components';
 import { categoryLabels, type CircuitSource } from './circuit-plan';
 import { circuitIcon } from './circuit-catalog';
 import { detectorKinds } from './detector-config';
+import { homeCatalog, isRoomSensor } from './home-devices';
 import { normalizedDrop, type FloorPlan, type Placement, type Room } from './model';
 import { markerColors } from './room-colors';
 import { roomLabelPosition } from './room-geometry';
@@ -15,8 +16,8 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
   const { drag, hover } = tools;
   const target = rooms.find(r => r.id === hover);
   const item = drag && rooms.find(r => r.id === drag.roomId)?.circuits.find(c => c.id === drag.circuitId);
-  const sensor = drag?.sensor && (drag.sensor.kind === 'humidity'
-    ? { label: 'Czujnik wilgotności', icon: 'Droplets' } : detectorKinds[drag.sensor.kind]);
+  const sensor = drag?.sensor && (isRoomSensor(drag.sensor.kind)
+    ? { label: homeCatalog[drag.sensor.kind].title, icon: homeCatalog[drag.sensor.kind].icon } : detectorKinds[drag.sensor.kind]);
   return createPortal(<DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
     {drag && <div className="circuit-ghost" data-valid={!!target}>
       <Icon name={sensor?.icon ?? circuitIcon(item ?? drag)} size={18}/>{target?.name || item?.name || sensor?.label || drag.control || categoryLabels[drag.kind]}
@@ -88,7 +89,7 @@ export function CircuitPin({ source, name, code, position: pos, room, tools, sca
   const label = `${code} · ${name} · ${room.name}`;
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
-  const icon = sensor ? sensor.kind === 'humidity' ? 'Droplets' : detectorKinds[sensor.kind].icon : circuitIcon(source);
+  const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
   const content = <><Icon name={icon} size={14}/><span>{code}</span></>;
   if (!tools) return <span className="circuit-pin" data-home-id={sensor?.id} style={style} role="img" aria-label={label}>{content}</span>;
   return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}

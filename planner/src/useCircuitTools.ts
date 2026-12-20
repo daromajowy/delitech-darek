@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { addHomeDevice, assignMountingRoom, mountingRoom } from './home-devices';
-import { circuitCodes, createRoomCircuit, humiditySource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
+import { addHomeDevice, assignMountingRoom, isRoomSensor, mountingRoom } from './home-devices';
+import { circuitCodes, createRoomCircuit, roomSensorSource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
 import { addControlPoint, numberPlacedCircuits, type Placement, type Project, type Room } from './model';
 
 type Selection = CircuitSource & { rename?: boolean; parameters?: boolean };
@@ -15,9 +15,9 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   const [notice, setNotice] = useState('');
   const current = selection?.roomId === room?.id ? selection : undefined;
   const item = room?.circuits.find(c => c.id === current?.circuitId);
-  const sensor = current?.sensor && current.sensor.kind !== 'humidity'
+  const sensor = current?.sensor && !isRoomSensor(current.sensor.kind)
     ? project.points.find(pt => pt.id === current.sensor?.id && pt.detector?.kind === current.sensor?.kind && pt.roomId === room?.id)
-    : project.homeDevices?.find(d => d.kind === 'humidity' && d.id === current?.sensor?.id && mountingRoom(project, d)?.id === room?.id);
+    : project.homeDevices?.find(d => d.kind === current?.sensor?.kind && d.id === current?.sensor?.id && mountingRoom(project, d)?.id === room?.id);
   const codes = circuitCodes(project);
 
   function cancel() {
@@ -58,7 +58,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       return;
     }
     const { room: destination, position } = result;
-    if (source.sensor && source.sensor.kind !== 'humidity') {
+    if (source.sensor && !isRoomSensor(source.sensor.kind)) {
       const { id, kind } = source.sensor;
       const draft = { ...project, points: [...project.points] };
       const point = id ? project.points.find(pt => pt.id === id) : addControlPoint(draft, destination.id, undefined, kind);
@@ -72,10 +72,10 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       setNotice(`${point.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : point.name}`);
       return;
     }
-    if (source.sensor) {
-      const id = source.sensor.id;
+    if (source.sensor && isRoomSensor(source.sensor.kind)) {
+      const { id, kind } = source.sensor;
       const draft = { ...project, homeDevices: [...(project.homeDevices ?? [])] };
-      const device = id ? draft.homeDevices.find(d => d.id === id) : addHomeDevice(draft, 'humidity', destination);
+      const device = id ? draft.homeDevices.find(d => d.id === id) : addHomeDevice(draft, kind, destination);
       if (!device) return;
       if (!id) device.channels[0].access = 'read';
       edit(p => {
@@ -89,7 +89,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
           sensor.placement = position;
         }
       });
-      select(humiditySource(destination, device.id));
+      select(roomSensorSource(destination, kind, device.id));
       setNotice(`${device.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujnik'}`);
       return;
     }

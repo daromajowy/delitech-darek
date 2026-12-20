@@ -282,48 +282,44 @@
   .app :is(.scenes-sidebar-heading,.control-sidebar-heading,.room-sidebar-heading) h3 { margin:0; font-size:17px; }
   .app .scenes-sidebar-heading .quiet { color:var(--accent); min-height:30px; padding:0; }
   .app :is(.control-sidebar-content,.scenes-sidebar-content,.room-sidebar-content) { scrollbar-width:thin; scrollbar-color:var(--thumb) transparent; overflow-y:auto; min-height:0; }
-  .app .scene-shortcuts {
-    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-bottom:10px;
+  .app .scene-shortcuts { margin-bottom:10px; }
+  .app .functions-scenes .scene-tile > span {
+    display:flex; flex:none; align-items:baseline; gap:3px; max-width:100%; font-weight:400; white-space:nowrap;
   }
-  .app .scene-shortcuts button {
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-    min-width:0; min-height:56px; padding:6px 3px; gap:4px; border-radius:8px;
-    border:1px solid var(--line); background:var(--tile); color:var(--ink);
-    text-align:center; font-size:12px; font-weight:400; line-height:1.2;
-  }
-  .app .scene-shortcuts button > span {
-    display:flex; align-items:baseline; gap:3px; max-width:100%;
-  }
-  .app .scene-shortcuts bdi {
+  .app .functions-scenes .scene-tile bdi {
     min-width:0; white-space:normal; overflow-wrap:anywhere; overflow:hidden;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
   }
-  .app .scene-shortcuts button:hover { border-color:var(--active-border); color:var(--accent); }
-  .app .scene-shortcuts button[aria-pressed=true] { border-color:var(--lime); background:var(--lime); color:#171c0d; }
-  .app .scene-shortcuts button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
+  .app .functions-scenes .scene-tile:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
+  @media (max-width:380px) {
+    .app .functions-scenes .scene-tile .scene-tile-state { top:3px; right:3px; line-height:1; }
+  }
   .app .function-panel .function-overview { display:block; height:auto; }
   .app .function-panel .functions-heading { display:grid; gap:6px; margin-bottom:13px; }
-  .app .function-panel :is(.room-function-buttons,.circuit-grid) {
+  .app .function-panel :is(.room-function-buttons,.circuit-grid),
+  .app .functions-scenes :is(.scene-shortcuts,.scene-ideas) {
     display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); overflow:visible; gap:6px; padding:0;
   }
-  .app .function-panel .circuit-tile {
+  .app .function-panel .circuit-tile, .app .functions-scenes .scene-tile {
     display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
     background:var(--tile); border:1px solid var(--line); color:var(--ink); font-size:11px; line-height:1.22;
     gap:6px; position:relative; border-radius:8px; padding:10px 3px 7px; min-height:75px; min-width:0;
-    touch-action:none; user-select:none; cursor:grab; overflow-wrap:anywhere;
+    user-select:none; overflow-wrap:anywhere;
   }
+  .app .function-panel .circuit-tile { touch-action:none; cursor:grab; }
   .app .function-panel .circuit-tile > svg:first-child { position:absolute; top:5px; left:3px; color:var(--muted); opacity:.65; }
   .app .function-panel .circuit-tile > svg:nth-child(2) { flex:none; }
   .app .function-panel .circuit-tile strong {
     font-weight:400; max-width:100%; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
   }
   .app .function-panel .circuit-tile small { display:flex; align-items:center; gap:4px; font-size:10px; color:var(--muted); }
-  .app .function-panel .function-summary small {
+  .app .function-panel .function-summary small, .app .functions-scenes .scene-tile-state {
     position:absolute; top:5px; right:5px; font-size:10px; justify-content:center; min-width:14px; color:var(--accent);
   }
   .app .function-panel .circuit-choice { background:var(--bg); min-height:89px; }
   .app .function-panel .circuit-choice > svg:nth-child(2),.app .circuit-tile small[data-placed=true] { color:var(--accent); }
-  .app .function-panel .circuit-tile:is(:hover,[aria-expanded=true]) { border-color:var(--lime); background:var(--soft); color:var(--accent); }
+  .app .function-panel .circuit-tile:is(:hover,[aria-expanded=true]),
+  .app .functions-scenes .scene-tile:is(:hover:not(:disabled),[aria-pressed=true]) { border-color:var(--lime); background:var(--soft); color:var(--accent); }
   .app .function-panel .circuit-tile[data-dragging=true] { opacity:.48; }
   .circuit-list-title { display:flex; justify-content:space-between; align-items:baseline; gap:5px; margin:17px 0 10px; }
   .app .circuit-list-title h3,.app .function-panel .circuit-editor h3 { margin:0; font-size:15px; }
@@ -373,7 +369,7 @@
   .app .plan-sheet :is(.circuit-pin,.plan-marker):focus-visible {
     outline:2px dashed #fff; outline-offset:2px; box-shadow:0 0 0 5px #182020; z-index:4;
   }
-  .app .function-panel .function-summary:last-child:nth-child(4n + 3) { grid-column:span 2; }
+  .app .function-panel .circuit-tile[data-sensor=multi] strong { -webkit-line-clamp:3; }
   .app .function-panel .function-summary:last-child:nth-child(4n + 1) {
     grid-column:1 / -1; flex-direction:row; min-height:40px; padding:6px 24px;
   }
@@ -408,8 +404,9 @@
   .app .plan-canvas.placing .room-outline { cursor:crosshair; }
   @media(max-width:720px) {
     .app .plan-stage > .function-panel { padding:10px; }
-    .app .function-panel :is(.room-function-buttons,.circuit-grid) { gap:4px; }
-    .app .function-panel .circuit-tile { font-size:10px; padding:11px 1px 5px; }
+    .app .function-panel :is(.room-function-buttons,.circuit-grid),
+    .app .functions-scenes :is(.scene-shortcuts,.scene-ideas) { gap:4px; }
+    .app .function-panel .circuit-tile, .app .functions-scenes .scene-tile { font-size:10px; padding:11px 1px 5px; }
     .app .circuit-pin { padding:5px; }
     .app .circuit-pin:not([aria-pressed=true]) span { display:none; }
   }

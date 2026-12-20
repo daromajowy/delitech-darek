@@ -17,7 +17,8 @@ import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
-import { detectorSource, humiditySource, isFunctionDetector } from './circuit-plan';
+import { detectorSource, roomSensorSource, isFunctionDetector } from './circuit-plan';
+import { homeCatalog, isRoomSensor } from './home-devices';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { clickPosition, closesOutline, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
@@ -491,8 +492,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
             {project.homeDevices?.map(d => {
               const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
-              if (d.kind !== 'humidity' || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
-              return <CircuitPin key={d.id} source={humiditySource(owner, d.id)} name={d.name || 'Czujnik wilgotności'} code={d.code}
+              if (!isRoomSensor(d.kind) || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
+              return <CircuitPin key={d.id} source={roomSensorSource(owner, d.kind, d.id)} name={d.name || homeCatalog[d.kind].title} code={d.code}
                 position={d.placement} room={owner} tools={circuits} scale={scale}/>;
             })}
             {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}

@@ -7,13 +7,13 @@ import { simulateDetector, simulateManual, type DetectorContext, type DetectorSi
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Destination } from './assistant';
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { humiditySource, multiSource } from './circuit-plan';
+import { roomSensorSource } from './circuit-plan';
 import { CircuitPalette } from './CircuitPalette';
 import { CircuitOverlay } from './CircuitCanvas';
 import { HomeDevicesPanel, HomeSceneActions } from './HomeDevices';
 import { type ReadingContext, simulateReading, cancelReturn } from './detector-behavior';
 import { affectedRoomIds } from './scene-rooms';
-import { homePort, homePorts, canWrite, legacyKind, legacyLabel, projectWide } from './home-devices';
+import { homePort, homePorts, canWrite, legacyKind, legacyLabel, projectWide, isRoomSensor, mountingRoom, homeName } from './home-devices';
 import { useCircuitTools, type CircuitTools } from './useCircuitTools';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
@@ -97,6 +97,7 @@ export function ProjectFlow(props: FlowProps) {
   const setDetails = (open: boolean) => setInspectors(previous => ({ ...previous, [panel]: open }));
   const [tools, setTools] = useState<'scenes' | 'home' | 'functions'>('functions');
   const [homeId, setHomeId] = useState('');
+  const leakEditor = tools === 'home' && project.homeDevices?.find(d => d.id === homeId && d.kind === 'leak');
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   useLayoutEffect(() => {
     if (step !== 1) {
@@ -107,6 +108,7 @@ export function ProjectFlow(props: FlowProps) {
   const currentScene = project.scenes.find(s => s.id === sceneId) ?? project.scenes[0];
   const editingScene = step === 1 && tools === 'scenes' ? currentScene : undefined;
   const chooseRoom = (id: string) => {
+    if (leakEditor) setTools('functions');
     setRoomId(id);
     setPointId('');
     if (step === 0 && id && !project.rooms.some(r => r.id === id)) setProperties(true);
@@ -139,6 +141,9 @@ export function ProjectFlow(props: FlowProps) {
       go(2);
       return;
     }
+    const leak = project.homeDevices?.find(d => d.id === id && d.kind === 'leak');
+    const owner = leak && mountingRoom(project, leak);
+    if (owner) setRoomId(owner.id);
     setHomeId(id); setTools('home'); setDetails(true);
   };
   const pinTools = useIntegrationPins(project, floor, edit, step === 1 && tools === 'home' && details ? homeId : '', openHome);
@@ -235,8 +240,8 @@ export function ProjectFlow(props: FlowProps) {
     canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}`}>
     {step === 1 && details && <div className="stage-toolbar">
       <div className="view-switch">
-        <button data-guide="functions" aria-pressed={tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
-        <button data-guide="home" aria-pressed={tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
+        <button data-guide="functions" aria-pressed={tools === 'functions' || !!leakEditor} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
+        <button data-guide="home" aria-pressed={tools === 'home' && !leakEditor} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
         <button data-guide="scenes" aria-pressed={tools === 'scenes'} onClick={() => setTools('scenes')}><Icon name="Clapperboard" size={16}/>Sceny</button>
       </div>
     </div>}
@@ -256,12 +261,17 @@ export function ProjectFlow(props: FlowProps) {
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
     </aside>}
-    {step === 1 && details && tools === 'home' && <HomeDevicesPanel pinTools={pinTools} addMulti={() => {
-      if (room) { showFunctions(); circuits.put(multiSource(room), room.id); }
-    }} project={project} edit={edit} room={room} selected={homeId} select={openHome}
-      place={(owner, device) => {
+    {step === 1 && details && tools === 'home' && <HomeDevicesPanel pinTools={pinTools}
+      project={project} edit={edit} room={room} selected={homeId} select={id => {
+        if (id || !leakEditor) return openHome(id);
         showFunctions();
-        circuits.select(humiditySource(owner, device.id));
+        const owner = mountingRoom(project, leakEditor);
+        if (owner) circuits.select(roomSensorSource(owner, 'leak', leakEditor.id));
+      }}
+      place={(owner, device) => {
+        if (!isRoomSensor(device.kind)) return;
+        showFunctions();
+        circuits.select(roomSensorSource(owner, device.kind, device.id));
         circuits.startPlacing();
       }}/>}
     {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
@@ -291,6 +301,10 @@ function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sce
       <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
     </> : <><p className="empty-inline">Najpierw dodaj pomieszczenie na tej kondygnacji.</p>
       <button className="outline full" onClick={() => go(0)}>Wróć do przestrzeni</button></>}
+    {project.homeDevices?.filter(d => d.kind === 'leak' && !mountingRoom(project,d)).map(d =>
+      <button key={d.id} className="outline full" type="button" onClick={() => openHome(d.id)}>
+        <Icon name="Waves" size={16}/>{homeName(d)} · Przypisz pomieszczenie
+      </button>)}
     <button className="outline full" type="button" onClick={() => openHome('')}><Icon name="Network" size={16}/>Integracje całego projektu</button>
     <details className="flow-details"><summary>Pozostałe integracje<Icon name="ChevronDown" size={16}/></summary>{project.integrations.filter(i => !legacyKind(i.name) || i.enabled || i.model || i.notes).map(i => <div className="integration-config" key={i.id}><Check label={legacyLabel(i.name)} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>
   </section><aside hidden={mode !== "scenes"} ref={scenesSidebar} className="right-panel flow-context functions-scenes" aria-label="Sceny i ich działania">

@@ -8,6 +8,18 @@ import { newScene, sceneTemplates, type Project, type Room, type Scene } from '.
 
 type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
 
+function SceneTileContent({ icon, name, ordinal, scene }: {
+  icon: string; name: string; ordinal?: string; scene?: Scene;
+}) {
+  return <>
+    <Icon name={icon} size={21}/>
+    <span><bdi>{name}</bdi>{ordinal && <> {ordinal}</>}</span>
+    <small className="scene-tile-state" aria-hidden="true">
+      {scene ? scene.actions.length : <Icon name="Plus" size={12}/>}
+    </small>
+  </>;
+}
+
 function showCard(card: HTMLElement) {
   const viewport = card.closest<HTMLElement>('.scenes-sidebar-content');
   if (viewport && getComputedStyle(viewport).overflowY !== 'visible') {
@@ -104,10 +116,10 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
         const label = labels.get(scene.id)?.trim() || 'Bez nazwy';
         // Keep the number visible even if a long scene name needs to be clipped.
         const ordinal = sceneHeading(project, scene).slice(scene.name.length).trim();
-        return <button key={scene.id} type="button" aria-pressed={scene.id === expanded}
+        return <button key={scene.id} type="button" className="scene-tile" aria-pressed={scene.id === expanded}
+          aria-description={`Liczba działań · ${scene.actions.length}`}
           aria-controls={`${id}-${scene.id}`} aria-label={label} title={label} onClick={() => activate(scene, false)}>
-          <Icon name={scene.icon} size={18}/>
-          <span><bdi>{scene.name.trim() || 'Bez nazwy'}</bdi>{ordinal && <> {ordinal}</>}</span>
+          <SceneTileContent scene={scene} icon={scene.icon} name={scene.name.trim() || 'Bez nazwy'} ordinal={ordinal}/>
         </button>;
       })}
     </div>}
@@ -128,8 +140,20 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
         {room && <>
           <div className="scene-ideas">{sceneIdeas.map(idea => {
             const existing = project.scenes.find(s => sceneIdeaName(s.name) === idea.name && sceneRoomIds(project, s).includes(room.id));
-            return <button type="button" key={idea.name} className={`scene-idea ${existing ? 'has-scene' : ''}`} aria-label={`${existing ? 'Otwórz' : 'Dodaj'} scenę ${idea.name}`} title={existing ? 'Scena już dodana — otwórz jej funkcje' : idea.description} disabled={!existing && project.scenes.length >= 100} onClick={e => existing ? activate(existing, false) : add(idea.name, idea.icon, e.currentTarget)}><span className="scene-symbol"><Icon name={idea.icon} size={20}/></span><strong>{idea.name}</strong><small className="scene-tile-state" aria-hidden="true"><Icon name={existing ? 'Check' : 'Plus'} size={10}/>{existing ? 'Dodana' : 'Dodaj'}</small></button>;
-          })}<button type="button" className="scene-idea" aria-label="Dodaj własną scenę" disabled={project.scenes.length >= 100} onClick={e => add('Nowa scena', 'Sparkles', e.currentTarget, true)}><span className="scene-symbol"><Icon name="Plus" size={20}/></span><strong>Własna</strong><small className="scene-tile-state" aria-hidden="true">Dodaj</small></button></div>
+            return <button type="button" key={idea.name} className={`scene-idea scene-tile ${existing ? 'has-scene' : ''}`}
+              aria-label={`${existing ? 'Otwórz' : 'Dodaj'} scenę ${idea.name}`}
+              aria-description={existing ? `Liczba działań · ${existing.actions.length}` : idea.description}
+              title={existing ? 'Scena już dodana — otwórz jej funkcje' : idea.description}
+              disabled={!existing && project.scenes.length >= 100}
+              onClick={e => existing ? activate(existing, false) : add(idea.name, idea.icon, e.currentTarget)}>
+              <SceneTileContent scene={existing} icon={idea.icon} name={idea.name}/>
+            </button>;
+          })}
+            <button type="button" className="scene-idea scene-tile" aria-label="Dodaj własną scenę"
+              disabled={project.scenes.length >= 100} onClick={e => add('Nowa scena', 'Sparkles', e.currentTarget, true)}>
+              <SceneTileContent icon="Pencil" name="Własna"/>
+            </button>
+          </div>
           <div className="row scene-add"><select aria-label="Więcej scen" value="" disabled={project.scenes.length >= 100} onChange={e => { const template = sceneTemplates[Number(e.target.value)]; if (e.target.value && template) add(template[0], template[1], e.currentTarget); }}><option value="">Więcej scen…</option>{sceneTemplates.map((t, i) => <option key={t[0]} value={i}>{t[0]}</option>)}</select></div>
         </>}
       </div>

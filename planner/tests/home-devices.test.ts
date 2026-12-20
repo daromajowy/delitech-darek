@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addControlPoint, detachDocument, exampleProject, newScene, normalizeProject, removeTargets, targets } from '../src/model';
 import { conflictingPlacements, roomFloor, setFloorPlan } from '../src/floors';
 import { accessPointRoom, accessPoints, putAccessPoint } from '../src/access-points';
-import { humiditySource, multiSource, resolveCircuitDrop } from '../src/circuit-plan';
+import { circuitChoices, humiditySource, multiSource, resolveCircuitDrop, roomSensorSource } from '../src/circuit-plan';
 import { homeTitle, integrationKind, moveIntegrationToProject, pointReadings, projectWide, roomKinds, setReadingRule } from '../src/home-devices';
 import { addHomeDevice, assignMountingRoom, canWrite, defaultRule, homeCatalog, homeDetails, homePorts, homeQuestions, retainMountingPosition, type HomeKind } from '../src/home-devices';
 import { actionProblem, reviewItems, simulate } from '../src/behavior';
@@ -56,7 +56,7 @@ test('moving an older ventilation system preserves the device ID, user text, com
 test('retired items remain readable with positions and controls but cannot be chosen from the palette', () => {
   const {p, a} = planFixture();
   assert.ok(roomKinds.includes('temperature'));
-  for (const kind of ['humidity','co2','valve'] as const) {
+  for (const kind of ['humidity','leak','co2','valve'] as const) {
     assert.equal(roomKinds.includes(kind), false);
     const device = addHomeDevice(p,kind,a);
     device.channels[0].access = kind === 'valve' ? 'write' : 'read';
@@ -156,6 +156,43 @@ function planFixture() {
   const position = { ...plan, x: .75, y: .25 };
   return { p, a, b, floor, meter, scene, plan, position };
 }
+
+test('a leak tile creates a reading rather than a generic circuit and legacy circuits are still editable', () => {
+  const { p, a, b, meter, position } = planFixture();
+  for (const category of ['Ochrona i dostęp', 'Pozostałe'] as const) {
+    assert.ok(!circuitChoices(category).includes('Czujnik zalania'));
+    assert.ok(circuitChoices(category, 'Czujnik zalania').includes('Czujnik zalania'));
+  }
+  const source = roomSensorSource(a, 'leak');
+  assert.deepEqual(resolveCircuitDrop([a,b],source,position,p), { room: b, position });
+  assert.ok('error' in resolveCircuitDrop([a,b],{...source,kind:'Klimat'},position,p));
+  assert.ok('error' in resolveCircuitDrop([a,b],roomSensorSource(a,'leak',meter.id),a.planArea!,p));
+  const device = addHomeDevice(p,'leak',b);
+  const existing = roomSensorSource(b,'leak',device.id);
+  assert.deepEqual(resolveCircuitDrop([a,b],existing,position,p), {room:b,position});
+  assert.ok('error' in resolveCircuitDrop([a,b],existing,{...position,x:.3},p));
+  assert.ok('error' in resolveCircuitDrop([a,b],existing,{...position,page:2},p));
+  assert.ok('error' in resolveCircuitDrop([a,b],humiditySource(b,device.id),position,p));
+  const full = { ...p, homeDevices: Array(250).fill(device) };
+  assert.ok('error' in resolveCircuitDrop([a,b],source,position,full));
+  assert.ok('room' in resolveCircuitDrop([a,b],existing,position,full));
+});
+
+test('leak placement and scene rule survive reopening, and removing the PDF clears only the pin', () => {
+  const { p, b, position, scene } = planFixture();
+  const d = addHomeDevice(p, 'leak', b);
+  d.channels[0].access = 'read';
+  const port = homePorts(p).find(c => c.device === d)!;
+  d.channels[0].rule = defaultRule(port, scene.id);
+  d.placement = position;
+  const saved = normalizeProject(p);
+  const leak = saved.homeDevices!.find(device => device.id === d.id)!;
+  assert.deepEqual(leak, d);
+  detachDocument(saved, position.documentId);
+  assert.equal(leak.placement, undefined);
+  assert.equal(leak.locationRoomId, b.id);
+  assert.equal(leak.channels[0].rule?.sceneId, scene.id);
+});
 
 test('humidity can be dropped into another room only when creating a sensor', () => {
   const { p, a, b, meter, position } = planFixture();

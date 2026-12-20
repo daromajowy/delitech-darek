@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Field, Icon, Select, TileText, Tool } from './components';
-import { homeCatalog, mountingRoom, type HomeDevice } from './home-devices';
+import { homeCatalog, isRoomSensor, mountingRoom, type HomeDevice } from './home-devices';
 import { changeContact, detectorKinds, isContact } from './detector-config';
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
-import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, humiditySource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
+import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
@@ -14,28 +14,31 @@ import type { CircuitTools } from './useCircuitTools';
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
 
 function DetectorTile({ room, tools, detector, count, disabled }: Pick<Props, 'room' | 'tools'> & {
-  detector: 'window' | 'presence'; count: number; disabled: boolean;
+  detector: 'window' | 'presence' | 'multi' | 'leak'; count: number; disabled: boolean;
 }) {
-  const source = detectorSource(room, detector);
-  const label = detector === 'window' ? 'Kontaktron' : detectorKinds.presence.label;
+  const source = detector === 'leak' ? roomSensorSource(room, detector) : detectorSource(room, detector);
+  const label = detector === 'window' ? 'Kontaktron' : detector === 'leak' ? homeCatalog.leak.title : detectorKinds[detector].label;
+  const icon = detector === 'leak' ? homeCatalog.leak.icon : detectorKinds[detector].icon;
   const drag = useDraggable({ id: 'new-detector-' + detector, data: { circuit: source }, disabled });
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className="circuit-tile function-summary" data-sensor={detector} data-dragging={drag.isDragging}
     disabled={disabled} aria-label={'Dodaj · ' + label} title={label + ' · Kliknij lub przeciągnij na rzut.'}
     onClick={() => tools.put(source, room.id)}>
-    <Icon name="GripVertical" size={12}/><Icon name={detectorKinds[detector].icon} size={21}/>
-    <strong>{label}</strong><small>{count || <Icon name="Plus" size={12}/>}</small>
+    <Icon name="GripVertical" size={12}/><Icon name={icon} size={21}/>
+    <strong><TileText text={label}/></strong><small>{count || <Icon name="Plus" size={12}/>}</small>
   </button>;
 }
 
 function SensorTile({ room, tools, device, kind, disabled }: Pick<Props, 'room' | 'tools'> & {
-  device?: HomeDevice | Point; kind?: 'Oświetlenie' | 'Klimat'; disabled?: boolean;
+  device?: HomeDevice | Point; kind?: 'Oświetlenie' | 'Klimat' | 'Ochrona i dostęp' | 'Pozostałe'; disabled?: boolean;
 }) {
   const detector = device && 'detector' in device ? device.detector?.kind : undefined;
-  const source = !device ? multiSource(room, undefined, kind) : isFunctionDetector(detector)
-    ? detectorSource(room, detector, device.id) : humiditySource(room, device.id);
-  const { label, icon } = !device || detector ? detectorKinds[detector ?? 'multi']
-    : { label: homeCatalog.humidity.title, icon: homeCatalog.humidity.icon };
+  const reading = device && 'kind' in device && isRoomSensor(device.kind) ? device.kind
+    : kind === 'Ochrona i dostęp' || kind === 'Pozostałe' ? 'leak' : undefined;
+  const source = reading ? roomSensorSource(room, reading, device?.id) : isFunctionDetector(detector)
+    ? detectorSource(room, detector, device?.id) : multiSource(room, undefined, kind && offersMulti(kind) ? kind : undefined);
+  const { label, icon } = reading ? { label: homeCatalog[reading].title, icon: homeCatalog[reading].icon }
+    : detectorKinds[detector ?? 'multi'];
   const drag = useDraggable({ id: 'circuit-sensor-' + (device?.id ?? kind), data: { circuit: source }, disabled });
   const selected = !!device && tools.sensor?.id === device.id;
   const title = device ? `${device.code} · ${device.name} · ${device.placement ? 'Na rzucie' : 'Bez pozycji'}` : 'Dodaj · ' + label;
@@ -83,12 +86,15 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
 
 export function CircuitPalette({ project, room, edit, tools, openHome }: Props & { openHome: (id: string) => void }) {
   const { current, item, sensor } = tools;
-  const humidity = (project.homeDevices ?? []).filter(d => d.kind === 'humidity' && mountingRoom(project, d)?.id === room.id);
+  const readings = (project.homeDevices ?? []).filter(d => isRoomSensor(d.kind) && mountingRoom(project, d)?.id === room.id);
+  const leakCount = readings.filter(d => d.kind === 'leak').length;
+  const devicesFull = (project.homeDevices?.length ?? 0) >= 250;
   const detectors = project.points.filter(pt => pt.roomId === room.id && isFunctionDetector(pt.detector?.kind));
   const multiCount = detectors.filter(pt => pt.detector?.kind === 'multi').length;
-  const sensors = [...humidity, ...detectors];
+  const sensors = [...readings, ...detectors];
   const devices = [...room.circuits, ...sensors];
   const detector = sensor && 'detector' in sensor ? sensor.detector : undefined;
+  const leak = sensor && 'kind' in sensor && sensor.kind === 'leak';
   const full = project.points.length >= 500;
   const kind = current?.kind;
   const integrated = kind && isIntegration(kind);
@@ -136,14 +142,17 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     </div>
     <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
       {categories.filter(k => k !== 'Pozostałe').map(kind => <Tile key={kind} kind={kind} room={room} tools={tools}
-        extra={kind === 'Klimat' ? humidity.length + multiCount : kind === 'Oświetlenie' ? multiCount : 0}/>)}
+        extra={kind === 'Klimat' ? readings.length - leakCount + multiCount : kind === 'Oświetlenie' ? multiCount : kind === 'Ochrona i dostęp' ? leakCount : 0}/>)}
       <DetectorTile detector="window" room={room} tools={tools} disabled={full}
         count={detectors.filter(pt => isContact(pt.detector?.kind)).length}/>
       <DetectorTile detector="presence" room={room} tools={tools} disabled={full}
         count={detectors.filter(pt => pt.detector?.kind === 'presence').length}/>
+      <DetectorTile detector="multi" room={room} tools={tools} disabled={full} count={multiCount}/>
+      <DetectorTile detector="leak" room={room} tools={tools} disabled={devicesFull} count={leakCount}/>
       <Tile kind="Pozostałe" room={room} tools={tools}/>
     </div>
     {full && <small className="field-warning">W projekcie jest już 500 punktów.</small>}
+    {devicesFull && <small className="field-warning">W projekcie jest już 250 urządzeń.</small>}
     {kind && !item && !sensor && <div className="circuit-editor circuit-add" ref={editor}>
       <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia funkcji" onClick={() => tools.select()}/></div>
       <p className="small muted">{canPlace ? 'Kliknij lub przeciągnij na rzut.' : 'Kliknij kafelek, aby dodać do pomieszczenia.'}
@@ -151,6 +160,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       <div className="circuit-presets" role="group" aria-label={`Dodaj · ${kind}`}>
         {circuitChoices(kind).map(control => <CircuitPreset key={control} kind={kind} control={control} room={room} tools={tools}/>)}
         {offersMulti(kind) && <SensorTile room={room} tools={tools} kind={kind} disabled={full}/>}
+        {(kind === 'Ochrona i dostęp' || kind === 'Pozostałe') && <SensorTile room={room} tools={tools} kind={kind} disabled={devicesFull}/>}
       </div>
     </div>}
     <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{devices.length}</span></h3>
@@ -161,9 +171,9 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       {sensors.map(d => <SensorTile key={d.id} device={d} room={room} tools={tools}/>)}
     </div>
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
-      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog.humidity.title)}</h3>
+      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
-      <small className="muted">{room.name} · {!detector ? 'Wilgotność względna (%)' : detector.kind === 'multi'
+      <small className="muted">{room.name} · {leak ? 'Wykrycie zalania' : !detector ? 'Wilgotność względna (%)' : detector.kind === 'multi'
         ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : isContact(detector.kind) ? 'Otwarcie · Zamknięcie' : 'Obecność · Brak obecności'}</small>
       {detector && isContact(detector.kind) && <div className="circuit-presets" role="group" aria-label="Miejsce montażu kontaktronu">
         {(['window','door'] as const).map(type => <button key={type} className="outline circuit-preset" type="button"

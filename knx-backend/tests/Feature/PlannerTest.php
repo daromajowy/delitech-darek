@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PlannerTest extends TestCase
@@ -889,11 +890,20 @@ class PlannerTest extends TestCase
         $this->save($p)->assertUnprocessable();
     }
 
-    public function test_humidity_marker_is_saved_in_history_and_detaching_the_plan_keeps_the_reading_rule(): void
+    #[TestWith(['humidity'])]
+    #[TestWith(['leak'])]
+    public function test_sensor_marker_is_saved_in_history_and_detaching_the_plan_keeps_the_reading_rule(string $kind): void
     {
         $p = $this->save($this->homePayload())->assertOk()->json('project');
         $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
-        $i = array_search('humidity', array_column($p['homeDevices'], 'kind'), true);
+        $i = array_search($kind, array_column($p['homeDevices'], 'kind'), true);
+        $this->assertNotFalse($i);
+        if ($kind === 'leak') {
+            $p['homeDevices'][$i]['channels'][0]['rule'] = [
+                'direction' => 'above', 'threshold' => 1, 'hold' => 0, 'hysteresis' => 0,
+                'clear' => 'keep', 'sceneId' => $p['scenes'][0]['id'],
+            ];
+        }
         $plan = ['documentId' => $doc->id, 'page' => 1];
         $p['rooms'][0]['planArea'] = $plan + ['x' => 0.1, 'y' => 0.2, 'width' => 0.5, 'height' => 0.5];
         $p['homeDevices'][$i]['locationRoomId'] = $p['rooms'][0]['id'];
@@ -909,12 +919,13 @@ class PlannerTest extends TestCase
         $this->assertSame($p['homeDevices'][$i], $version->json("project.homeDevices.$i"));
     }
 
-    #[DataProvider('invalidHumidityMarkers')]
-    public function test_invalid_humidity_marker_returns_422_without_overwriting_the_project(string $case, string $message): void
+    #[DataProvider('invalidSensorMarkers')]
+    public function test_invalid_sensor_marker_returns_422_without_overwriting_the_project(string $kind, string $case, string $message): void
     {
         $p = $this->save($this->homePayload())->assertOk()->json('project');
         $doc = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
-        $i = array_search($case === 'device' ? 'ventilation' : 'humidity', array_column($p['homeDevices'], 'kind'), true);
+        $i = array_search($kind, array_column($p['homeDevices'], 'kind'), true);
+        $this->assertNotFalse($i);
         $p['rooms'][0]['planArea'] = ['documentId' => $doc->id, 'page' => 1, 'x' => 0.1, 'y' => 0.2, 'width' => 0.5, 'height' => 0.5];
         $p['homeDevices'][$i]['locationRoomId'] = $case === 'owner' ? null : $p['rooms'][0]['id'];
         $p['homeDevices'][$i]['placement'] = [
@@ -928,17 +939,19 @@ class PlannerTest extends TestCase
         $this->assertDatabaseCount('project_revisions', 1);
     }
 
-    public static function invalidHumidityMarkers(): array
+    public static function invalidSensorMarkers(): array
     {
-        $owner = 'Znacznik wymaga czujnika wilgotności z przypisanym pomieszczeniem montażu.';
+        $owner = 'Znacznik wymaga czujnika wilgotności lub zalania z przypisanym pomieszczeniem montażu.';
 
-        return [
-            'unassigned device' => ['owner', $owner],
-            'unsupported device' => ['device', $owner],
-            'unknown document' => ['document', 'Punkt wymaga rzutu PDF należącego do projektu.'],
-            'different plan page' => ['page', 'Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.'],
-            'outside plan' => ['outside', 'Punkt poza rzutem.'],
-        ];
+        $cases = ['unsupported device' => ['ventilation', 'device', $owner]];
+        foreach (['humidity', 'leak'] as $kind) {
+            $cases[$kind.' unassigned device'] = [$kind, 'owner', $owner];
+            $cases[$kind.' unknown document'] = [$kind, 'document', 'Punkt wymaga rzutu PDF należącego do projektu.'];
+            $cases[$kind.' different plan page'] = [$kind, 'page', 'Pozycja czujnika musi wskazywać rzut pomieszczenia montażu.'];
+            $cases[$kind.' outside plan'] = [$kind, 'outside', 'Punkt poza rzutem.'];
+        }
+
+        return $cases;
     }
 
     public function test_a_circuit_outside_the_pdf_returns_422_without_a_new_revision(): void

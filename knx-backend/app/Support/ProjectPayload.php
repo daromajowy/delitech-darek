@@ -286,8 +286,8 @@ final class ProjectPayload
                 continue;
             }
             $owner = $rooms[$device['locationRoomId'] ?? ''] ?? null;
-            if ($device['kind'] !== 'humidity' || ! $owner) {
-                self::fail('Znacznik wymaga czujnika wilgotności z przypisanym pomieszczeniem montażu.');
+            if (! in_array($device['kind'], ['humidity', 'leak'], true) || ! $owner) {
+                self::fail('Znacznik wymaga czujnika wilgotności lub zalania z przypisanym pomieszczeniem montażu.');
             }
             $pos = $device['placement'];
             $position($pos);

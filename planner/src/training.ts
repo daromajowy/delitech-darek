@@ -116,10 +116,12 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       return cue(5,'.home-editor .home-port select','Ustaw zakres integracji',
         'Określ, które dane KNX może odczytywać i którymi funkcjami urządzenia może sterować.') ??
         cue(5,'.home-editor .home-form input','Opisz integrację','Uzupełnij nazwę, producenta i model, jeśli są już znane.') ??
-        cue(5,'.home-devices .home-tile','Dodaj integrację','Kliknij kafelek wybranej integracji, aby dodać ją do projektu.') ??
+        cue(5,'.integration-grid .home-tile[data-added=false]','Dodaj integrację','Kliknij kafelek wybranej integracji, aby dodać ją do projektu.') ??
         cue(5,'.home-list button','Sprawdź integracje','Wybierz urządzenie z listy, aby zobaczyć jego ustawienia.');
     }
     if (!find('[data-guide="scenes"][aria-pressed=true]')) {
+      if (find('.home-editor')) return cue(5,'.home-editor .home-port select','Ustaw odczyt czujnika',
+        'Włącz odczyt zalania i ustaw reakcję na sygnał czujnika.');
       if (!room) return cue(3,'.room-strip [data-drop-room]','Wybierz pokój','Kliknij nazwę pomieszczenia na dolnym pasku.') ??
         cue(3,'[data-guide="home"]','Urządzenia domu','Tutaj możesz dodać integracje dla całego projektu, również bez przypisania do pokoju.');
       if (!find('.function-overview')) return cue(3,'[data-guide="functions"]','Pokaż obwody','Wybierz zakładkę „Obwody”, żeby pracować na rzucie.');

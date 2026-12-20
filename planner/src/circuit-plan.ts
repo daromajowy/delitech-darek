@@ -2,7 +2,7 @@ import { controls, newCircuit, type Category, type Circuit, type DetectorKind, t
 import { isContact } from './detector-config';
 import { roomFloor, samePlan } from './floors';
 import { roofWindow, temperatureControl } from './circuit-catalog';
-import { mountingRoom } from './home-devices';
+import { isRoomSensor, mountingRoom, type RoomSensor } from './home-devices';
 import { pointInPolygon, roomVertices } from './room-geometry';
 
 export const circuitLimit = 200;
@@ -56,15 +56,18 @@ type FunctionDetector = Exclude<DetectorKind, 'motion'>;
 export function isFunctionDetector(kind?: DetectorKind): kind is FunctionDetector {
   return kind === 'multi' || kind === 'presence' || isContact(kind);
 }
-export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: 'humidity' | FunctionDetector; id?: string } };
+export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: RoomSensor | FunctionDetector; id?: string } };
 function detectorCategory(detector: FunctionDetector): Category {
   return isContact(detector) ? 'Ochrona i dostęp' : detector === 'presence' ? 'Oświetlenie' : 'Klimat';
 }
 export function detectorSource(room: Room, detector: FunctionDetector, id?: string): CircuitSource {
   return { kind: detectorCategory(detector), roomId: room.id, sensor: { kind: detector, id } };
 }
+export function roomSensorSource(room: Room, kind: RoomSensor, id?: string): CircuitSource {
+  return { kind: kind === 'leak' ? 'Ochrona i dostęp' : 'Klimat', roomId: room.id, sensor: { kind, id } };
+}
 export function humiditySource(room: Room, id?: string): CircuitSource {
-  return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'humidity', id } };
+  return roomSensorSource(room, 'humidity', id);
 }
 export function multiSource(room: Room, id?: string, kind: 'Klimat' | 'Oświetlenie' = 'Klimat'): CircuitSource {
   return { kind, roomId: room.id, sensor: { kind: 'multi', id } };
@@ -80,16 +83,16 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
   }
   const sensor = source.sensor;
   if (sensor) {
-    const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : sensor.kind === 'humidity'
-      ? source.kind === 'Klimat' : detectorCategory(sensor.kind) === source.kind;
+    const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : isRoomSensor(sensor.kind)
+      ? roomSensorSource(owner, sensor.kind).kind === source.kind : detectorCategory(sensor.kind) === source.kind;
     if (!project || !allowed || source.circuitId) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
-    if (sensor.kind !== 'humidity') {
+    if (!isRoomSensor(sensor.kind)) {
       if (sensor.id && !project.points.some(pt => pt.id === sensor.id && pt.detector?.kind === sensor.kind && pt.roomId === owner.id))
         return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
       if (!sensor.id && project.points.length >= 500) return { error: 'W projekcie jest już 500 punktów.' };
     } else {
-      const device = project.homeDevices?.find(d => d.kind === 'humidity' && d.id === sensor.id);
-      if (sensor.id && (!device || mountingRoom(project, device)?.id !== owner.id)) return { error: 'Wybierz czujnik wilgotności w pomieszczeniu montażu.' };
+      const device = project.homeDevices?.find(d => d.kind === sensor.kind && d.id === sensor.id);
+      if (sensor.id && (!device || mountingRoom(project, device)?.id !== owner.id)) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
       if (!sensor.id && (project.homeDevices?.length ?? 0) >= 250) return { error: 'W projekcie jest już 250 urządzeń.' };
     }
   }
@@ -105,7 +108,7 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
     room = matches.includes(owner) ? owner : matches.length === 1 ? matches[0] : undefined;
     if (matches.length > 1 && !room) return { error: 'Obrysy nakładają się. Wybierz pokój i spróbuj ponownie.' };
     // Doors and windows often sit on the wall just outside the room outline.
-    if (source.kind === 'Zewnętrzne' || (sensor && sensor.kind !== 'humidity' && isContact(sensor.kind))) {
+    if (source.kind === 'Zewnętrzne' || (sensor && !isRoomSensor(sensor.kind) && isContact(sensor.kind))) {
       const plan = owner.planArea ?? (project && roomFloor(project, owner)?.plan);
       if ((plan && !samePlan(target, plan)) || ('floorId' in target && target.floorId && owner.floorId && target.floorId !== owner.floorId))
         return { error: 'Wybierz rzut właściwej kondygnacji.' };
