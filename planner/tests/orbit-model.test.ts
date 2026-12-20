@@ -52,6 +52,11 @@ test('scene cards separate the numbered name and room list for direct and key se
   const choice = choices.find(o => o.id === second.id)!;
   const press = choices.find(o => o.bindingId === key.id && !o.hold)!;
   const card = { title: 'Wyjście · Dom (2)', rooms: 'Salon, Kuchnia, Hol' };
+  const firstChoice = choices.find(o => o.id === first.id);
+  assert.ok(firstChoice?.kind === 'scene');
+  assert.equal(firstChoice.tileTitle, 'Wyjście · Dom (1)');
+  assert.ok(choice.kind === 'scene');
+  assert.equal(choice.tileTitle, card.title);
   assert.equal(choice.title, card.title + ' · ' + card.rooms);
   assert.deepEqual(orbitModel(p, choices, choice).scene, card);
   assert.deepEqual(orbitModel(p, choices, press).scene, card);

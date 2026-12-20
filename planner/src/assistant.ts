@@ -91,7 +91,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   }
   if (step === 1) return !p.scenes.length
     ? { short: 'Ułóż scenę', title: 'Połącz obwody w scenę', text: 'Na przykład w scenie „Wyjście” zgaś światła i opuść rolety. Wybierz pokoje i ustaw osobne działanie dla każdego obwodu.', to: 'scenes' }
-    : { short: 'Sprawdź scenę', title: 'Wypróbuj scenę', text: 'Wybierz scenę w panelu urządzeń. Sprawdź, co zmieni się w każdym pomieszczeniu i czy jakieś urządzenie pominięto.', to: 'simulation' };
+    : { short: 'Sprawdź scenę', title: 'Wypróbuj scenę', text: 'W kroku „Działanie domu” kliknij kafelek sceny na dolnym pasku. Sprawdź, co zmieni się w każdym pomieszczeniu i czy jakieś urządzenie pominięto.', to: 'simulation' };
   if (step === 2 && room) {
     const point = p.points.find(pt => pt.id === pointId) ?? p.points.find(pt => pt.roomId === room.id);
     if (!point) return { short: 'Dodaj przycisk', title: 'Wybierz punkt sterowania',

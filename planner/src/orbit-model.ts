@@ -37,7 +37,8 @@ interface OptionLabel {
 }
 
 export type OrbitOption = OptionLabel & (
-  { kind: 'scene' | 'key'; command: Command; commands?: Command[] }
+  { kind: 'scene'; command: Command; tileTitle: string }
+  | { kind: 'key'; command: Command; commands?: Command[] }
   | { kind: 'reading'; command: Command; port: ReadingPort; source: OrbitSource }
   | { kind: 'sensor'; pointId: string; event: DetectorEvent; eventLabel: string; source: OrbitSource; actions: Binding[] }
 );
@@ -159,7 +160,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
   }
   return [
     ...project.scenes.map(scene => ({
-      id: scene.id, kind: 'scene' as const, title: sceneLabels.get(scene.id)!, icon: scene.icon,
+      id: scene.id, kind: 'scene' as const, title: sceneLabels.get(scene.id)!, tileTitle: sceneHeading(project, scene), icon: scene.icon,
       detail: [sceneKeyCounts.has(scene.id) && `Przypisania klawiszy: ${sceneKeyCounts.get(scene.id)}`,
         sceneSensorCounts.has(scene.id) && `Zdarzenia czujników: ${sceneSensorCounts.get(scene.id)}`].filter(Boolean).join(' · ') || 'Bez przypisanych urządzeń',
       command: {target: scene.id, action: startScene},

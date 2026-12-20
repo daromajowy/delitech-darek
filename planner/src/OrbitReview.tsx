@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Play } from 'lucide-react';
 import { Icon } from './components';
 import { ruleText } from './home-devices';
@@ -9,6 +9,7 @@ import { DetectorConditions, defaultDetectorContext } from './DetectorEditor';
 import type { DetectorContext, DetectorSimulation } from './detector-behavior';
 import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
+import { useHorizontalWheel } from './useHorizontalWheel';
 import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
 import { hasSetpoint, isTemperatureStep, setpoints } from './circuit-catalog';
@@ -40,19 +41,20 @@ interface Props {
   renderPlan: (selection: OrbitPlanSelection) => ReactNode;
 }
 
-function ChoiceList({ label, items, selected, choose, empty, inspected }: {
+function ChoiceList({ label, items, selected, choose, empty, inspected, rowRef }: {
   label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
-  inspected?: string;
+  inspected?: string; rowRef?: RefObject<HTMLDivElement | null>;
 }) {
   return <section className="summary-choice-group" aria-label={label}>
     <h3>{label}</h3>
-    <div className="orbit-choices">{items.map(option => {
+    <div className="orbit-choices" ref={rowRef}>{items.map(option => {
       const sensor = option.kind === 'sensor';
+      const scene = option.kind === 'scene';
       const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
       return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
         data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
-        data-sensor-id={sensor ? option.pointId : undefined} onClick={() => choose(option)}>
-        <Icon name={option.icon} size={17}/><span><strong>{option.title}</strong><small>{option.detail}</small></span>
+        data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle : undefined} onClick={() => choose(option)}>
+        <Icon name={option.icon} size={scene ? 21 : 17}/><span><strong>{scene ? option.tileTitle : option.title}</strong>{!scene && <small>{option.detail}</small>}</span>
       </button>;
     })}</div>
     {!items.length && <p className="summary-empty-list">{empty}</p>}
@@ -96,6 +98,22 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const model = useMemo(() => selected && orbitModel(project, options, selected, played ? simulation : undefined, trial?.before),
     [project, options, selected, played, simulation, trial]);
   const scenes = options.filter(o => o.kind === 'scene');
+  const sceneRow = useRef<HTMLDivElement>(null);
+  useHorizontalWheel(sceneRow);
+  useLayoutEffect(() => {
+    const row = sceneRow.current;
+    const tile = row?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!row || !tile) return;
+    const reveal = () => {
+      const outer = row.getBoundingClientRect(), item = tile.getBoundingClientRect();
+      if (item.left < outer.left) row.scrollLeft += item.left - outer.left;
+      else if (item.right > outer.right) row.scrollLeft += item.right - outer.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [selected?.id]);
   const keys = options.filter(o => o.kind === 'key');
   const readings = options.filter(o => o.kind === 'reading');
   const [reading, setReading] = useState({ value: '', seconds: '0', manual: false });
@@ -169,11 +187,6 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
   const panel = project.points.find(p => p.id === (inspected || panelOption?.pointId) && !p.detector && p.deviceType !== 'Czujnik');
   const panelBinding = panel && panelOption?.pointId === panel.id ? panelOption.bindingId : undefined;
   const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
-  const repeat = () => {
-    if (!selected) return;
-    if (source && selected.kind === 'scene') fromDiagram(source.id);
-    else launch(selected);
-  };
   return <section className="orbit-workspace" data-played={played} data-needs-initial={initials.some(item => !item.value)} aria-label="Symulacja działania domu">
     <div className="stage-toolbar">
       <button className="quiet" aria-expanded={devicesOpen} onClick={() => setDevicesOpen(!devicesOpen)}><Icon name="PanelTop" size={16}/>Urządzenia</button>
@@ -258,11 +271,11 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
         </div>
       </aside>
       <footer className="simulation-strip work-strip">
-        <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} empty="Brak scen w projekcie."/>
+        <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} rowRef={sceneRow} empty="Brak scen w projekcie."/>
         {selected && model && <div className="trial-actions">
           <span role="status">{source?.source?.code && source.source.code + ' · '}Pomieszczenia {new Set(model.rooms.flatMap(r => r.zones ?? [r.id])).size}{model.rooms.some(r => r.zones) && ' · Urządzenia ' + model.rooms.filter(r => r.zones).length} · Działania {model.rooms.reduce((n, r) => n + r.effects.length, 0)}</span>
           {played && !!simulation.warnings.length && <button className="quiet warning" onClick={() => setResultsOpen(true)}><Icon name="TriangleAlert" size={16}/>Uwagi ({simulation.warnings.length})</button>}
-          <button type="button" className="primary" onClick={repeat}>{played ? <Icon name="RotateCcw" size={16}/> : <Play size={16}/>}{played ? 'Powtórz' : 'Wypróbuj'}</button>
+          {!played && selected.kind !== 'scene' && <button type="button" className="primary" onClick={() => launch(selected)}><Play size={16}/>Wypróbuj</button>}
         </div>}
       </footer>
   </section>;
