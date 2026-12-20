@@ -86,7 +86,7 @@ function KeyPicker({project, roomId, label, commands, close, save}: {
           {name}{name === 'Wybrane' && ' (' + picked.length + ')'}</button>)}
       </div>
     </header>
-    <div className="key-options" ref={scroller}>
+    <div className="key-options" ref={scroller} data-picked={picked.length}>
       {groups.map(group => {
         const ids = group.rows.map(row => row.id);
         const remaining = ids.filter(id => !chosen.has(id));

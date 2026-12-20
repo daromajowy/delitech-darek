@@ -4,6 +4,7 @@ import { ChevronDown, GraduationCap, MousePointer2, MousePointerClick, X } from 
 import type { Project } from './model';
 import { steps } from './assistant';
 import { chapterOf, liveCue, trainingComplete, type Cue } from './training';
+import { alignGuide, revealControl } from './guide-layout';
 import './training.css';
 
 type Props = {
@@ -11,57 +12,6 @@ type Props = {
   start:number; go:(n:number)=>void; save:(step:number)=>void; exit:(n:number)=>void;
 };
 type Current = {host:HTMLElement; cue:Cue};
-const clamp = (n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
-
-// The outline is a sibling of the real control, including inside native modal dialogs.
-// Nothing in this layer catches pointer events over the plan or emits drawing events.
-function align(target:HTMLElement, card:HTMLElement, ring:HTMLElement) {
-  const box=target.getBoundingClientRect();
-  const width=document.documentElement.clientWidth, height=window.innerHeight;
-  const left=clamp(box.left,4,width-4), right=clamp(box.right,4,width-4);
-  const top=clamp(box.top,4,height-4), bottom=clamp(box.bottom,4,height-4);
-  const cx=(left+right)/2, cy=(top+bottom)/2;
-  const visible=right>left && bottom>top && !!target.getClientRects().length;
-  ring.hidden=!visible;
-  if (visible) Object.assign(ring.style,{left:left-3+'px', top:top-3+'px', width:right-left+6+'px', height:bottom-top+6+'px'});
-  const w=card.offsetWidth,h=card.offsetHeight,margin=10,gap=20;
-  const dialog=target.closest('dialog')?.getBoundingClientRect();
-  let x=cx-w/2, y=cy-h/2, side='above';
-  if (!visible || card.dataset.mini==='true') {
-    x=width-w-margin; y=height-h-margin;
-    const dock = document.querySelector('.room-dock')?.getBoundingClientRect();
-    if (!dialog && dock && dock.bottom > y && dock.top < height) {
-      const map = document.querySelector('.stage-map')?.getBoundingClientRect();
-      if (map) x=map.left+(map.width-w)/2;
-      y=dock.top > h+2*margin ? dock.top-h-margin : margin;
-    }
-  } else if (dialog && dialog.right+gap+w+margin<=width) { x=dialog.right+gap;side='right'; }
-  else if (dialog && dialog.top-gap-h>=margin) { y=dialog.top-gap-h; }
-  else if (right+gap+w+margin<=width) { x=right+gap;side='right'; }
-  else if (left-gap-w>=margin) { x=left-gap-w;side='left'; }
-  else if (bottom+gap+h<=height-margin) { y=bottom+gap;side='below'; }
-  else if (top-gap-h>=margin) y=top-gap-h;
-  else {
-    x=cx>width/2?margin:width-margin-w;
-    y=cy>=height/2?margin:height-h-margin;
-  }
-  // Keep the result button usable when the guide moves on to “Dalej”.
-  if (visible && target.matches('[data-guide="next"]') && card.dataset.mini!=='true') {
-    const tools=document.querySelector('.orbit-workspace .stage-toolbar');
-    const bar=tools?.getBoundingClientRect();
-    const start=tools?.firstElementChild?.getBoundingClientRect().left;
-    if (bar && start!==undefined && bar.top<Math.max(margin,y)+h && bar.bottom>y) {
-      if (start-gap-w>=margin) x=start-gap-w;
-      else if (bar.bottom+gap+h<=height-margin) {
-        y=bar.bottom+gap;
-        side='below';
-      }
-    }
-  }
-  card.dataset.side=side;
-  Object.assign(card.style,{left:clamp(x,margin,width-w-margin)+'px',top:clamp(y,margin,height-h-margin)+'px'});
-}
-
 export function Training({project,step,roomId,pointId,start,save,exit,go,busy,exported}:Props) {
   const [current,setCurrent]=useState<Current>();
   const [mini,setMini]=useState(false);
@@ -86,7 +36,8 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       const cue=document.querySelector('.help-panel:popover-open') ? undefined :
         liveCue(dialog??document,project,step,roomId,pointId,skipped,completed);
       setCurrent(old=>!cue ? undefined : old?.host===host && old.cue.target===cue.target &&
-        old.cue.title===cue.title && old.cue.text===cue.text && old.cue.index===cue.index ? old : {host,cue});
+        old.cue.title===cue.title && old.cue.text===cue.text && old.cue.index===cue.index &&
+        old.cue.show===cue.show && old.cue.skip===cue.skip ? old : {host,cue});
     }
     let id=0;
     const queue=()=>{if(!id) id=requestAnimationFrame(()=>{id=0;refresh();});};
@@ -94,16 +45,20 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       if(changes.some(item=>!(item.target instanceof Element && item.target.closest('#knx-szkolenie'))))queue();
     });
     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:[
-      'open','hidden','aria-expanded','aria-pressed','data-mode','data-corners','data-ready','data-played','disabled'
+      'open','hidden','aria-expanded','aria-pressed','data-mode','data-corners','data-ready','data-played','data-unset','data-needs-initial','data-picked','disabled'
     ]});
     const clicked=(event:Event)=>{
       const el=event.target;
       if(!(el instanceof Element))return;
       if(el.closest('.sensor-catalog button')) setSkipped('sensor');
       if(el.closest('.sensor-key-map button')) setSkipped('key');
+      if(el.closest('.control-tile,.point-tile,.function-summary,.circuit-add button,.scene-idea')) setSkipped(undefined);
       if(el.closest('.key-picker footer .primary')) setSkipped(undefined);
-      if(event.type==='click' && el.closest('.circuit-row .circuit-preset')) setSkipped('settings');
-      if(event.type==='change' && el.closest('.scene-editor .action-fields select')) setSkipped('scene');
+      if((event.type==='click' && el.closest('.circuit-row .circuit-preset')) ||
+        (event.type==='change' && el.closest('.circuit-heading input'))) setSkipped('settings');
+      if(event.type==='change' && el.closest('.scene-editor .action-fields select[aria-label$="działanie"],.scene-editor .level-control input')) setSkipped('scene');
+      if((event.type==='click' && el.closest('.key-actions .temperature-actions button')) ||
+        (event.type==='change' && el.closest('.key-actions select[aria-label$="działanie"],.key-actions .level-control input'))) setSkipped('settings');
       queue();
     };
     document.addEventListener('click',clicked,true);
@@ -128,21 +83,40 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
     setShow(false);
     if (!target || !panel.current || !outline.current) return;
     const card=panel.current, ring=outline.current;
-    const place=()=>align(target,card,ring);
+    const place=()=>alignGuide(target,card,ring);
+    const viewport=window.visualViewport;
+    if(!mini)revealControl(target);
+    card.firstElementChild?.scrollTo(0,0);
     const resize=new ResizeObserver(place);
     resize.observe(target);resize.observe(card);
+    if(target.parentElement)resize.observe(target.parentElement);
+    const pan=new MutationObserver(place);
+    if(target.matches('.plan-sheet') && target.parentElement)
+      pan.observe(target.parentElement,{attributes:true,attributeFilter:['style']});
     place();
     window.addEventListener('scroll',place,true);
     window.addEventListener('resize',place);
+    document.addEventListener('transitionend',place);
+    document.addEventListener('animationend',place);
+    viewport?.addEventListener('resize',place);
+    viewport?.addEventListener('scroll',place);
     const id=requestAnimationFrame(place);
-    return ()=>{resize.disconnect();cancelAnimationFrame(id);window.removeEventListener('scroll',place,true);window.removeEventListener('resize',place);};
-  },[target,mini,current?.cue.title]);
+    return ()=>{
+      resize.disconnect();pan.disconnect();cancelAnimationFrame(id);
+      window.removeEventListener('scroll',place,true);
+      window.removeEventListener('resize',place);
+      document.removeEventListener('transitionend',place);
+      document.removeEventListener('animationend',place);
+      viewport?.removeEventListener('resize',place);
+      viewport?.removeEventListener('scroll',place);
+    };
+  },[current,mini]);
   useEffect(()=>{
     if(!show || !current)return;
     const {cue}=current;
     const el=cue.target;
-    el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-    if (panel.current && outline.current) align(el,panel.current,outline.current);
+    revealControl(el);
+    if (panel.current && outline.current) alignGuide(el,panel.current,outline.current);
     const open=cue.show==='open';
     // Only navigation, menus and tool selection may be demonstrated. Data changes stay manual.
     const id=window.setTimeout(()=>{
@@ -150,9 +124,8 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       if(!el.isConnected || el.matches(':disabled'))return;
       if(open && el.matches('button,summary') && !el.closest('form')) el.click();
       else if(cue.show==='focus') {
-        const field=el.querySelector<HTMLElement>('.circuit-preset[aria-pressed=true]') ?? el;
-        field.focus({preventScroll:true});
-        if(field instanceof HTMLInputElement)field.select();
+        el.focus({preventScroll:true});
+        if(el instanceof HTMLInputElement)el.select();
       }
     },open?850:cue.show==='polygon'||cue.show==='rectangle'?3200:1500);
     const cancel=(e:Event)=>{if(e.target instanceof Element && !e.target.closest('#knx-szkolenie'))setShow(false);};
@@ -176,20 +149,22 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       {show && <><div className="live-example"/><MousePointer2 size={26}/></>}
     </div>
     <aside ref={panel} className="live-coach" data-mini={mini} aria-label="Przewodnik po projekcie">
-      <header><GraduationCap size={19}/><strong>Za rękę</strong><small>{step+1}/5 · {steps[step]}</small>
+      <div className="live-body">
+      <div className="live-heading"><GraduationCap size={19}/><strong>Za rękę</strong><small>{step+1}/5 · {steps[step]}</small>
         <button type="button" aria-label={mini?'Rozwiń przewodnik':'Zwiń przewodnik'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
         <button type="button" aria-label="Zamknij przewodnik" onClick={()=>exit(saved.current)}><X size={16}/></button>
-      </header>
+      </div>
       {!mini && <>
         <div className="live-progress" aria-hidden="true">{steps.map((s,i)=><i key={s} data-active={i<=step}/>)}</div>
         <div aria-live="polite"><h3>{cue.title}</h3><p>{show && (cue.show==='polygon'||cue.show==='rectangle')
           ? 'To przykład ruchu kursora. Wskaż narożniki swojego pokoju. Pokaz nie zapisuje obrysu.' : cue.text}</p></div>
-        <footer>
+        <div className="live-actions">
           {cue.skip && <button type="button" onClick={()=>setSkipped(cue.skip)}>{cue.skip==='plan'?'Bez PDF':cue.skip==='settings'||cue.skip==='scene'?'Dalej':'Wybrano'}</button>}
           {done ? <button className="live-primary" type="button" onClick={()=>exit(trainingComplete)}>Zakończ</button> :
           <button type="button" className="live-primary" disabled={show || busy} onClick={()=>setShow(true)}><MousePointerClick size={16}/>Pokaż jak</button>}
-        </footer>
+        </div>
       </>}
+      </div>
     </aside>
   </div>,host);
 }
