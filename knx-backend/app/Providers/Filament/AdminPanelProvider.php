@@ -8,6 +8,7 @@ use App\Filament\Auth\PlannerResetPassword;
 use App\Http\Middleware\RequireBackofficePassword;
 use App\Http\Middleware\WorkspaceAccess;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\Pages\EditProfile;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -46,6 +47,9 @@ class AdminPanelProvider extends PanelProvider
             ->favicon(asset('planner/brand/favicon.svg'))
             ->renderHook('panels::body.end', fn () => view('staging-banner'))
             ->profile()
+            ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('planner-account-logo', [
+                'logo' => auth()->user()->planner_studio_logo,
+            ]), [EditProfile::class])
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->navigationItems([
                 NavigationItem::make('Otwórz konfigurator')->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),

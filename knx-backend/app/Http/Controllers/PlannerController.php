@@ -23,6 +23,7 @@ class PlannerController extends Controller
     {
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
+            'account-logo' => 'PUT',
             'project-access' => 'GET', 'set-project-access' => 'PUT',
             'training' => 'POST', 'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
@@ -33,6 +34,7 @@ class PlannerController extends Controller
             'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role'),
                 'trainingStep' => $r->user()->planner_training_step],
             'training' => $this->training($r),
+            'account-logo' => $this->updateAccountLogo($r),
             'projects' => ['projects' => Project::accessibleTo($r->user())->latest('updated_at')->limit(200)->get()->map(fn ($p) => collect($p->toPlanner())->only(['id', 'name', 'studio', 'revision', 'updatedAt', 'submissions']))],
             'project' => ['project' => $this->project($r, $r->query('id'))->toPlanner()],
             'project-access' => $this->project($r, $r->query('id'))->plannerAccess($r->user()),
@@ -44,6 +46,27 @@ class PlannerController extends Controller
             'revision' => $this->revision($r),
             'feedback' => $this->feedback($r),
         };
+    }
+
+    /** @return array{saved: bool} */
+    private function updateAccountLogo(Request $request): array
+    {
+        abort_if(strlen($request->getContent()) > 81000, 413);
+        abort_unless($request->isJson(), 422);
+        $input = $request->json()->all();
+        if ($input === ['remove' => true]) {
+            $logo = null;
+        } elseif (array_keys($input) === ['studioLogo']) {
+            $logo = $input['studioLogo'];
+            ProjectPayload::validateStudioLogo($logo);
+        } else {
+            ProjectPayload::fail('Wybierz logo pracowni lub usuń obecne.');
+        }
+        $user = $request->user();
+        $user->planner_studio_logo = $logo;
+        $user->saveOrFail();
+
+        return ['saved' => true];
     }
 
     /** @return array{first: bool, step: int} */
@@ -154,7 +177,7 @@ class PlannerController extends Controller
 
         return DB::transaction(function () use ($r, $data) {
             // Serialize creation quotas with other writes from the same owner.
-            User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
+            $account = User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
             $p = Project::whereKey($data['id'])->lockForUpdate()->first();
             if ($p) {
                 abort_unless($p->canEdit($r->user()), 404);
@@ -163,6 +186,11 @@ class PlannerController extends Controller
                 abort_unless(($data['revision'] ?? null) === 0, 409, 'Projekt nie istnieje.');
                 abort_if(Project::where('owner_id', $r->user()->id)->count() >= 100, 422, 'Limit 100 projektów.');
                 $p = new Project(['id' => $data['id'], 'owner_id' => $r->user()->id, 'revision' => 0]);
+                if (! array_key_exists('studioLogo', $data) && $account->planner_studio_logo !== null) {
+                    $data['studioLogo'] = $account->planner_studio_logo;
+                    abort_if(strlen(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) > 999900,
+                        413, 'Projekt z domyślnym logo jest za duży. Wybierz mniejsze logo w ustawieniach konta.');
+                }
             }
             // Attachment identities and immutable submissions are always server-owned.
             $data['attachments'] = $p->exists ? $p->documentList() : [];

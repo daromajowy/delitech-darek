@@ -8,6 +8,7 @@ import {
   saveProject,
   session,
   panelUrl,
+  isDemo,
 } from "./api";
 import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
@@ -636,6 +637,8 @@ export function App() {
               Projekt przykładowy
             </button>
             {training.start===null && <button type="button" className="outline" onClick={()=>training.launch()}><GraduationCap size={20} aria-hidden/>Asystent{training.progress ? ' · Wznów' : ''}</button>}
+            {!isDemo && <a className="outline" target="_blank" rel="noreferrer" href={panelUrl + '/profile#logo-pracowni'}
+              title="Ustawienia konta · logo dla nowych projektów (nowa karta)"><Icon name="Image" size={18}/>Logo konta</a>}
           </div>
           <div className="project-list">
             {projects.map((p) => (

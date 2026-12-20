@@ -13,6 +13,6 @@ export default defineConfig({
       }
     },
   }],
-  build: { sourcemap: false, manifest: true },
+  build: { sourcemap: false, manifest: true, rollupOptions: { input: ['index.html', 'src/account-logo.ts'] } },
   server: { strictPort: true }
 });

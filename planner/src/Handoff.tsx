@@ -2,7 +2,7 @@ import { isIntegration } from './home-devices';
 import { accessPoints, cameras } from './access-points';
 import { Brand, Check, Files, Icon } from './components';
 import { issues, sensors, summary, type Project } from './model';
-import { isDemo } from './api';
+import { isDemo, panelUrl } from './api';
 import { isJung, modules } from './sensor-layout';
 import { panelArtwork } from './panel-artwork';
 
@@ -48,7 +48,10 @@ export function Handoff({project,logoControl,support,exportFile,downloadJson,upl
                   </div>
                   <div className="brief-branding">
                     {logoControl}
-                    <small className="muted">Logo tylko dla tego projektu · brief, PDF i Excel<br/>PNG, JPG lub WebP do 5 MB</small>
+                    <small className="muted">Zmiany tylko w tym projekcie · PNG, JPG lub WebP do 5 MB
+                      {!isDemo && <><br/><a href={panelUrl + '/profile#logo-pracowni'} target="_blank" rel="noreferrer"
+                        style={{color:'var(--accent)', textDecoration:'underline'}}>Ustaw logo dla nowych projektów</a></>}
+                    </small>
                   </div>
                   <article className="paper">
                     <div className={project.studioLogo ? "paper-branding" : "row spread"}>

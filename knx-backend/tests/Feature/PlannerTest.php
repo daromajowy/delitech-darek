@@ -1083,10 +1083,68 @@ class PlannerTest extends TestCase
             ['revision' => $p['revision'], 'file' => UploadedFile::fake()->createWithContent('photo.png', '<?php echo 1;')], ['X-CSRF-Token' => $this->token, 'Accept' => 'application/json'])->assertUnprocessable();
     }
 
+    private const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    public function test_account_logo_is_copied_once_for_new_projects_and_never_reapplied_on_save(): void
+    {
+        $existing = $this->createProject();
+        $headers = ['X-CSRF-Token' => $this->token];
+        $this->putJson('/api?api=account-logo', ['studioLogo' => self::LOGO], $headers)->assertOk()->assertJsonPath('saved', true);
+        $this->assertSame(self::LOGO, $this->owner->fresh()->planner_studio_logo);
+        $this->assertArrayNotHasKey('planner_studio_logo', $this->owner->fresh()->toArray());
+        $this->save($existing)->assertOk()->assertJsonMissingPath('project.studioLogo');
+
+        $new = $this->createProject();
+        $this->assertSame(self::LOGO, $new['studioLogo']);
+        $this->getJson('/api?api=revision&project='.$new['id'].'&revision=1')->assertOk()->assertJsonPath('project.studioLogo', self::LOGO);
+        unset($new['studioLogo']);
+        $this->save($new)->assertOk()->assertJsonMissingPath('project.studioLogo');
+        $kept = $this->createProject();
+        $this->putJson('/api?api=account-logo', ['remove' => true], $headers)->assertOk();
+        $this->getJson('/api?api=project&id='.$kept['id'])->assertOk()->assertJsonPath('project.studioLogo', self::LOGO);
+        $this->assertArrayNotHasKey('studioLogo', $this->createProject());
+    }
+
+    public function test_account_logo_is_private_and_never_overrides_an_explicit_project_logo(): void
+    {
+        $this->owner->forceFill(['planner_studio_logo' => self::LOGO])->save();
+        $other = User::factory()->create(['active' => true, 'role' => 'member']);
+        $this->save($this->payload(), $other)->assertOk()->assertJsonMissingPath('project.studioLogo');
+        $this->putJson('/api?api=account-logo', ['remove' => true, 'user_id' => $this->owner->id],
+            ['X-CSRF-Token' => $this->token])->assertUnprocessable();
+        $this->assertSame(self::LOGO, $this->owner->fresh()->planner_studio_logo);
+        $p = $this->payload();
+        $p['studioLogo'] = 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('logo.png', 16, 8)->get());
+        $this->save($p)->assertOk()->assertJsonPath('project.studioLogo', $p['studioLogo']);
+    }
+
+    public function test_account_logo_requires_valid_input_and_a_signed_in_active_account(): void
+    {
+        $url = '/api?api=account-logo';
+        $headers = ['X-CSRF-Token' => $this->token];
+        $this->putJson($url, ['remove' => true])->assertUnauthorized();
+        $this->owner->forceFill(['planner_studio_logo' => self::LOGO])->save();
+        $this->actingAs($this->owner)->withSession(['_token' => $this->token])->putJson($url, ['remove' => true])->assertStatus(419);
+        foreach ([[], ['studioLogo' => null], ['studioLogo' => 'https://example.org/logo.png'], ['remove' => false]] as $input) {
+            $this->putJson($url, $input, $headers)->assertUnprocessable();
+        }
+        $this->putJson($url, ['studioLogo' => str_repeat('A', 82000)], $headers)->assertStatus(413);
+        $this->actingAs(User::factory()->create(['active' => false]))->putJson($url, ['remove' => true], $headers)->assertForbidden();
+        $this->assertSame(self::LOGO, $this->owner->fresh()->planner_studio_logo);
+        $this->assertDatabaseCount('projects', 0);
+    }
+
+    public function test_profile_shows_the_current_designers_logo_settings(): void
+    {
+        $this->owner->forceFill(['planner_studio_logo' => self::LOGO])->save();
+        $this->confirmBackoffice($this->owner)->get('/admin/profile')->assertOk()->assertSee('Logo pracowni')
+            ->assertSee('Zmień logo')->assertSee(self::LOGO, false);
+    }
+
     public function test_studio_logo_is_kept_in_submitted_brief_after_removal_from_project(): void
     {
         $p = $this->payload();
-        $logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        $logo = self::LOGO;
         $p['studioLogo'] = $logo;
         $p = $this->save($p)->assertOk()->json('project');
         $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonPath('project.studioLogo', $logo);

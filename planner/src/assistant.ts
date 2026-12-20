@@ -55,7 +55,7 @@ const topics: Topic[] = [
   { step: 4, question: 'Jak pobrać PDF lub Excel?', to: 'documents',
     answer: 'Otwórz „Dokumentację”. PDF zawiera ustalenia i sceny, a XLSX zestawienie pomieszczeń i obwodów. Pobranie pliku nie wysyła briefu.' },
   { step: 4, question: 'Jak dodać logo pracowni?', to: 'documents',
-    answer: 'W „Podsumowaniu” wybierz „Dodaj logo pracowni”. Wskaż PNG, JPG lub WebP do 5 MB. W „Eksporcie” zobaczysz logo na briefie. Możesz je zmienić lub usunąć. Logo zapisuje się tylko w tym projekcie.' },
+    answer: 'W „Projektach zespołu” wybierz „Logo konta”. W profilu dodaj PNG, JPG lub WebP do 5 MB. Logo pojawi się w nowych projektach. W „Podsumowaniu” możesz dodać, zmienić lub usunąć znak tylko dla bieżącego projektu.' },
 ];
 const simplify = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 

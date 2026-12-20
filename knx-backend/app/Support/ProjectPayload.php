@@ -25,7 +25,7 @@ final class ProjectPayload
         return $id;
     }
 
-    private static function validateStudioLogo(mixed $logo): void
+    public static function validateStudioLogo(mixed $logo): void
     {
         $prefix = 'data:image/png;base64,';
         $invalid = 'Wybierz prawidłowe logo pracowni.';
