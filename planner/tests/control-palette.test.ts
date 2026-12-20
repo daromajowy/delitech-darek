@@ -23,7 +23,8 @@ test('the four control groups expose every supported variant and the active dete
   const {p,a}=example();
   const choices=groups.flatMap(g=>g.choices);
   assert.equal(groups.length,4);
-  assert.equal(new Set(choices.map(choiceLabel)).size,variants.length+3);
+  assert.equal(new Set(choices.map(choiceLabel)).size,variants.length+4);
+  assert.deepEqual(choices.flatMap(c=>'kind' in c ? [c.kind] : []), ['multi','presence','window','door']);
   assert.deepEqual(choices.flatMap(c=>'layout' in c ? [c.layout] : []),variants);
   for(const choice of choices){
     const pt=insertControl(p,a.id,choice)!;

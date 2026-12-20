@@ -17,7 +17,7 @@ import { actionProblem } from './behavior';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
-import { humiditySource, multiSource } from './circuit-plan';
+import { detectorSource, humiditySource, isFunctionDetector } from './circuit-plan';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { clickPosition, closesOutline, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
@@ -480,8 +480,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
                 {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
               </span>;
             })}
-            {!previewScene && markers.map(pt => circuits && pt.detector?.kind === 'multi' && roomsById.has(pt.roomId)
-              ? <CircuitPin key={pt.id} source={multiSource(roomsById.get(pt.roomId)!, pt.id)} name={pt.name} code={pt.code!}
+            {!previewScene && markers.map(pt => circuits && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
+              ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
               : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)

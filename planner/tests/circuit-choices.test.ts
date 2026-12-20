@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changeCircuitControl, circuitChoices, createRoomCircuit, humiditySource, multiSource, offersMulti, resolveCircuitDrop } from '../src/circuit-plan';
-import { presetIcon } from '../src/circuit-catalog';
+import { actionOptions, initialStateOptions, simulate } from '../src/behavior';
+import { circuitIcon, presetIcon } from '../src/circuit-catalog';
 import { iconMap } from '../src/icons';
 import { detectorKinds } from '../src/detector-config';
 import { addControlPoint, categories, controls, emptyRoom, newProject, normalizeProject } from '../src/model';
@@ -34,18 +35,45 @@ test('every circuit category offers the full catalog for adding and editing, wit
 test('legacy devices are available only in their own editor and integration names follow the chosen tile', () => {
   const kind = 'Energia i ładowanie';
   const legacy = 'Ładowarka samochodu';
-  assert.deepEqual(circuitChoices(kind, legacy), [legacy, 'Pomiar energii', 'Gniazdo sterowane', 'Do ustalenia']);
+  assert.deepEqual(circuitChoices(kind, legacy), [legacy, 'Floorbox', 'Gniazdo sterowane', 'Do ustalenia']);
   assert.ok(!circuitChoices(kind).includes(legacy));
   const room = emptyRoom('Garaż');
-  const first = createRoomCircuit(room, kind, 'Pomiar energii');
+  const first = createRoomCircuit(room, kind, 'Floorbox');
   room.circuits.push(first);
-  assert.equal(first.name, 'Pomiar energii');
+  assert.equal(first.name, 'Floorbox');
   const second = createRoomCircuit(room, kind, 'Do ustalenia');
   room.circuits.push(second);
-  changeCircuitControl(room, second, 'Pomiar energii');
-  assert.equal(second.name, 'Pomiar energii 2');
+  changeCircuitControl(room, second, 'Floorbox');
+  assert.equal(second.name, 'Floorbox 2');
   changeCircuitControl(room, second, 'Gniazdo sterowane');
   assert.equal(second.name, 'Gniazdo sterowane');
+});
+
+test('floorbox switches like a socket and saved energy meters stay non-switchable after reopening', () => {
+  const kind = 'Energia i ładowanie', meter = 'Pomiar energii';
+  const p = newProject(), room = emptyRoom('Salon');
+  p.rooms = [room];
+  assert.deepEqual(circuitChoices(kind), ['Floorbox', 'Gniazdo sterowane', 'Do ustalenia']);
+  assert.equal(createRoomCircuit(room, kind, meter).control, 'Do ustalenia');
+  const box = createRoomCircuit(room, kind, 'Floorbox');
+  const socket = createRoomCircuit(room, kind, 'Gniazdo sterowane');
+  const old = { ...createRoomCircuit(room, kind), name: 'Licznik', control: meter, placement: position, planNumber: 8 };
+  room.circuits.push(box, socket, old);
+  const saved = normalizeProject(p);
+  assert.deepEqual(saved.rooms[0].circuits, [box, socket, old]);
+  assert.equal(circuitIcon(box), presetIcon(kind, box.control));
+  assert.notEqual(circuitIcon(box), circuitIcon(socket));
+  assert.deepEqual(circuitChoices(kind, meter), [meter, ...circuitChoices(kind)]);
+  assert.ok(!circuitChoices(kind, box.control).includes(meter));
+  assert.deepEqual(actionOptions(saved, old.id), ['Do ustalenia']);
+  assert.deepEqual(initialStateOptions(old), []);
+  for (const scene of [false, true]) assert.deepEqual(actionOptions(saved, box.id, scene), actionOptions(saved, socket.id, scene));
+  for (const [action, state] of [['Włącz', 'Włączone'], ['Wyłącz', 'Wyłączone']]) {
+    assert.ok(initialStateOptions(box).includes(state));
+    const result = simulate(saved, { target: box.id, action });
+    assert.deepEqual(result.changed, [box.id]);
+    assert.equal(result.values[box.id], state);
+  }
 });
 
 test('lighting and climate share one multi detector identity, location, limits and room restrictions', () => {

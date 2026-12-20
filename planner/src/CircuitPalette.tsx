@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Field, Icon, Select, TileText, Tool } from './components';
 import { homeCatalog, mountingRoom, type HomeDevice } from './home-devices';
-import { detectorKinds } from './detector-config';
+import { changeContact, detectorKinds, isContact } from './detector-config';
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
-import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, humiditySource, multiSource, offersMulti, isIntegration } from './circuit-plan';
+import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, humiditySource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
@@ -13,12 +13,29 @@ import type { CircuitTools } from './useCircuitTools';
 
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
 
+function DetectorTile({ room, tools, detector, count, disabled }: Pick<Props, 'room' | 'tools'> & {
+  detector: 'window' | 'presence'; count: number; disabled: boolean;
+}) {
+  const source = detectorSource(room, detector);
+  const label = detector === 'window' ? 'Kontaktron' : detectorKinds.presence.label;
+  const drag = useDraggable({ id: 'new-detector-' + detector, data: { circuit: source }, disabled });
+  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
+    className="circuit-tile function-summary" data-sensor={detector} data-dragging={drag.isDragging}
+    disabled={disabled} aria-label={'Dodaj · ' + label} title={label + ' · Kliknij lub przeciągnij na rzut.'}
+    onClick={() => tools.put(source, room.id)}>
+    <Icon name="GripVertical" size={12}/><Icon name={detectorKinds[detector].icon} size={21}/>
+    <strong>{label}</strong><small>{count || <Icon name="Plus" size={12}/>}</small>
+  </button>;
+}
+
 function SensorTile({ room, tools, device, kind, disabled }: Pick<Props, 'room' | 'tools'> & {
   device?: HomeDevice | Point; kind?: 'Oświetlenie' | 'Klimat'; disabled?: boolean;
 }) {
-  const multi = !device || 'detector' in device;
-  const source = multi ? multiSource(room, device?.id, kind) : humiditySource(room, device.id);
-  const label = multi ? detectorKinds.multi.label : homeCatalog.humidity.title;
+  const detector = device && 'detector' in device ? device.detector?.kind : undefined;
+  const source = !device ? multiSource(room, undefined, kind) : isFunctionDetector(detector)
+    ? detectorSource(room, detector, device.id) : humiditySource(room, device.id);
+  const { label, icon } = !device || detector ? detectorKinds[detector ?? 'multi']
+    : { label: homeCatalog.humidity.title, icon: homeCatalog.humidity.icon };
   const drag = useDraggable({ id: 'circuit-sensor-' + (device?.id ?? kind), data: { circuit: source }, disabled });
   const selected = !!device && tools.sensor?.id === device.id;
   const title = device ? `${device.code} · ${device.name} · ${device.placement ? 'Na rzucie' : 'Bez pozycji'}` : 'Dodaj · ' + label;
@@ -26,7 +43,7 @@ function SensorTile({ room, tools, device, kind, disabled }: Pick<Props, 'room' 
     className={device ? 'circuit-tile circuit-choice' : 'outline circuit-preset'} data-sensor={source.sensor?.kind} data-dragging={drag.isDragging}
     title={title + '. Kliknij lub przeciągnij na rzut.'} aria-label={title} aria-expanded={device ? selected : undefined}
     onClick={() => device ? tools.select(selected ? undefined : source) : tools.put(source, room.id)}>
-    {device && <Icon name="GripVertical" size={12}/>}<Icon name={multi ? detectorKinds.multi.icon : homeCatalog.humidity.icon} size={device ? 21 : 18}/>
+    {device && <Icon name="GripVertical" size={12}/>}<Icon name={icon} size={device ? 21 : 18}/>
     {device ? <><strong><TileText text={device.name.trim() || label}/></strong>
       <small data-placed={!!device.placement}><Icon name={device.placement ? 'MapPinCheck' : 'MapPin'} size={12}/>{device.code}</small></>
       : <><span><TileText text={label}/></span><Icon name="Plus" size={13}/></>}
@@ -67,9 +84,12 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
 export function CircuitPalette({ project, room, edit, tools, openHome }: Props & { openHome: (id: string) => void }) {
   const { current, item, sensor } = tools;
   const humidity = (project.homeDevices ?? []).filter(d => d.kind === 'humidity' && mountingRoom(project, d)?.id === room.id);
-  const multi = project.points.filter(pt => pt.roomId === room.id && pt.detector?.kind === 'multi');
-  const climateSensors = [...humidity, ...multi];
-  const devices = [...room.circuits, ...climateSensors];
+  const detectors = project.points.filter(pt => pt.roomId === room.id && isFunctionDetector(pt.detector?.kind));
+  const multiCount = detectors.filter(pt => pt.detector?.kind === 'multi').length;
+  const sensors = [...humidity, ...detectors];
+  const devices = [...room.circuits, ...sensors];
+  const detector = sensor && 'detector' in sensor ? sensor.detector : undefined;
+  const full = project.points.length >= 500;
   const kind = current?.kind;
   const integrated = kind && isIntegration(kind);
   const controlLabel = integrated ? 'Urządzenie / funkcja' : 'Rodzaj sterowania';
@@ -115,29 +135,47 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       <p className="muted">{canPlace ? 'Przeciągnij funkcję lub obwód na rzut. Kliknij kafelek, aby go skonfigurować.' : 'Kliknij funkcję lub przeciągnij ją na pokój.'}</p>
     </div>
     <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
-      {categories.map(kind => <Tile key={kind} kind={kind} room={room} tools={tools} extra={kind === 'Klimat' ? climateSensors.length : kind === 'Oświetlenie' ? multi.length : 0}/>)}
+      {categories.filter(k => k !== 'Pozostałe').map(kind => <Tile key={kind} kind={kind} room={room} tools={tools}
+        extra={kind === 'Klimat' ? humidity.length + multiCount : kind === 'Oświetlenie' ? multiCount : 0}/>)}
+      <DetectorTile detector="window" room={room} tools={tools} disabled={full}
+        count={detectors.filter(pt => isContact(pt.detector?.kind)).length}/>
+      <DetectorTile detector="presence" room={room} tools={tools} disabled={full}
+        count={detectors.filter(pt => pt.detector?.kind === 'presence').length}/>
+      <Tile kind="Pozostałe" room={room} tools={tools}/>
     </div>
+    {full && <small className="field-warning">W projekcie jest już 500 punktów.</small>}
     {kind && !item && !sensor && <div className="circuit-editor circuit-add" ref={editor}>
       <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia funkcji" onClick={() => tools.select()}/></div>
       <p className="small muted">{canPlace ? 'Kliknij lub przeciągnij na rzut.' : 'Kliknij kafelek, aby dodać do pomieszczenia.'}
         {kind === 'Zewnętrzne' && canPlace && ' Poza obrysem obwód pozostanie przypisany do wybranego pomieszczenia.'}</p>
       <div className="circuit-presets" role="group" aria-label={`Dodaj · ${kind}`}>
         {circuitChoices(kind).map(control => <CircuitPreset key={control} kind={kind} control={control} room={room} tools={tools}/>)}
-        {offersMulti(kind) && <SensorTile room={room} tools={tools} kind={kind} disabled={project.points.length >= 500}/>}
+        {offersMulti(kind) && <SensorTile room={room} tools={tools} kind={kind} disabled={full}/>}
       </div>
-      {offersMulti(kind) && project.points.length >= 500 && <small className="field-warning">W projekcie jest już 500 punktów.</small>}
     </div>}
     <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{devices.length}</span></h3>
       {canPlace && devices.length > 0 && <span>Na rzucie {devices.filter(c => c.placement).length}/{devices.length}</span>}
     </div>
     <div className="circuit-grid" role="group" aria-label="Obwody i urządzenia pomieszczenia">
       {room.circuits.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
-      {climateSensors.map(d => <SensorTile key={d.id} device={d} room={room} tools={tools}/>)}
+      {sensors.map(d => <SensorTile key={d.id} device={d} room={room} tools={tools}/>)}
     </div>
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
-      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || ('detector' in sensor ? detectorKinds.multi.label : homeCatalog.humidity.title)}</h3>
+      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog.humidity.title)}</h3>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
-      <small className="muted">{room.name} · {'detector' in sensor ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : 'Wilgotność względna (%)'}</small>
+      <small className="muted">{room.name} · {!detector ? 'Wilgotność względna (%)' : detector.kind === 'multi'
+        ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : isContact(detector.kind) ? 'Otwarcie · Zamknięcie' : 'Obecność · Brak obecności'}</small>
+      {detector && isContact(detector.kind) && <div className="circuit-presets" role="group" aria-label="Miejsce montażu kontaktronu">
+        {(['window','door'] as const).map(type => <button key={type} className="outline circuit-preset" type="button"
+          aria-pressed={type === detector.kind} onClick={() => {
+            if (type === detector.kind) return;
+            edit(p => {
+              const point = p.points.find(pt => pt.id === sensor.id);
+              if (point) changeContact(point, type);
+            });
+            tools.select(detectorSource(room, type, sensor.id));
+          }}><Icon name={detectorKinds[type].icon} size={17}/><span>{type === 'window' ? 'Okno' : 'Drzwi'}</span></button>)}
+      </div>}
       <div className="row circuit-location">{placeButton}
         {sensor.placement && <button className="quiet" type="button" onClick={() => {
           tools.cancel();

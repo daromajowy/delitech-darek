@@ -30,6 +30,7 @@ export const isExteriorHeating = (c: Circuit) => c.kind === 'Zewnętrzne' &&
 
 export function circuitIcon({kind, control}: {kind: Category; control?: string}) {
   if (kind === 'Osłony' && control === roofWindow) return 'PanelTopOpen';
+  if (kind === 'Energia i ładowanie' && control === 'Floorbox') return 'SquarePower';
   if (kind === 'Zewnętrzne' && control && Object.hasOwn(exteriorIcons, control))
     return exteriorIcons[control as keyof typeof exteriorIcons];
   return categoryIcon[kind];
@@ -43,7 +44,7 @@ const presetIcons: Record<string, keyof typeof iconMap> = {
   'Ogrzewanie podłogowe': 'Heater', [temperatureControl]: 'Thermometer', Klimatyzacja: 'Snowflake', Wentylacja: 'Fan',
   'Audio / multiroom': 'Music', Telewizor: 'Tv', Projektor: 'Projector', Amplituner: 'Speaker', 'Ekran projekcyjny': 'Presentation',
   Wideodomofon: 'Video', 'Kamera IP': 'Cctv', 'Czujnik zalania': 'Droplets', 'Czujnik dymu': 'Flame',
-  'Pomiar energii': 'Gauge', 'Gniazdo sterowane': 'PlugZap',
+  Floorbox: 'SquarePower', 'Gniazdo sterowane': 'PlugZap', 'Pomiar energii': 'Gauge',
   Nawadnianie: 'Sprout', 'Zawór wody': 'Droplet', Pompa: 'Cog', Basen: 'WavesLadder',
   'Robot koszący': 'Bot', 'Czujnik wilgotności gleby': 'Flower2',
   [roofWindow]: 'PanelTopOpen', ...exteriorIcons, Inne: 'Ellipsis', 'Do ustalenia': 'CircleHelp',

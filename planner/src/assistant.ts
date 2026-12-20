@@ -24,6 +24,8 @@ const topics: Topic[] = [
     answer: 'Wybierz pokój i funkcję. Przeciągnij kafelek z plusem na rzut, aby dodać obwód. Istniejący obwód przeciągnij z listy „Obwody i urządzenia”.' },
   { step: 1, question: 'Jak zbudować scenę?', to: 'scenes',
     answer: 'W „Scenach” wybierz scenę i dodaj pomieszczenia. Rozwiń każdy pokój, wybierz obwody i ustaw ich działania.' },
+  { step: 1, question: 'Jak dodać kontaktron lub czujkę obecności?', to: 'circuits',
+    answer: 'W „Obwodach” przeciągnij na rzut kafelek „Kontaktron” albo „Czujka obecności”. Dla kontaktronu wybierz „Okno” lub „Drzwi”. W „Ustawieniach i regułach” określ reakcję domu na zdarzenie.' },
   { step: 1, question: 'Jak dodać czujkę obecności/klimatu?', to: 'circuits',
     answer: 'W „Obwodach” otwórz „Światło” lub „Klimat”. Przeciągnij kafelek „Czujka obecności/klimatu” na rzut. Ten czujnik 3 w 1 wystarczy dodać raz. W „Sterowaniu” ustaw reakcje na obecność oraz progi wilgotności i temperatury.' },
   { step: 1, question: 'Jak dodać pompę ciepła lub rekuperację?', to: 'home',

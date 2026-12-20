@@ -9,7 +9,7 @@ export const groups: { title: string; choices: ControlChoice[] }[] = [
   { title: 'JUNG', choices: variants.filter(v=>isJung(v.sensor)).map(layout=>({layout})) },
   { title: 'Ekinex', choices: variants.filter(v=>v.sensor===ff).map(layout=>({layout})) },
   { title: 'Panele', choices: variants.filter(v=>isScreen(v) || v.sensor==='Inny sensor / panel').map(layout=>({layout})) },
-  { title: 'Czujniki', choices: (['multi','window','door'] as const).map(kind=>({kind})) },
+  { title: 'Czujniki', choices: (['multi','presence','window','door'] as const).map(kind=>({kind})) },
 ];
 
 export function choiceLabel(value:ControlChoice) {

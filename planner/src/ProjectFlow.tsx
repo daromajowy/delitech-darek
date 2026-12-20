@@ -132,7 +132,7 @@ export function ProjectFlow(props: FlowProps) {
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
   };
   const openHome = (id: string) => {
-    const pt = project.points.find(p => p.id === id && p.detector?.kind === 'multi');
+    const pt = project.points.find(p => p.id === id && p.detector);
     if (pt) {
       setPointId(pt.id); setRoomId(pt.roomId);
       setInspectors(prev => ({ ...prev, controls: true }));

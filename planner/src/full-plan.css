@@ -373,6 +373,7 @@
   .app .plan-sheet :is(.circuit-pin,.plan-marker):focus-visible {
     outline:2px dashed #fff; outline-offset:2px; box-shadow:0 0 0 5px #182020; z-index:4;
   }
+  .app .function-panel .function-summary:last-child:nth-child(4n + 3) { grid-column:span 2; }
   .app .function-panel .function-summary:last-child:nth-child(4n + 1) {
     grid-column:1 / -1; flex-direction:row; min-height:40px; padding:6px 24px;
   }

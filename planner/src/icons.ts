@@ -1,6 +1,6 @@
 import {
   CircleHelp, SunDim, Palette, LampCeiling, Snowflake, Music, Tv, Projector, Speaker, Presentation, Video, Flame,
-  Sprout, Cog, Droplet, WavesLadder, Bot, SquareSplitHorizontal, GalleryVerticalEnd,
+  Sprout, Cog, Droplet, WavesLadder, Bot, SquareSplitHorizontal, GalleryVerticalEnd, SquarePower,
   BedDouble, LampDesk, Play, SlidersHorizontal, Waypoints,
   Fence, Construction, CarFront, ThermometerSun, Warehouse, PanelTopOpen,
   Wifi, ShieldCheck, Cctv, Heater, Fan, Cloud, Waves, CloudSun, Sun, Gauge, BatteryCharging, PlugZap, RefreshCw, AirVent, Cpu,
@@ -67,7 +67,7 @@ import {
 } from "lucide-react";
 export const iconMap = {
   CircleHelp, SunDim, Palette, LampCeiling, Snowflake, Music, Tv, Projector, Speaker, Presentation, Video, Flame,
-  Sprout, Cog, Droplet, WavesLadder, Bot, SquareSplitHorizontal, GalleryVerticalEnd,
+  Sprout, Cog, Droplet, WavesLadder, Bot, SquareSplitHorizontal, GalleryVerticalEnd, SquarePower,
   BedDouble, LampDesk, Play, SlidersHorizontal, Waypoints,
   Fence, Construction, CarFront, ThermometerSun, Warehouse, PanelTopOpen,
   Wifi, ShieldCheck, Cctv, Heater, Fan, Cloud, Waves, CloudSun, Sun, Gauge, BatteryCharging, PlugZap, RefreshCw, AirVent, Cpu,

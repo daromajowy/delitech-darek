@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addHomeDevice, assignMountingRoom, mountingRoom } from './home-devices';
-import { circuitCodes, createRoomCircuit, humiditySource, multiSource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
+import { circuitCodes, createRoomCircuit, humiditySource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
 import { addControlPoint, numberPlacedCircuits, type Placement, type Project, type Room } from './model';
 
 type Selection = CircuitSource & { rename?: boolean; parameters?: boolean };
@@ -15,8 +15,8 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   const [notice, setNotice] = useState('');
   const current = selection?.roomId === room?.id ? selection : undefined;
   const item = room?.circuits.find(c => c.id === current?.circuitId);
-  const sensor = current?.sensor?.kind === 'multi'
-    ? project.points.find(pt => pt.id === current.sensor?.id && pt.detector?.kind === 'multi' && pt.roomId === room?.id)
+  const sensor = current?.sensor && current.sensor.kind !== 'humidity'
+    ? project.points.find(pt => pt.id === current.sensor?.id && pt.detector?.kind === current.sensor?.kind && pt.roomId === room?.id)
     : project.homeDevices?.find(d => d.kind === 'humidity' && d.id === current?.sensor?.id && mountingRoom(project, d)?.id === room?.id);
   const codes = circuitCodes(project);
 
@@ -58,18 +58,18 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       return;
     }
     const { room: destination, position } = result;
-    if (source.sensor?.kind === 'multi') {
-      const id = source.sensor.id;
+    if (source.sensor && source.sensor.kind !== 'humidity') {
+      const { id, kind } = source.sensor;
       const draft = { ...project, points: [...project.points] };
-      const point = id ? project.points.find(pt => pt.id === id) : addControlPoint(draft, destination.id, undefined, 'multi');
+      const point = id ? project.points.find(pt => pt.id === id) : addControlPoint(draft, destination.id, undefined, kind);
       if (!point) return;
       edit(p => {
         if (!id) { p.points.push(structuredClone(point)); p.nextPointNumber = draft.nextPointNumber; }
         const current = p.points.find(pt => pt.id === point.id);
         if (current && position) current.placement = position;
       });
-      select(multiSource(destination, point.id, source.kind === 'Oświetlenie' ? 'Oświetlenie' : 'Klimat'));
-      setNotice(`${point.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujkę obecności/klimatu'}`);
+      select({ kind: source.kind, roomId: destination.id, sensor: { kind, id: point.id } });
+      setNotice(`${point.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : point.name}`);
       return;
     }
     if (source.sensor) {

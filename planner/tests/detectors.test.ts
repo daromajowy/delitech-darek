@@ -4,7 +4,9 @@ import ExcelJS from 'exceljs';
 import { buildXlsx } from '../src/exports';
 import { addControlPoint, detachDocument, duplicateRoom, exampleProject, newCircuit, normalizeProject, removeTargets, type Point } from '../src/model';
 import { actionOptions, actionProblem, reviewItems } from '../src/behavior';
-import { detectorRuleLabel, lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades } from '../src/detector-config';
+import { changeContact, detectorRuleLabel, lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades } from '../src/detector-config';
+import { detectorSource, resolveCircuitDrop } from '../src/circuit-plan';
+import { pointReadings } from '../src/home-devices';
 import { simulateDetector, simulateManual, type DetectorContext } from '../src/detector-behavior';
 
 const context: DetectorContext = { period: 'day', lux: 100, elapsedSeconds: 0, manual: false };
@@ -33,6 +35,48 @@ test('new detectors are separate devices, old points and codes remain stable', (
   assert.deepEqual(p.points.slice(0, before.length), before);
   assert.equal(new Set(p.points.map(pt => pt.code)).size, p.points.length);
   assert.deepEqual(normalizeProject(p), p);
+});
+
+test('function tiles keep a detector in the right room and enforce the point limit separately from circuits', () => {
+  const { project, room } = fixture();
+  const next = project.rooms[1];
+  const pin = { documentId: 'plan', page: 1, x: .25, y: .25 };
+  room.planArea = { ...pin, x: .1, y: .1, width: .3, height: .6 };
+  next.planArea = { ...room.planArea, x: .5 };
+  const rooms = [room, next], adjacent = { ...pin, x: .6 }, wall = { ...pin, x: .45 };
+  for (const kind of ['window','door','presence'] as const) {
+    const source = detectorSource(room, kind);
+    assert.deepEqual(resolveCircuitDrop(rooms, source, room.id, project), { room });
+    assert.deepEqual(resolveCircuitDrop(rooms, source, adjacent, project), { room: next, position: adjacent });
+    assert.equal('room' in resolveCircuitDrop(rooms, source, wall, project), kind !== 'presence');
+    assert.ok('error' in resolveCircuitDrop(rooms, source, { ...wall, page: 2 }, project));
+    const pt = addControlPoint(project, room.id, undefined, kind);
+    assert.deepEqual(pointReadings(project, pt), []);
+    const existing = detectorSource(room, kind, pt.id);
+    const full = { ...project, points: Array(500).fill(pt) };
+    assert.ok('error' in resolveCircuitDrop(rooms, source, pin, full));
+    assert.deepEqual(resolveCircuitDrop(rooms, existing, pin, full), { room, position: pin });
+    assert.ok('error' in resolveCircuitDrop(rooms, existing, adjacent, project));
+    assert.ok('error' in resolveCircuitDrop(rooms, detectorSource(room, 'multi', pt.id), pin, project));
+  }
+});
+
+test('changing a contact from window to door keeps placement, custom name, wiring and reactions through save', () => {
+  const { project, room, climate, detector } = fixture();
+  const pt = addControlPoint(project, room.id, undefined, 'window');
+  pt.placement = { documentId: 'plan', page: 1, x: .72, y: .4 };
+  pt.detector!.connection = 'binary';
+  contactRules(pt, climate.id);
+  const before = structuredClone(pt);
+  changeContact(pt, 'door');
+  const saved = normalizeProject(project).points.find(p => p.id === pt.id);
+  assert.deepEqual(saved, { ...before, name: 'Kontaktron drzwi', sensor: 'Kontaktron drzwi',
+    detector: { ...before.detector, kind: 'door' } });
+  pt.name = 'Taras';
+  changeContact(pt, 'window');
+  assert.deepEqual(pt, { ...before, name: 'Taras' });
+  changeContact(detector, 'door');
+  assert.equal(detector.detector?.kind, 'presence');
 });
 
 test('copying points and rooms clones reaction IDs and remaps only local outputs', () => {

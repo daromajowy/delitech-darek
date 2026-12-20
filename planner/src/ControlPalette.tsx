@@ -14,7 +14,7 @@ function thumbnail(value:ControlChoice) {
 }
 
 function shortTitle(value:ControlChoice) {
-  if ('kind' in value) return value.kind==='multi' ? detectorKinds.multi.label : value.kind==='window' ? 'Okno' : 'Drzwi';
+  if ('kind' in value) return value.kind==='window' ? 'Okno' : value.kind==='door' ? 'Drzwi' : detectorKinds[value.kind].label;
   const {sensor,keys,rockers}=value.layout;
   if (isJung(sensor)) return moduleName(sensor)+' · '+keys;
   if (sensor===ff) return rockers==='square' ? '4 kwadratowe' : rockers==='horizontal' ? '4 poziome' : '2 pionowe';
@@ -58,7 +58,7 @@ export function ControlPalette({room,points,selected,choose,disabled,open,toggle
           aria-pressed={i===group}>{thumbnail(item.choices[0])}<span>{item.title}</span></button>)}
       </div>
       <div className="device-choices">
-        <p>{group===0 ? 'JUNG · model i liczba klawiszy' : group===1 ? 'Ekinex FF · układ klawiszy' : group===2 ? 'Panele i własne modele' : 'Obecność, temperatura i wilgotność lub kontaktron'}</p>
+        <p>{group===0 ? 'JUNG · model i liczba klawiszy' : group===1 ? 'Ekinex FF · układ klawiszy' : group===2 ? 'Panele i własne modele' : 'Czujki obecności i kontaktrony'}</p>
         <div className="device-grid" role="group" aria-label={'Warianty · '+groups[group].title}>
           {groups[group].choices.map(value=><ControlTile key={choiceLabel(value)} {...{value,disabled,create}}/>)}
         </div>

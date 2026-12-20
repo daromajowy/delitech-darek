@@ -15,9 +15,11 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
   const { drag, hover } = tools;
   const target = rooms.find(r => r.id === hover);
   const item = drag && rooms.find(r => r.id === drag.roomId)?.circuits.find(c => c.id === drag.circuitId);
+  const sensor = drag?.sensor && (drag.sensor.kind === 'humidity'
+    ? { label: 'Czujnik wilgotności', icon: 'Droplets' } : detectorKinds[drag.sensor.kind]);
   return createPortal(<DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
     {drag && <div className="circuit-ghost" data-valid={!!target}>
-      <Icon name={drag.sensor ? drag.sensor.kind === 'multi' ? detectorKinds.multi.icon : 'Droplets' : circuitIcon(item ?? drag)} size={18}/>{target?.name || item?.name || (drag.sensor ? drag.sensor.kind === 'multi' ? detectorKinds.multi.label : 'Czujnik wilgotności' : drag.control || categoryLabels[drag.kind])}
+      <Icon name={sensor?.icon ?? circuitIcon(item ?? drag)} size={18}/>{target?.name || item?.name || sensor?.label || drag.control || categoryLabels[drag.kind]}
     </div>}
   </DragOverlay>, document.body);
 }
@@ -86,7 +88,8 @@ export function CircuitPin({ source, name, code, position: pos, room, tools, sca
   const label = `${code} · ${name} · ${room.name}`;
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
-  const content = <><Icon name={sensor ? sensor.kind === 'multi' ? 'ScanEye' : 'Droplets' : circuitIcon(source)} size={14}/><span>{code}</span></>;
+  const icon = sensor ? sensor.kind === 'humidity' ? 'Droplets' : detectorKinds[sensor.kind].icon : circuitIcon(source);
+  const content = <><Icon name={icon} size={14}/><span>{code}</span></>;
   if (!tools) return <span className="circuit-pin" data-home-id={sensor?.id} style={style} role="img" aria-label={label}>{content}</span>;
   return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     data-circuit-id={source.circuitId} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}

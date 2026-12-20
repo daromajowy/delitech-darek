@@ -1,4 +1,5 @@
-import { controls, newCircuit, type Category, type Circuit, type Placement, type Project, type Room } from './model';
+import { controls, newCircuit, type Category, type Circuit, type DetectorKind, type Placement, type Project, type Room } from './model';
+import { isContact } from './detector-config';
 import { roomFloor, samePlan } from './floors';
 import { roofWindow, temperatureControl } from './circuit-catalog';
 import { mountingRoom } from './home-devices';
@@ -51,7 +52,17 @@ export function changeCircuitControl(room: Room, item: Circuit, control: string)
   if (updateName) item.name = circuitName(room, item);
 }
 
-export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: 'humidity' | 'multi'; id?: string } };
+type FunctionDetector = Exclude<DetectorKind, 'motion'>;
+export function isFunctionDetector(kind?: DetectorKind): kind is FunctionDetector {
+  return kind === 'multi' || kind === 'presence' || isContact(kind);
+}
+export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: 'humidity' | FunctionDetector; id?: string } };
+function detectorCategory(detector: FunctionDetector): Category {
+  return isContact(detector) ? 'Ochrona i dostęp' : detector === 'presence' ? 'Oświetlenie' : 'Klimat';
+}
+export function detectorSource(room: Room, detector: FunctionDetector, id?: string): CircuitSource {
+  return { kind: detectorCategory(detector), roomId: room.id, sensor: { kind: detector, id } };
+}
 export function humiditySource(room: Room, id?: string): CircuitSource {
   return { kind: 'Klimat', roomId: room.id, sensor: { kind: 'humidity', id } };
 }
@@ -69,11 +80,12 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
   }
   const sensor = source.sensor;
   if (sensor) {
-    const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : source.kind === 'Klimat';
+    const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : sensor.kind === 'humidity'
+      ? source.kind === 'Klimat' : detectorCategory(sensor.kind) === source.kind;
     if (!project || !allowed || source.circuitId) return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
-    if (sensor.kind === 'multi') {
-      if (sensor.id && !project.points.some(pt => pt.id === sensor.id && pt.detector?.kind === 'multi' && pt.roomId === owner.id))
-        return { error: 'Wybierz czujkę obecności/klimatu w pomieszczeniu montażu.' };
+    if (sensor.kind !== 'humidity') {
+      if (sensor.id && !project.points.some(pt => pt.id === sensor.id && pt.detector?.kind === sensor.kind && pt.roomId === owner.id))
+        return { error: 'Wybierz czujnik w pomieszczeniu montażu.' };
       if (!sensor.id && project.points.length >= 500) return { error: 'W projekcie jest już 500 punktów.' };
     } else {
       const device = project.homeDevices?.find(d => d.kind === 'humidity' && d.id === sensor.id);
@@ -92,11 +104,11 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
       && pointInPolygon(target, roomVertices(r.planArea)));
     room = matches.includes(owner) ? owner : matches.length === 1 ? matches[0] : undefined;
     if (matches.length > 1 && !room) return { error: 'Obrysy nakładają się. Wybierz pokój i spróbuj ponownie.' };
-    // A gate or heated driveway may be beyond the building, on the same floor plan.
-    if (source.kind === 'Zewnętrzne') {
+    // Doors and windows often sit on the wall just outside the room outline.
+    if (source.kind === 'Zewnętrzne' || (sensor && sensor.kind !== 'humidity' && isContact(sensor.kind))) {
       const plan = owner.planArea ?? (project && roomFloor(project, owner)?.plan);
       if ((plan && !samePlan(target, plan)) || ('floorId' in target && target.floorId && owner.floorId && target.floorId !== owner.floorId))
-        return { error: 'Wybierz rzut kondygnacji tego obwodu.' };
+        return { error: 'Wybierz rzut właściwej kondygnacji.' };
       if (!matches.length) room = owner;
     }
     if (!room && !owner.planArea) room = owner;
