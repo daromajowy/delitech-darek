@@ -5,6 +5,7 @@ namespace App\Filament\Auth;
 use Filament\Auth\Pages\Login;
 use Filament\Schemas\Components\Component;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 
 class PlannerLogin extends Login
 {
@@ -24,6 +25,6 @@ class PlannerLogin extends Login
     {
         return filled($this->userUndertakingMultiFactorAuthentication)
             ? parent::getSubheading()
-            : view('planner-login-intro');
+            : new HtmlString(view('planner-login-intro')->render());
     }
 }

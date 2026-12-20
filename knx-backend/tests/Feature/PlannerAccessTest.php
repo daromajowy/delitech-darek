@@ -28,7 +28,8 @@ class PlannerAccessTest extends TestCase
         $this->get(route('planner', ['project' => $id]))->assertRedirect('/admin/login');
         $this->get('/admin/users')->assertRedirect('/admin/login');
         $this->get('/admin/login')->assertOk()->assertSee('Logowanie do Projektanta KNX')
-            ->assertSee('Złóż wniosek o dostęp')->assertSee(rtrim(config('app.website_url'), '/').'/dla-architektow/#wniosek')
+            ->assertSee('Złóż wniosek o dostęp')
+            ->assertSee('href="'.rtrim(config('app.website_url'), '/').'/dla-architektow/#wniosek"', false)
             ->assertSee('type="password"', false)->assertDontSee('/admin/register');
     }
 
