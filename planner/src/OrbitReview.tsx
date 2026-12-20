@@ -225,8 +225,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
           {played && <output>{simulation.readingStatus}</output>}
           <small>Wyczyść pomiar, by sprawdzić brak odczytu.</small>
         </div>}
-        {!!project.homeDevices?.length && <p className="small muted">Symulacja projektu. Wynik pokazuje przewidywany skutek polecenia. Potwierdzenie wymaga odczytu z urządzenia.</p>}
-        <ChoiceList label="Klawisze" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak przypisanych klawiszy."/>
+        <ChoiceList label="Obwody" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak działań przypisanych do klawiszy."/>
         <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
         {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
           <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
@@ -234,7 +233,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
             const option = keys.find(o => o.pointId === panel.id && o.bindingId === id && !o.hold);
             if (option) choose(option);
             else setPanelNotice(keys.some(o => o.pointId === panel.id && o.bindingId === id && o.hold)
-              ? 'Ten klawisz działa po przytrzymaniu. Wybierz przytrzymanie na liście klawiszy.'
+              ? 'Ten klawisz działa po przytrzymaniu. Wybierz przytrzymanie w sekcji „Obwody”.'
               : 'Ten klawisz nie ma przypisanego działania.');
           }}/>
           {panelNotice && <p role="status" className="summary-point-notice">{panelNotice}</p>}
