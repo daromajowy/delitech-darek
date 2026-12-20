@@ -132,7 +132,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
     </aside>,bar)}
     <button type="button" className="assistant-trigger" ref={assistant} disabled={!ready}
       aria-label="Asystent" aria-pressed={guiding}
-      title={guiding ? 'Wyłącz asystenta' : training.progress ? 'Asystent · Wznów szkolenie' : 'Asystent · Prowadź mnie krok po kroku'}
+      title={guiding ? 'Wyłącz asystenta' : 'Asystent · Wskazówki na tej planszy'}
       onClick={()=>guiding ? training.exit(training.progress) : train()}>
       <GraduationCap aria-hidden size={21}/><span>Asystent</span>
     </button>
@@ -174,8 +174,8 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
         </div>
       </form> : <>
         <div className="help-training">
-          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Asystent<small>{guiding ? 'Wróć do szkolenia' : training.progress ? 'Wznów w projekcie' : 'Prowadź mnie w projekcie'}</small></span><ChevronRight size={16}/></button>
-          {!!training.progress && <button type="button" onClick={()=>train(true)}><RotateCcw size={15}/>Od początku</button>}
+          <button type="button" onClick={()=>train()}><GraduationCap size={20}/><span>Asystent<small>{guiding ? 'Wróć do wskazówek' : 'Wskazówki na tej planszy'}</small></span><ChevronRight size={16}/></button>
+          {(guiding || !!training.progress) && <button type="button" onClick={()=>train(true)} title="Zacznij wskazówki na tej planszy od początku"><RotateCcw size={15}/>Od początku</button>}
         </div>
         {training.warning && <p role="status">Nie udało się potwierdzić zapisu postępu szkolenia na koncie.</p>}
         <button type="button" role="switch" aria-checked={enabled} aria-label="Podpowiedzi" className="help-switch" onClick={toggle}>

@@ -23,7 +23,7 @@ const topics: Topic[] = [
   { step: 1, question: 'Jak umieścić obwód na rzucie?', to: 'circuits',
     answer: 'Wybierz pokój i funkcję. Przeciągnij kafelek z plusem na rzut, aby dodać obwód. Istniejący obwód przeciągnij z listy „Obwody i urządzenia”.' },
   { step: 1, question: 'Jak zbudować scenę?', to: 'scenes',
-    answer: 'Najpierw dodaj obwody. W „Scenach” wybierz scenę i pokoje, określ działanie każdego obwodu, a potem kliknij „Sprawdź działanie”.' },
+    answer: 'W „Scenach” wybierz scenę i dodaj pomieszczenia. Rozwiń każdy pokój, wybierz obwody i ustaw ich działania.' },
   { step: 1, question: 'Jak dodać czujkę obecności/klimatu?', to: 'circuits',
     answer: 'W „Obwodach” otwórz „Światło” lub „Klimat”. Przeciągnij kafelek „Czujka obecności/klimatu” na rzut. Ten czujnik 3 w 1 wystarczy dodać raz. W „Sterowaniu” ustaw reakcje na obecność oraz progi wilgotności i temperatury.' },
   { step: 1, question: 'Jak dodać pompę ciepła lub rekuperację?', to: 'home',
@@ -69,7 +69,9 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
     return { short:'Zaimportuj PDF', title:'Zaimportuj PDF', text:'Kliknij „Wczytaj PDF”, a potem oznacz i nazwij wszystkie pomieszczenia na rzucie.', to:'rooms' };
   if (step === 1 && !room) return { short: 'Integracje', title: 'Zacznij od integracji projektu',
     text: 'Dodaj system alarmowy, sieć lub inne integracje. Do ich konfiguracji nie potrzebujesz jeszcze pomieszczeń.', to: 'home' };
-  if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Oznacz i nazwij wszystkie pomieszczenia',
+  if (step === 2 && !room) return { short:'Pomieszczenie', title:'Wybierz pomieszczenie',
+    text:'Pasek na dole pokazuje pokoje. Wybierz pokój, aby zobaczyć przypisane do niego urządzenia.', to:'controls' };
+  if (!room && step === 0) return { short: 'Dodaj pokój', title: 'Oznacz i nazwij wszystkie pomieszczenia',
     text: 'Kliknij górny plus, wpisz nazwę i zaznacz obrys pokoju. Powtórz dla każdego pomieszczenia na rzucie.', to: 'rooms' };
   if (step === 0 && room) {
     if (!namedRoom(room)) return {short:'Nazwij pokój', title:'Nazwij pomieszczenie', text:'Wpisz nazwę pokoju w jego ustawieniach.',to:'rooms'};
@@ -78,9 +80,9 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
     const pending = roomChecks(p).find(row=>!row.complete);
     if (pending) return { short: 'Sprawdź pokoje', title: pending.floor.name + ' · obrysy ' + pending.marked + '/' + pending.rooms.length,
       text: 'Dodaj i oznacz wszystkie pokoje na rzucie, następnie potwierdź komplet pomieszczeń na tej kondygnacji.',to:'rooms' };
-    return { short: 'Dodaj obwody', title: 'Dodaj obwody',
-      text: hasPlan ? 'Kliknij „02 Funkcje i sceny”. Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
-        : 'Możesz już dodać obwody bez rzutu. Jeśli masz PDF, wczytaj go w tym kroku i zaznacz obrys pokoju.', to: 'circuits' };
+    return { short: 'Sprawdź pokoje', title: 'Sprawdź pomieszczenia',
+      text: hasPlan ? 'Wybieraj pokoje na dolnym pasku i sprawdź ich obrysy. Plusem po prawej dodasz kolejny pokój.'
+        : 'Wybierz pokój na pasku. Jeśli masz PDF, możesz go wczytać i oznaczyć obrysy pomieszczeń.', to:'rooms' };
   }
   if (step === 1 && p.homeDevices?.length && homePorts(p).some(canWrite) && !p.scenes.length)
     return { short: 'Ułóż scenę', title: 'Przygotuj scenę integracji', text: 'Wybierz funkcję sterowania w sekcji urządzeń domu. Pokoje możesz dodać później.', to: 'scenes' };
@@ -88,26 +90,26 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
     return { short: 'Dodaj obwód', title: `Pierwszy obwód · ${room.name}`,
       text: hasPlan ? 'Przeciągnij kafelek „Światło” na rzut. Nadaj obwodowi nazwę, po której rozpoznasz go przy układaniu scen.'
         : 'Wybierz kafelek „Światło” i dodaj pierwszy obwód. Nadaj mu nazwę, po której rozpoznasz go przy układaniu scen.', to: 'circuits' };
-  if (step >= 1 && step <= 3) {
+  if (step === 1) {
     const targets = p.rooms.some(r => r.circuits.length) || homePorts(p).some(canWrite);
     if (!targets && !p.scenes.length && !p.points.length) return { short: 'Zacznij od funkcji', title: 'Co ma robić dom?',
       text: 'Dodaj obwód lub wybierz urządzenie domu. Wtedy będzie można przypisać działanie do klawisza lub sceny.', to: room ? 'circuits' : 'rooms' };
   }
   if (step === 1) return !p.scenes.length
     ? { short: 'Ułóż scenę', title: 'Połącz obwody w scenę', text: 'Na przykład w scenie „Wyjście” zgaś światła i opuść rolety. Wybierz pokoje i ustaw osobne działanie dla każdego obwodu.', to: 'scenes' }
-    : { short: 'Sprawdź scenę', title: 'Wypróbuj scenę', text: 'W kroku „Działanie domu” kliknij kafelek sceny na dolnym pasku. Sprawdź, co zmieni się w każdym pomieszczeniu i czy jakieś urządzenie pominięto.', to: 'simulation' };
+    : { short: 'Sprawdź scenę', title: 'Działania w scenie', text: 'Wybierz scenę, rozwiń pomieszczenie i sprawdź ustawienia obwodów.', to: 'scenes' };
   if (step === 2 && room) {
     const point = p.points.find(pt => pt.id === pointId) ?? p.points.find(pt => pt.roomId === room.id);
     if (!point) return { short: 'Dodaj przycisk', title: 'Wybierz punkt sterowania',
       text: 'Wybierz pokój na dole. W panelu sterowania rozwiń „Dodaj urządzenie” i przeciągnij wariant na rzut lub kliknij jego kafelek.', to: 'controls' };
     if (point.detector) return { short: 'Reakcje czujnika', title: `${point.name} · reakcje`,
-      text: 'Sprawdź, co uruchamia czujnik i po jakim czasie. Przetestuj także drugie zdarzenie, np. zamknięcie okna po otwarciu.', to: 'simulation' };
+      text: 'Sprawdź, co uruchamia czujnik i po jakim czasie. Możesz określić osobne reakcje dla każdego zdarzenia.', to: 'controls' };
     return { short: 'Funkcje klawisza', title: 'Jeden klawisz, kilka działań',
-      text: 'Przy funkcji klawisza kliknij „Dodaj kilka” i zaznacz kilka obwodów lub scen. Przytrzymaniu możesz przypisać inne działania.', to: 'simulation' };
+      text: 'Przy funkcji klawisza kliknij „Dodaj kilka” i zaznacz kilka obwodów lub scen. Przytrzymaniu możesz przypisać inne działania.', to: 'controls' };
   }
   if (step === 3) return !p.points.length && !p.scenes.length && !p.homeDevices?.length
-    ? { short: 'Dodaj scenę', title: 'Przygotuj pierwszą próbę', text: 'Dodaj scenę i wybierz, które obwody mają zadziałać. Wróć tutaj, aby sprawdzić efekt.', to: 'scenes' }
-    : { short: 'Przetestuj dom', title: 'Sprawdź efekt na rzucie', text: 'W panelu „Urządzenia” wybierz zdarzenie. Prześledź połączenia na schemacie i porównaj je z widokiem „Rzut”.', to: 'summary' };
+    ? { short: 'Pierwsza próba', title: 'Symulacja działania domu', text: 'Tutaj sprawdzisz reakcje na wybrane zdarzenia. W tym projekcie nie ma jeszcze urządzeń ani scen do wypróbowania.' }
+    : { short: 'Przetestuj dom', title: 'Sprawdź efekt na rzucie', text: 'W panelu „Urządzenia” wybierz zdarzenie. Prześledź połączenia na schemacie i porównaj je z widokiem „Rzut”.', to: 'simulation' };
   const first = reviewItems(p)[0];
   return first
     ? { short: 'Do ustalenia', title: 'Wróć do otwartej kwestii', text: first.label, to: first }

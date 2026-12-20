@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronDown, GraduationCap, X } from 'lucide-react';
 import type { Project } from './model';
-import { guideChoices, guideTopics, guideTarget, liveCue, rememberHint, topicOf, trainingComplete, type Cue, type Hint } from './training';
+import { guideChoices, guideTarget, liveCue, rememberHint, trainingComplete, type Cue, type Hint } from './training';
 import { alignGuide, revealControl } from './guide-layout';
+import { steps } from './assistant';
 import './training.css';
 
 type Props = {
@@ -20,7 +21,6 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
   const [editing,setEditing]=useState<HTMLInputElement|null>(null);
   const [history,setHistory]=useState<Hint[]>([]);
   const [review,setReview]=useState<number>();
-  const [pointToStart,setPointToStart]=useState(restart>0);
   const initialExports=useRef(exported);
   const completed=exported>initialExports.current;
   const saved=useRef(start);
@@ -33,7 +33,13 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
     (past.selector==='.plan-empty button' ? guideTarget(current.host,'.plan-toolbar [aria-label="Wczytaj rzut PDF"]',true) : undefined)
     : current?.cue.target;
 
-  useLayoutEffect(()=>{setHistory([]);setReview(undefined);},[project?.id]);
+  // A hint and its back arrow only belong to the workspace where they appeared.
+  useLayoutEffect(()=>{
+    setHistory([]);
+    setReview(undefined);
+    setSkipped(undefined);
+    initialExports.current=exported;
+  },[step,project?.id,restart]);
   useLayoutEffect(()=>{
     if(!current)return;
     setReview(undefined);
@@ -42,15 +48,6 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
     const id=window.setTimeout(()=>setHistory(items=>rememberHint(items,current.cue)),80);
     return ()=>window.clearTimeout(id);
   },[current]);
-  useLayoutEffect(()=>{
-    setSkipped(undefined);
-    setPointToStart(false);
-    initialExports.current=exported;
-  },[step,project?.id]);
-  useLayoutEffect(()=>{
-    setPointToStart(restart>0);
-    if(restart>0) setSkipped(undefined);
-  },[restart]);
 
   // A name can be complete without a blur, especially on touch screens.
   // Wait for a pause in typing, or advance immediately on Tab/Enter.
@@ -93,7 +90,7 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
       const dialog=Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).at(-1);
       const host=dialog??document.body;
       const cue=document.querySelector('.help-panel:popover-open') ? undefined :
-        liveCue(dialog??document,project,step,roomId,pointId,skipped,completed,editing,pointToStart);
+        liveCue(dialog??document,project,step,roomId,pointId,skipped,completed,editing);
       setCurrent(old=>!cue ? undefined : old?.host===host && old.cue.target===cue.target &&
         old.cue.title===cue.title && old.cue.text===cue.text && old.cue.index===cue.index &&
         old.cue.selector===cue.selector && old.cue.skip===cue.skip ? old : {host,cue});
@@ -110,15 +107,15 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
       const el=event.target;
       if(!(el instanceof Element) || el.closest('#knx-szkolenie'))return;
       setReview(undefined);
-      setPointToStart(false);
       if(event.type==='click'){
         if(el.closest('.sensor-catalog button')) setSkipped('sensor');
         if(el.closest('.sensor-key-map button,.key-list button,.touch-tiles button')) setSkipped('key');
         if(el.closest('[data-guide="add-room"],[data-guide="add-floor"],[data-drop-room],.control-tile,.point-tile,.function-summary,.circuit-add button,.circuit-choice,.scene-idea,.scene-card-toggle,.scene-shortcuts button,.key-picker footer .primary')) setSkipped(undefined);
+        if(step===0 && el.closest('[data-guide="add-room"],[data-drop-room]')) setSkipped('plan');
         if(el.closest('.circuit-row .circuit-preset,.key-actions .temperature-actions button')) setSkipped('settings');
       }
       if(event.type==='change' && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)){
-        if(el.matches('.action-fields select[aria-label$=": cel"],.scene-add select')) setSkipped(undefined);
+        if(el.matches('.action-fields select[aria-label$=": cel"],.scene-add select,.scene-room-picker select')) setSkipped(undefined);
         if(el.matches('.action-fields select[aria-label$=": działanie"],.level-control input')){
           const accepted=!!el.value && el.value!=='Do ustalenia';
           if(el.closest('.scene-editor')) setSkipped(accepted ? 'scene' : undefined);
@@ -139,7 +136,7 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
       document.removeEventListener('input',queue,true);
       document.removeEventListener('toggle',queue,true);
     };
-  },[project,step,roomId,pointId,skipped,completed,editing,pointToStart]);
+  },[project,step,roomId,pointId,skipped,completed,editing]);
   useEffect(()=>{
     if(index===undefined)return;
     const value=completed?trainingComplete:index;
@@ -188,7 +185,6 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
   if(!current)return null;
   const {host,cue}=current;
   const hint=past??cue;
-  const topic=topicOf(hint.index);
   const intro=hint.index===0 && /project-actions|project-setup|project-name|empty-start/.test(hint.selector);
   const done=completed && cue.index===21;
   const previous=(review??history.length-1)-1;
@@ -200,12 +196,12 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
         {!mini && previous>=0 ?
           <button type="button" className="live-back" aria-label="Poprzednia wskazówka" title="Poprzednia wskazówka"
             onClick={()=>setReview(previous)}><ArrowLeft size={17}/></button> : <GraduationCap size={19}/>}
-        <strong>Asystent</strong><small>{intro?'Start':`${topic+1}/${guideTopics.length} · ${guideTopics[topic].label}`}</small>
+        <strong>Asystent</strong><small>{intro?'Start':steps[step]}</small>
         <button type="button" aria-label={mini?'Rozwiń asystenta':'Zwiń asystenta'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
         <button type="button" aria-label="Zamknij asystenta" onClick={()=>exit(saved.current)}><X size={16}/></button>
       </div>
       {!mini && <>
-        <div className="live-progress" aria-hidden="true">{guideTopics.map((s,i)=><i key={s.from} data-active={!intro && i<=topic}/>)}</div>
+        <div className="live-progress" aria-hidden="true">{steps.map((s,i)=><i key={s} data-active={!intro && i===step}/>)}</div>
         <div aria-live="polite" aria-atomic="true"><h3>{hint.title}</h3><p>{hint.text}</p></div>
         {(past || cue.skip || done) && <div className="live-actions">
           {past ? <button type="button" className="live-primary" onClick={()=>setReview(undefined)}>Bieżąca wskazówka <ArrowRight size={15}/></button> :

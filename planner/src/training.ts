@@ -7,18 +7,10 @@ export const trainingComplete = 22;
 export const resumeStep = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n < trainingComplete ? n : 0;
 export const autoStart = (n: unknown) => n === null;
 
-// The UI has five workspaces. The guide separates import, rooms, circuits and
-// scenes without changing the progress numbers already stored on accounts.
-export const guideTopics = [
-  {from:0, label:'Rzut PDF'}, {from:1, label:'Pomieszczenia'}, {from:2, label:'Obwody'},
-  {from:7, label:'Sceny'}, {from:10, label:'Sterowanie'}, {from:17, label:'Działanie domu'},
-  {from:19, label:'Dokumentacja'},
-];
-export const topicOf = (index:number) => guideTopics.filter(topic=>topic.from<=index).length-1;
-
+// Saved cue IDs remain compatible with existing accounts. None of them select a workspace.
 export const guideChoices = {
-  plan:'Bez PDF', more:'Pokaż plus', circuits:'Do scen', settings:'Zostaw ustawienie',
-  name:'Zostaw nazwę', scene:'Zostaw działanie', sensor:'Zostaw układ', key:'Zostaw klawisz', here:'Zostań tutaj',
+  plan:'Bez PDF', more:'Pokaż plus', circuits:'Zostań w pokoju', settings:'Zostaw ustawienie',
+  name:'Zostaw nazwę', scene:'Zostaw działanie', sensor:'Zostaw układ', key:'Zostaw klawisz',
 };
 export type Hint = {index:number; selector:string; title:string; text:string};
 export type Cue = Hint & {target:HTMLElement; skip?:keyof typeof guideChoices};
@@ -37,14 +29,12 @@ export function guideTarget(scope:ParentNode, selector:string, reviewing=false) 
 }
 
 export function liveCue(scope: ParentNode, project: Project|null, step:number, roomId:string, pointId:string,
-  skipped: Cue['skip'], completed:boolean, editing:HTMLInputElement|null, restart:boolean): Cue|undefined {
+  skipped: Cue['skip'], completed:boolean, editing:HTMLInputElement|null): Cue|undefined {
   const find = (selector:string) => guideTarget(scope,selector);
   function cue(index:number, selector:string, title:string, text:string, skip?:Cue['skip']) {
     const target = find(selector);
     return target && {index, selector, target, title, text, skip};
   }
-  const stage = (i:number,number:number,title:string,text:string) =>
-    cue(i,`[data-guide-step="${number}"]`,title,text);
   if (find('.project-actions') || !project && find('.empty-start')) {
     return cue(0,'.project-actions .primary,.empty-start .primary','Zacznij od projektu',
       'Kliknij „Nowy projekt” lub otwórz inwestycję z listy.');
@@ -79,20 +69,16 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
   if (options) return Number(options.dataset.picked)>0
     ? cue(16,'footer .primary','Zapisz wybór','Możesz zaznaczyć więcej pozycji. Na koniec kliknij „Zastosuj”.')
     : cue(15,'.key-option','Wybierz obwody lub sceny','Kliknij plus przy każdym obwodzie lub scenie dla tego klawisza.') ??
-      cue(15,'.key-search input','Brak wyników','Zmień wyszukiwanie lub filtr. Obwody i sceny dodasz w kroku 02.');
+      cue(15,'.key-search input','Brak wyników','Zmień wyszukiwanie lub filtr. Lista pokazuje obwody i sceny dostępne w projekcie.');
   if (scope instanceof HTMLDialogElement) return;
-  if(restart && step!==0 && skipped!=='here')
-    return cue(0,'[data-guide-step="1"]','Zacznij od przestrzeni','Kliknij „01 Przestrzeń”, aby przejść do rzutu i pomieszczeń.','here');
   const selectedId=roomId || find('.room-strip [data-drop-room][aria-pressed=true]')?.dataset.dropRoom;
   const room = project.rooms.find(r=>r.id===selectedId);
-  if(step>0 && !room && !project.rooms.length && !project.points.length && !project.homeDevices?.length && !project.scenes.length)
-    return stage(0,1,'Zacznij od rzutu PDF','Kliknij „01 Przestrzeń”, żeby wczytać rzut i dodać pomieszczenia.');
   if (step === 0) {
     const checks=roomChecks(project), pending=checks.find(f=>!f.complete);
     const plan=find('.plan-board');
     const active = checks.find(f=>f.floor.id===roomFloor(project,room)?.id);
-    if (!checks.length && !project.rooms.length && skipped!=='plan')
-      return cue(0,'.plan-empty button','Zaimportuj PDF','Kliknij „Wczytaj PDF” i wybierz rzut pierwszej kondygnacji.','plan');
+    if (skipped!=='plan' && find('.plan-empty button') && (!room || namedRoom(room)))
+      return cue(0,'.plan-empty button','Zaimportuj PDF','Kliknij „Wczytaj PDF” i wybierz rzut tej kondygnacji.','plan');
     if (room && (!namedRoom(room) || editing?.matches('[data-guide="room-name"]'))) return cue(1,'[data-guide="room-name"]','Nazwij pomieszczenie',
       'Zastąp nazwę roboczą nazwą z rzutu, np. „Salon”.') ??
       cue(1,'.inspector-toggle','Otwórz dane pokoju','Wpisz nazwę tego pomieszczenia.');
@@ -119,12 +105,22 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
         cue(1,add,'Oznacz i nazwij wszystkie pomieszczenia','Kliknij górny plus, wpisz nazwę i zaznacz obrys pokoju. Powtórz dla każdego pomieszczenia.');
     }
     if (!project.rooms.length) return cue(1,'.add-room-shortcut','Dodaj pierwsze pomieszczenie','Kliknij górny plus na pasku pomieszczeń.');
-    return stage(2,2,'Dodaj obwody','Kliknij „02 Funkcje i sceny”. Wybierz pokój na dolnym pasku i dodaj jego obwody.');
+    return cue(2,'.room-strip [data-drop-room][aria-pressed=true]','Sprawdź pomieszczenia',
+      active ? 'Wybieraj pokoje na dolnym pasku. Sprawdź ich nazwy i obrysy. Plusem po prawej dodasz brakujący pokój.' :
+        'Wybierz pokój na pasku, żeby sprawdzić jego nazwę i dane. Plusem po prawej dodasz brakujący pokój.') ??
+      cue(2,'[data-guide="add-room"]','Dodaj pomieszczenie','Kliknij plus, żeby dodać pokój na tej kondygnacji.');
   }
   if (step===1) {
+    if(find('[data-guide="home"][aria-pressed=true]')) {
+      return cue(5,'.home-editor .home-port select','Ustaw zakres integracji',
+        'Określ, które dane KNX może odczytywać i którymi funkcjami urządzenia może sterować.') ??
+        cue(5,'.home-editor .home-form input','Opisz integrację','Uzupełnij nazwę, producenta i model, jeśli są już znane.') ??
+        cue(5,'.home-devices .home-tile','Dodaj integrację','Kliknij kafelek wybranej integracji, aby dodać ją do projektu.') ??
+        cue(5,'.home-list button','Sprawdź integracje','Wybierz urządzenie z listy, aby zobaczyć jego ustawienia.');
+    }
     if (!find('[data-guide="scenes"][aria-pressed=true]')) {
-      if (!room) return cue(3,'.add-room-shortcut','Dodaj pokój','Aby dodawać obwody, utwórz pokój lub wybierz go z listy. Integracje całego domu możesz dodać bez pokoju.') ??
-        cue(3,'.room-strip [data-drop-room]','Wybierz pokój','Kliknij nazwę pomieszczenia na dolnym pasku.');
+      if (!room) return cue(3,'.room-strip [data-drop-room]','Wybierz pokój','Kliknij nazwę pomieszczenia na dolnym pasku.') ??
+        cue(3,'[data-guide="home"]','Urządzenia domu','Tutaj możesz dodać integracje dla całego projektu, również bez przypisania do pokoju.');
       if (!find('.function-overview')) return cue(3,'[data-guide="functions"]','Pokaż obwody','Wybierz zakładkę „Obwody”, żeby pracować na rzucie.');
       if (find('.circuit-add .circuit-preset')) return cue(4,'.circuit-add .circuit-preset','Dodaj wybraną funkcję',
         'Kliknij kafelek urządzenia lub przeciągnij go na rzut.');
@@ -136,32 +132,45 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
         return cue(6,'.circuit-heading input',control.dataset.control===temperatureControl?'Nazwij strefę':'Nazwij obwód',
           invalidName ? 'Wpisz nazwę, która jest unikalna w tym pomieszczeniu.' : 'Wpisz własną nazwę lub zostaw obecną.',
           invalidName ? undefined : 'name');
+      if(find('.place-circuit[aria-pressed=true]'))
+        return cue(6,'.plan-canvas .plan-sheet','Wskaż położenie','Kliknij dokładne miejsce na rzucie, w którym chcesz umieścić znacznik.');
       const otherRoom='.room-strip [data-drop-room][data-pending=true]:not([aria-pressed=true])';
       if(skipped!=='circuits' && !project.scenes.length && find(otherRoom))
         return cue(6,otherRoom,'Dodaj pozostałe obwody',
-          'Wybierz kolejny pokój lub dodaj więcej obwodów tutaj. Jeśli to komplet, wybierz „Do scen”.','circuits');
-      return cue(7,'[data-guide="scenes"]','Utwórz scenę','Po dodaniu obwodów wybierz „Sceny”. Tutaj połączysz kilka działań.');
+          'Wyróżniony pokój nie ma jeszcze obwodów. Możesz go wybrać lub uzupełnić bieżące pomieszczenie.','circuits');
+      return cue(7,'.place-circuit','Położenie na rzucie','Tutaj możesz umieścić lub przesunąć znacznik obwodu na rzucie.') ??
+        cue(7,'.circuit-grid .circuit-choice','Obwody pomieszczenia','Kliknij kafelek obwodu, żeby sprawdzić nazwę i rodzaj sterowania.') ??
+        cue(7,'.function-summary','Dodaj obwód','Wybierz funkcję i rodzaj urządzenia.');
     }
-    if (!find('.scene-editor')) return cue(8,'.scene-prerequisite button','Uzupełnij obwody',
-      'Kliknij „Przejdź do obwodów” i dodaj obwód, którym będzie sterować scena.') ??
+    if (!find('.scene-editor')) return cue(8,'.scene-prerequisite button','Obwody sceny',
+      'Scena potrzebuje przynajmniej jednego obwodu, którym można sterować. Tu sprawdzisz obwody tego pokoju.') ??
       cue(8,'.scene-idea[aria-label*="Wieczór"]','Wybierz scenę','Kliknij np. „Wieczór” lub utwórz własną scenę.') ??
-      cue(8,'.scene-step-toggle','Rozwiń propozycje','Otwórz listę dostępnych scen.');
-    const controls = () => stage(10,3,'Przypisz sterowanie','Kliknij „03 Sterowanie”, żeby dodać przyciski i czujniki.');
-    if (skipped==='scene') return controls();
+      cue(8,'.scene-step-toggle','Rozwiń propozycje','Otwórz listę dostępnych scen.') ??
+      cue(8,'.scene-card-toggle','Zobacz scenę','Rozwiń scenę, aby sprawdzić jej pomieszczenia i działania.') ??
+      cue(8,'.scenes-sidebar-content > button','Sceny integracji','Do sceny możesz dołączyć urządzenie domu z funkcją sterowania.');
+    const scopeHint = () => cue(10,'.scene-editor .scene-scope summary','Pomieszczenia sceny',
+      'Rozwiń listę, aby dodać do sceny kolejne pomieszczenia lub cały dom.') ??
+      cue(10,'.scene-editor .scene-room-toggle','Działania w pokoju','Kliknij pokój, aby rozwinąć lub zwinąć jego listę działań.') ??
+      cue(10,'.scene-card-toggle[aria-expanded=true]','Sprawdź scenę','Tu możesz zwinąć ustawienia sceny i porównać ją z pozostałymi.');
+    if (skipped==='scene') return scopeHint();
     return cue(9,'.scene-editor .action-fields select[aria-label*="działanie"]',
       'Ustal działanie','Wybierz docelową wartość dla obwodu. Możesz dołączyć kolejne pomieszczenia i obwody.','scene') ??
       cue(9,'.scene-editor button[aria-label^="Dodaj działanie"]','Dodaj działanie','Kliknij „Dodaj działanie”, a potem wskaż rodzaj sterowania dla obwodu.') ??
       cue(9,'.scene-editor .scene-room-picker select','Dodaj pokój do sceny','Wybierz pomieszczenie z listy. Po dodaniu pokoju ustaw działania dla jego obwodów.','scene') ??
-      controls();
+      scopeHint();
   }
   if (step===2) {
-    if (!room) return cue(11,'.add-room-shortcut','Wybierz pomieszczenie','Wybierz pokój na pasku lub dodaj go plusem.');
+    if (!room) return cue(11,'.room-strip [data-drop-room]','Wybierz pomieszczenie','Wybierz pokój na dolnym pasku, żeby zobaczyć jego urządzenia.') ??
+      cue(11,'.add-room-shortcut','Pomieszczenie dla urządzeń','Do przypisania urządzenia potrzebny jest pokój. Plusem możesz go dodać.');
     const point=project.points.find(p=>p.id===pointId && p.roomId===room.id) ?? project.points.find(p=>p.roomId===room.id);
     if (find('.device-catalog')) return cue(12,'.device-choices .control-tile','Wybierz urządzenie',
       'Wybierz grupę u góry. Przeciągnij konkretny wariant na rzut lub kliknij go. Ramkę JUNG rozbudujesz przez „Wybierz sensor lub ramkę”.');
     if (!point || !find('.control-editor .point-settings')) return cue(11,'.inspector-toggle[aria-expanded=false]','Pokaż panel','Otwórz ustawienia urządzenia.') ??
       cue(11,'.add-sensor','Dodaj urządzenie','Rozwiń wybór przycisków i czujników w panelu sterowania.');
-    if (point.detector) return stage(17,4,'Sprawdź czujnik','Po ustawieniu reakcji kliknij „04 Działanie domu”.');
+    if (point.detector) return cue(17,'.detector-rule .action-fields select','Reakcja czujnika',
+      'Wybierz obwód lub scenę i określ, co ma się wydarzyć po wykryciu zdarzenia.') ??
+      cue(17,'.detector-editor .detector-add button','Dodaj reakcję','Wybierz zdarzenie, na które czujnik ma reagować.') ??
+      cue(17,'.detector-editor summary','Ustawienia czujnika','Rozwiń ustawienia wybranego pomiaru lub montażu.');
     const keys='.sensor-key-map button,.touch-tiles button,.key-list button';
     if (skipped!=='key' && find(keys) && !point.bindings.some(b=>b.target))
       return cue(13,keys,'Wybierz klawisz','Kliknij klawisz lub pole na urządzeniu. Możesz też wybrać je z listy.',find('.key-editor')?'key':undefined);
@@ -172,7 +181,8 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       'Kliknij +1°C lub −1°C dla tego klawisza.','settings');
     if (skipped!=='settings' && find('.key-actions .action-fields select[aria-label*="działanie"]'))
       return cue(16,'.key-actions .action-fields select[aria-label*="działanie"]','Ustaw działanie','Wybierz działanie przy naciśnięciu. Aby przypisać drugą funkcję, rozwiń ustawienia przytrzymania.','settings');
-    return stage(17,4,'Wypróbuj klawisz','Kliknij „04 Działanie domu”, żeby sprawdzić przypisania w symulacji.');
+    return cue(17,'.key-actions-add','Kilka działań klawisza','Plusem możesz przypisać do tego samego naciśnięcia kolejny obwód lub scenę.') ??
+      cue(17,keys,'Klawisze urządzenia','Wybierz klawisz, aby sprawdzić przypisane działania.');
   }
   if (step===3) {
     if (find('.orbit-workspace[data-needs-initial=true]')) {
@@ -188,8 +198,12 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       cue(18,'.trial-actions .primary','Sprawdź działanie','Kliknij „Wypróbuj”, aby uruchomić symulację.') ??
       cue(18,'.orbit-selection[data-point-id],.simulation-strip .orbit-selection','Sprawdź działanie','Kliknij klawisz, czujnik lub scenę.') ??
       cue(18,'.orbit-selection','Wybierz pomiar','Kliknij pomiar, żeby wprowadzić odczyt.') ??
-      stage(19,5,'Sprawdź ustalenia','Kliknij „05 Podsumowanie”, żeby przejrzeć dokumentację.');
-    return stage(19,5,'Sprawdź wynik','Sprawdź zmiany na schemacie, a następnie kliknij „05 Podsumowanie”.');
+      cue(18,'.orbit-workspace .stage-toolbar > button:first-child','Urządzenia do symulacji',
+        'Panel urządzeń pokazuje dostępne klawisze, czujniki i pomiary. Do próby potrzebne jest przypisane działanie lub odczyt.');
+    return cue(19,'[data-guide="simulation-results"][aria-expanded=false]','Sprawdź wynik',
+      'Kliknij „Wynik”, aby sprawdzić, co zmieniło się po ostatniej próbie.') ??
+      cue(19,'.orbit-workspace .view-switch button[aria-pressed=false]','Porównaj widoki',
+        'Przełączaj widok między schematem przepływu a rzutem, aby sprawdzić działanie w pomieszczeniach.');
   }
   return cue(20,'[data-guide="export"]','Otwórz dokumentację','Sprawdź podsumowanie, następnie otwórz „Eksport”.');
 }

@@ -79,6 +79,7 @@ export function ProjectFlow(props: FlowProps) {
   useEffect(() => { if (step === 1) setZoomRoom(true); }, [step]);
   const [properties, setProperties] = useState(false);
   const [drawRequest, setDrawRequest] = useState<{roomId:string}>();
+  const [panRequest, setPanRequest] = useState<{roomId:string}>();
   const [blocked,setBlocked] = useState(false);
   const checks = roomChecks(project);
   const check = checks.find(row => row.floor.id === floor?.id);
@@ -214,7 +215,10 @@ export function ProjectFlow(props: FlowProps) {
     </> : <button type="button" className="outline" data-guide="next-floor" onClick={()=>selectFloor(pending.floor.id)}>Uzupełnij · {pending.floor.name}</button>}
   </section>;
   const roomNavigation = <RoomStrip {...{project, floor, room, addRoom, selectFloor, edit, upload, busy, step}}
-    hover={circuits.hover} select={chooseRoom} inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>;
+    hover={circuits.hover} select={id => {
+      if (step === 0) setPanRequest({roomId:id});
+      chooseRoom(id);
+    }} inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>;
   const asideOpen = step === 0 ? properties && !!room : details;
   const header = <div className="stage-toolbar">
     <label className="quiet floor-switch" title={floor?.name}>
@@ -226,7 +230,7 @@ export function ProjectFlow(props: FlowProps) {
     {review}
     {step === 1 && <div className="view-switch">
       <button data-guide="functions" aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
-      <button aria-pressed={details && tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
+      <button data-guide="home" aria-pressed={details && tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
       <button data-guide="scenes" aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
     </div>}
     {(step !== 0 || room) && <button className="quiet inspector-toggle" aria-expanded={asideOpen}
@@ -245,7 +249,8 @@ export function ProjectFlow(props: FlowProps) {
       {step === 1 && room?.planArea && <button className="quiet room-closeup" aria-pressed={zoomRoom} onClick={() => setZoomRoom(!zoomRoom)}><Icon name="Scan" size={16}/>{zoomRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={step === 1 && tools === 'functions' ? circuits : undefined}
-        floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
+        floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
+        selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
       {step === 0 && room && !properties && <button className="room-caption" title="Edytuj pomieszczenie" onClick={() => setProperties(true)}>
         <Icon name={roomIcon(room.name)} size={18}/><span>{room.name}</span>
         {room.area != null && <em>{room.area.toLocaleString('pl')} m²</em>}<Icon name="Pencil" size={14}/>
@@ -292,7 +297,7 @@ function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sce
     <button className="outline full" type="button" onClick={() => openHome('')}><Icon name="Network" size={16}/>Integracje całego projektu</button>
     <details className="flow-details"><summary>Pozostałe integracje<Icon name="ChevronDown" size={16}/></summary>{project.integrations.filter(i => !legacyKind(i.name) || i.enabled || i.model || i.notes).map(i => <div className="integration-config" key={i.id}><Check label={legacyLabel(i.name)} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>
   </section><aside hidden={mode !== "scenes"} ref={scenesSidebar} className="right-panel flow-context functions-scenes" aria-label="Sceny i ich działania">
-    <div className="scenes-sidebar-heading"><h3>Sceny</h3>{sceneId && <button className="quiet" onClick={() => { setSceneId(sceneId); go(3); }}>Sprawdź działanie <Icon name="ArrowRight" size={15}/></button>}</div>
+    <div className="scenes-sidebar-heading"><h3>Sceny</h3></div>
     <div className="scenes-sidebar-content" role="region" aria-label="Wybór i ustawienia scen" tabIndex={0}>
       {!room && !homePorts(project).some(c => projectWide(c.device) && canWrite(c)) &&
         <button className="outline full" onClick={() => openHome('')}>Dodaj integrację z funkcją sterowania</button>}

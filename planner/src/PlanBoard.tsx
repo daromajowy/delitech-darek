@@ -59,9 +59,10 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, drawRequest, circuits, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
   dropControl?: (choice:ControlChoice, position:Placement) => void;
   drawRequest?: {roomId:string};
+  panRequest?: {roomId:string};
   circuits?: CircuitTools;
   pinTools?: PinTools;
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
@@ -92,6 +93,8 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
+  const lastPanRequest = useRef(panRequest);
+  const pendingPan = useRef<{roomId:string; zoom:number} | undefined>(undefined);
   const reviewCameraKey = useRef('');
   const latest = useRef({ project, edit }); latest.current = { project, edit };
   const activeFloor = useRef(floor?.id); activeFloor.current = floor?.id;
@@ -225,7 +228,10 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     const changedPointWithinRoom = viewedContext.current?.roomId === roomId && viewedContext.current?.pointId !== point?.id;
     viewedContext.current = { roomId, pointId: point?.id };
     const position = reviewFocus ?? (roomMode && !readOnly ? floor?.plan : undefined) ?? (focusRoom && !changedPointWithinRoom ? room?.planArea : undefined) ?? point?.placement ?? room?.planArea ?? floor?.plan;
-    if (position && project.attachments.some(a => a.id === position.documentId)) { setDocId(position.documentId); setPageNumber(position.page); }
+    if (position && project.attachments.some(a => a.id === position.documentId)) {
+      if (roomMode && !readOnly && (position.documentId !== docId || position.page !== pageNumber)) setPage(null);
+      setDocId(position.documentId); setPageNumber(position.page);
+    }
     else if (floor) { setDocId(''); setPageNumber(1); }
   }, [point?.id, roomId, floor?.id, floor?.plan?.documentId, floor?.plan?.page, focusRoom, reviewFocus?.documentId, reviewFocus?.page]);
   function choosePlan(documentId: string, page: number) {
@@ -331,14 +337,35 @@ export function PlanBoard({ project, drawRequest, circuits, pinTools, dropContro
     moveCamera(ref, initialX, initialY, initialScale, 490);
   }, [reviewMode, sheetReady, page, cameraKey, initialX, initialY, initialScale]);
   useLayoutEffect(() => {
+    // Only the room strip in Space requests a pan. Capture the zoom before
+    // switching floors, since a different PDF page remounts TransformWrapper.
+    if (lastPanRequest.current !== panRequest) {
+      lastPanRequest.current = panRequest;
+      const zoom = pendingPan.current?.zoom ?? (transform.current?.state.scale ?? fit) / fit;
+      pendingPan.current = panRequest && roomMode && !readOnly ? {roomId:panRequest.roomId, zoom} : undefined;
+    }
+    if (pendingPan.current?.roomId !== roomId || !floor?.plan && !roomArea) pendingPan.current = undefined;
     if (reviewMode || !page || !transform.current) return;
     const previous = editorView.current;
     editorView.current = { page, roomId, ...size };
+    if (pendingPan.current) {
+      if (!samePlan(floor?.plan ?? roomArea, plan)) return;
+      const {zoom} = pendingPan.current;
+      pendingPan.current = undefined;
+      const samePage = previous?.page === page;
+      const marked = roomArea && samePlan(roomArea, plan);
+      if (samePage && !marked) return;
+      const center = marked ? roomLabelPosition(roomArea) : {x:0.5, y:0.5};
+      const scale = samePage ? transform.current.state.scale : fit * zoom;
+      moveCamera(transform.current, size.width/2 - center.x*pageWidth*scale,
+        size.height/2 - center.y*pageHeight*scale, scale, samePage ? 460 : 0);
+      return;
+    }
     if (!previous || previous.page !== page) return;
     const roomChange = focusRoom && previous.roomId !== roomId
       && previous.width === size.width && previous.height === size.height;
     moveCamera(transform.current, initialX, initialY, initialScale, roomChange ? 460 : 0);
-  }, [reviewMode, focusRoom, page, roomId, size.width, size.height, initialX, initialY, initialScale]);
+  }, [reviewMode, focusRoom, page, roomId, panRequest, size.width, size.height, initialX, initialY, initialScale]);
   function fitView() {
     if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
   }
