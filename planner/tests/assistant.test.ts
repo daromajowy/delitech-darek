@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestion, helpTopics, steps } from '../src/assistant';
 import { emptyRoom, exampleProject, newCircuit, newProject } from '../src/model';
-import { guideTopics, resumeChapter, topicOf } from '../src/training';
+import { guideTopics, rememberHint, topicOf, type Hint } from '../src/training';
 import { reviewItems } from '../src/behavior';
 
 test('guide separates PDF import, rooms and circuits before scenes, controls, simulation and export',()=>{
@@ -12,7 +12,26 @@ test('guide separates PDF import, rooms and circuits before scenes, controls, si
   assert.equal(topicOf(21),topicOf(19));
 });
 
-test('a later saved lesson cannot skip missing rooms, outlines or confirmations in another project',()=>{
+test('back visits each actual instruction even when the saved lesson and target are the same',()=>{
+  const first={index:1,selector:'.plan-sheet',title:'Wskaż pierwszy narożnik',text:'Pierwszy',target:{},skip:'more'};
+  const previous=rememberHint([],first);
+  assert.deepEqual(Object.keys(previous[0]).sort(),['index','selector','text','title']);
+  assert.equal(rememberHint(previous,{...first}),previous);
+  const corners=rememberHint(previous,{...first,title:'Wskaż przeciwległy narożnik'});
+  assert.equal(corners.length,2);
+  assert.equal(corners.at(-2)?.title,first.title);
+  assert.equal(previous.length,1);
+});
+
+test('history retains recent instructions, including returning to an earlier workspace',()=>{
+  let history:Hint[]=[];
+  for(let i=0;i<120;i++) history=rememberHint(history,{index:i%2,selector:'button',title:'Krok',text:String(i)});
+  assert.equal(history.length,100);
+  assert.equal(history[0].text,'20');
+  assert.equal(history.at(-1)?.text,'119');
+});
+
+test('guidance follows missing rooms, outlines and confirmations on the current screen',()=>{
   const project=newProject();
   assert.equal(suggestion(project,0,'','').title,'Zaimportuj PDF');
   const plan={documentId:'pdf',page:1};
@@ -21,17 +40,15 @@ test('a later saved lesson cannot skip missing rooms, outlines or confirmations 
   const room={...emptyRoom(),floorId:'floor'};
   project.rooms.push(room);
   assert.equal(suggestion(project,0,room.id,'').short,'Nazwij pokój');
-  assert.equal(resumeChapter(project,20),0);
+  assert.notEqual(suggestion(project,0,room.id,'').to,'circuits');
   room.name='Kuchnia';
   room.planArea={...plan,x:.1,y:.1,width:.4,height:.3};
-  assert.equal(resumeChapter(project,20),0);
+  assert.notEqual(suggestion(project,0,room.id,'').to,'circuits');
   project.floors[0].roomsConfirmed=true;
   assert.equal(suggestion(project,0,room.id,'').title,'Dodaj obwody');
-  assert.equal(resumeChapter(project,20),1);
   room.circuits.push(newCircuit('Oświetlenie'));
-  assert.equal(resumeChapter(project,20),2);
   project.floors.push({id:'floor-2',name:'Piętro',plan:{...plan,page:2}});
-  assert.equal(resumeChapter(project,20),0);
+  assert.notEqual(suggestion(project,0,room.id,'').to,'circuits');
 });
 
 test('assistant allows starting without a plan and guides the active room through its first circuit', () => {

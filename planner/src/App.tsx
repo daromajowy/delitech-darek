@@ -560,7 +560,7 @@ export function App() {
         </>
       )}
       <div ref={setBar} className="help-slot"/>
-      {training.start!==null && !authExpired && <Training project={project} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} busy={busy} exported={exported} start={training.start} go={go}/>}
+      {training.start!==null && !authExpired && <Training project={project} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>

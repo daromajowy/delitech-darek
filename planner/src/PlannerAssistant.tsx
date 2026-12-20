@@ -121,7 +121,6 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
   function train(reset=false) {
     panel.current?.hidePopover();
     assistant.current?.focus({preventScroll:true});
-    if(reset && project) navigate('rooms');
     training.launch(reset);
   }
   return <>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoStart, chapterOf, trainingComplete, resumeStep } from '../src/training';
+import { autoStart, trainingComplete, resumeStep } from '../src/training';
 import { frameLayout, panelArtwork, panelKeyZones } from '../src/panel-artwork';
 import { addControlPoint, exampleProject, newPoint, normalizeProject } from '../src/model';
 import { assembleFrame, emptyBinding, f40, f50, ff, keyLabel, moduleAt, modules, sensorLabel, splitFrame, variants, type JungModule } from '../src/sensor-layout';
@@ -11,7 +11,7 @@ test('only an unclaimed account starts automatically; closing or finishing does 
   assert.equal(autoStart(null),true);
   for (const n of [undefined,0,9,22]) assert.equal(autoStart(n),false);
   assert.equal(trainingComplete,22);
-  assert.deepEqual([0,3,11,18,20].map(chapterOf),[0,1,2,3,4]);
+  for(let n=1;n<trainingComplete;n++) assert.equal(resumeStep(n),n);
   assert.equal(resumeStep(9),9);
   for (const n of [null,NaN,1.3,22,47,-2]) assert.equal(resumeStep(n),0);
 });

@@ -5,6 +5,7 @@ import { autoStart, resumeStep } from './training';
 type Status = { first: boolean; step: number };
 export function useTraining(ready:boolean,initial:number|null|undefined) {
   const [start,setStart] = useState<number|null>(null);
+  const [restart,setRestart] = useState(0);
   const [progress,setProgress] = useState(0);
   const [warning,setWarning] = useState(false);
   const pending = useRef(Promise.resolve());
@@ -31,7 +32,11 @@ export function useTraining(ready:boolean,initial:number|null|undefined) {
       setWarning(false);
     }).catch(()=>setWarning(true));
   }
-  function launch(fromStart=false) { manual.current=true; setStart(fromStart ? 0 : progress); }
+  function launch(fromStart=false) {
+    manual.current=true;
+    setRestart(request=>fromStart ? request+1 : 0);
+    setStart(fromStart ? 0 : progress);
+  }
   function exit(step:number) {setStart(null);save(step);}
-  return {progress,start,warning,launch,save,exit};
+  return {progress,start,restart,warning,launch,save,exit};
 }

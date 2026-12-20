@@ -62,14 +62,14 @@ export function revealControl(target:HTMLElement) {
     target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
 }
 
-export function alignGuide(target:HTMLElement, card:HTMLElement, ring:HTMLElement) {
-  const view=viewport(), box=visibleBox(target,view);
+export function alignGuide(target:HTMLElement|undefined, card:HTMLElement, ring:HTMLElement) {
+  const view=viewport(), box=target ? visibleBox(target,view) : view;
   const {left,right,top,bottom}=box;
   const mini=card.dataset.mini==='true';
-  const point=!mini && right-left>2 && bottom-top>2 && target.isConnected;
+  const point=!!target && !mini && right-left>2 && bottom-top>2 && target.isConnected;
   ring.hidden=!point;
   card.style.maxWidth=Math.max(1,view.right-view.left-2*margin)+'px';
-  const vertical=!!target.closest('dialog,.scene-ideas,.room-dock,.topbar,.stage-toolbar,.simulation-strip');
+  const vertical=!!target?.closest('dialog,.scene-ideas,.room-dock,.topbar,.stage-toolbar,.simulation-strip');
   // On a very short screen leave the control accessible and scroll the hint itself.
   const width=card.offsetWidth;
   const narrow=Math.max(left-view.left,view.right-right)<width+gap+margin;
@@ -77,10 +77,10 @@ export function alignGuide(target:HTMLElement, card:HTMLElement, ring:HTMLElemen
   const maxHeight=point && narrow ? Math.max(100,available) : view.bottom-view.top-2*margin;
   card.style.setProperty('--guide-height',maxHeight+'px');
   const height=card.offsetHeight;
-  if(!point){
+  if(!target || !point){
     delete card.dataset.side;
     const dock=document.querySelector('.room-dock')?.getBoundingClientRect();
-    const base=dock && !target.closest('dialog') && dock.top>view.top+height+margin*2
+    const base=dock && !target?.closest('dialog') && dock.top>view.top+height+margin*2
       ? Math.min(view.bottom,dock.top) : view.bottom;
     Object.assign(card.style,{left:view.right-width-margin+'px',top:base-height-margin+'px'});
     return;
