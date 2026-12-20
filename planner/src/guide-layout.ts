@@ -88,6 +88,9 @@ export function alignGuide(target:HTMLElement|undefined, card:HTMLElement, ring:
   Object.assign(ring.style,{left:left-3+'px',top:top-3+'px',width:right-left+6+'px',height:bottom-top+6+'px'});
   let preferred:Side|undefined;
   if(target.closest('.project-actions,.scene-ideas'))preferred='above';
+  // The compact toolbar sits over the device list. Leave the first keys clickable.
+  const toolbar=target.closest('.orbit-workspace > .stage-toolbar');
+  if(toolbar && getComputedStyle(toolbar).display==='grid')preferred='right';
   // Point from outside the picker, leaving other circuits and scenes selectable.
   if(target.closest('dialog.key-picker')){
     const nearLeft=left-view.left<view.right-right;

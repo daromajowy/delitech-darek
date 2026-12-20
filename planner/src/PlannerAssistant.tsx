@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { GraduationCap, RotateCcw } from 'lucide-react';
 import type { useTraining } from './useTraining';
 import { ArrowLeft, ArrowRight, Bug, CheckCircle2, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, Search, X } from 'lucide-react';
@@ -19,7 +18,7 @@ const forms = {
 type Kind = keyof typeof forms;
 type Draft = { id: string; step: string; description: string };
 type Props = {
-  bar: HTMLDivElement|null; training: ReturnType<typeof useTraining>;
+  training: ReturnType<typeof useTraining>;
   project: Project | null; step: number; roomId: string; pointId: string;
   busy: boolean; ready: boolean; navigate: (to: Destination) => void;
 };
@@ -34,7 +33,7 @@ function failureMessage(e: unknown) {
   return 'Brak potwierdzenia zapisu. Zachowaliśmy opis w tym oknie. Spróbuj ponownie.';
 }
 
-export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, navigate, bar, training }: Props) {
+export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, navigate, training }: Props) {
   const panelId = useId();
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -124,12 +123,6 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
     training.launch(reset);
   }
   return <>
-    {bar && ready && tip && !guiding && createPortal(<aside className="help-strip" aria-label="Podpowiedź do bieżącego kroku">
-      <button type="button" className="strip-tip" popoverTarget={panelId} title={tip.text}>
-        <Lightbulb size={17}/><strong>{tip.title}</strong><span>{tip.text}</span>
-      </button>
-      <button type="button" aria-label="Wyłącz podpowiedzi" title="Wyłącz podpowiedzi" onClick={toggle}><X size={16}/></button>
-    </aside>,bar)}
     <button type="button" className="assistant-trigger" ref={assistant} disabled={!ready}
       aria-label="Asystent" aria-pressed={guiding}
       title={guiding ? 'Wyłącz asystenta' : 'Asystent · Wskazówki na tej planszy'}

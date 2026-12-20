@@ -1,4 +1,5 @@
 import { PinOverlay, useIntegrationPins } from './AccessPoints';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { RoomStrip } from './PlanNavigation';
 import { frameConflicts } from './sensor-layout';
 import { pointIcon } from './detector-config';
@@ -220,35 +221,31 @@ export function ProjectFlow(props: FlowProps) {
       chooseRoom(id);
     }} inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>;
   const asideOpen = step === 0 ? properties && !!room : details;
-  const header = <div className="stage-toolbar">
-    <label className="quiet floor-switch" title={floor?.name}>
-      <Icon name="Layers" size={16}/><span>{floor?.name || 'Kondygnacja'}</span><Icon name="ChevronDown" size={14}/>
-      <select aria-label="Przejdź do kondygnacji" value={floor?.id ?? ''} onChange={e=>selectFloor(e.target.value)}>
-        {project.floors?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
-      </select>
-    </label>
-    {review}
-    {step === 1 && <div className="view-switch">
-      <button data-guide="functions" aria-pressed={details && tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
-      <button data-guide="home" aria-pressed={details && tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
-      <button data-guide="scenes" aria-pressed={details && tools === 'scenes'} onClick={() => { setTools('scenes'); setDetails(true); }}><Icon name="Clapperboard" size={16}/>Sceny</button>
-    </div>}
-    {(step !== 0 || room) && <button className="quiet inspector-toggle" aria-expanded={asideOpen}
-      onClick={() => step === 0 ? setProperties(!properties) : setDetails(!details)}>
-      <Icon name={asideOpen ? 'Maximize2' : 'Pencil'} size={15}/>
-      {asideOpen ? 'Pełny rzut' : step === 0 ? 'Dane pokoju' : step === 1 ? 'Ustawienia' : 'Urządzenie'}
-    </button>}
-  </div>;
+  const panelLabel = (asideOpen ? 'Ukryj ' : 'Pokaż ') + ['dane pokoju','panel funkcji i scen','panel sterowania'][step];
+  const PanelIcon = asideOpen ? PanelRightClose : PanelRightOpen;
+  const inspectorToggle = (step !== 0 || room) && <button type="button" className="tool inspector-toggle"
+    title={panelLabel} aria-label={panelLabel} aria-expanded={asideOpen}
+    onClick={() => step === 0 ? setProperties(!properties) : setDetails(!details)}>
+    <PanelIcon size={18} aria-hidden="true"/>
+  </button>;
   if (step === 2) return <ControlWorkspace project={project} pointId={pointId} roomId={room?.id} floorId={floor?.id} selectRoom={setRoomId}
     select={setPointId} edit={edit} upload={upload} busy={busy} roomNavigation={roomNavigation}
-    tryScene={id => { setSceneId(id); go(3); }} header={header} showEditor={details} revealEditor={() => setDetails(true)}/>;
+    tryScene={id => { setSceneId(id); go(3); }} selectFloor={selectFloor} inspectorToggle={inspectorToggle} showEditor={details} revealEditor={() => setDetails(true)}/>;
   return <DndContext sensors={sensors} autoScroll={{ threshold: { x: .04, y: .045 },
     canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}`}>
-    {header}
+    {step === 1 && details && <div className="stage-toolbar">
+      <div className="view-switch">
+        <button data-guide="functions" aria-pressed={tools === 'functions'} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
+        <button data-guide="home" aria-pressed={tools === 'home'} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
+        <button data-guide="scenes" aria-pressed={tools === 'scenes'} onClick={() => setTools('scenes')}><Icon name="Clapperboard" size={16}/>Sceny</button>
+      </div>
+    </div>}
+    {review && asideOpen && <div className="stage-toolbar">{review}</div>}
     <section className="stage-map">
-      {step === 1 && room?.planArea && <button className="quiet room-closeup" aria-pressed={zoomRoom} onClick={() => setZoomRoom(!zoomRoom)}><Icon name="Scan" size={16}/>{zoomRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={step === 1 && tools === 'functions' ? circuits : undefined}
+        selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
+        toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
         floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
         selectRoom={chooseRoom} roomMode readOnly={step === 1} previewScene={editingScene}/>
       {step === 0 && room && !properties && <button className="room-caption" title="Edytuj pomieszczenie" onClick={() => setProperties(true)}>

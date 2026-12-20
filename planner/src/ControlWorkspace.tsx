@@ -19,9 +19,9 @@ import { PanelFinishPicker } from './PanelFinishPicker';
 import { ControlPalette } from './ControlPalette';
 import { insertControl, choiceLabel, type ControlChoice } from './control-palette';
 
-export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, header, tryScene, showEditor, revealEditor, select, edit, upload, busy }: {
+export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, selectFloor, inspectorToggle, tryScene, showEditor, revealEditor, select, edit, upload, busy }: {
   project: Project; pointId: string; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
-  roomId?: string; floorId?: string; selectRoom: (id: string) => void; roomNavigation: ReactNode; header: ReactNode; tryScene: (id: string) => void; showEditor: boolean; revealEditor: () => void;
+  roomId?: string; floorId?: string; selectRoom: (id: string) => void; roomNavigation: ReactNode; selectFloor: (id:string) => void; inspectorToggle: ReactNode; tryScene: (id: string) => void; showEditor: boolean; revealEditor: () => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
 }) {
   const [picker,setPicker] = useState<Point>();
@@ -75,10 +75,9 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
     setDragChoice(e.active.data.current?.newControl);
   }} onDragCancel={endDrag} onDragEnd={endDrag}>
     <div className="control-workspace plan-stage">
-      {header}
       <section className="stage-map">
-        {room?.planArea && <button className="quiet room-closeup" aria-pressed={closeUp} onClick={() => setCloseUp(!closeUp)}><Icon name="Scan" size={16}/>{closeUp ? 'Cała kondygnacja' : 'Zbliż pokój'}</button>}
-        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}/>
+        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}
+          selectFloor={selectFloor} inspectorToggle={inspectorToggle} toggleFocus={room?.planArea ? () => setCloseUp(!closeUp) : undefined}/>
       </section>
       <aside hidden={!showEditor} ref={editorSidebar} className="right-panel control-editor">
         <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Urządzenia i ustawienia sterowania" tabIndex={0}>

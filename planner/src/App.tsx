@@ -51,7 +51,6 @@ export function App() {
   const [exported,setExported] = useState(0);
   const [trainingStep,setTrainingStep] = useState<number|null>();
   const [checkFloor,setCheckFloor] = useState<{id:string}>();
-  const [bar,setBar] = useState<HTMLDivElement|null>(null);
   const access = useBackofficeAccess(project?.id, isAdmin);
   const [projects, setProjects] = useState<ProjectRow[]>([]),
     [showProjects, setShowProjects] = useState(false),
@@ -424,7 +423,7 @@ export function App() {
         )}
         <div className="top-actions">
           <PlannerAssistant project={project} step={step} roomId={roomId} pointId={pointId}
-            bar={bar} training={training}
+            training={training}
             navigate={to => helpNavigation.current?.(to)} busy={busy} ready={ready && !authExpired}/>
           <ThemeSwitch {...appearance}/>
           <button
@@ -530,6 +529,7 @@ export function App() {
       ) : (
         <>
           <div className="workflow-navigation">
+          <h2 className="stage-heading" id="stage-heading">{steps[step]}</h2>
           <nav className="steps" aria-label="Etapy projektu">
             {steps.map((s, i) => {
               const StageIcon = stageIcons[i];
@@ -549,8 +549,7 @@ export function App() {
           </nav>
 
           </div>
-          <main className={`workspace step-${step} unified-workspace`}>
-            <div className="stage-heading"><span>0{step + 1}</span><h2>{steps[step]}</h2></div>
+          <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
             <PlanAppearanceProvider key={project.id}>
               <ProjectFlow checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
@@ -559,7 +558,6 @@ export function App() {
           </main>
         </>
       )}
-      <div ref={setBar} className="help-slot"/>
       {training.start!==null && !authExpired && <Training project={project} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}

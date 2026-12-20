@@ -96,8 +96,6 @@ export function ProjectAgreements({ project, openHandoff, jump, openPlan, showSc
   ];
 
   return <section className="project-agreements" aria-labelledby={sectionId('heading')}>
-    <div className="stage-toolbar"><button className="quiet" onClick={openPlan}><Icon name="Map" size={16}/>Otwórz rzut</button>
-      <button className="quiet" data-guide="export" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button></div>
     <header className="agreements-heading">
       <div className="agreement-cover-copy"><p>Spis ustaleń</p><h2 id={sectionId('heading')}>{project.name || 'Projekt KNX'}</h2>
         <dl className="agreements-counts">{counts.map(item => <div key={item.label}>
@@ -105,6 +103,10 @@ export function ProjectAgreements({ project, openHandoff, jump, openPlan, showSc
         </div>)}</dl>
       </div>
       <AgreementCover key={project.id} project={project}/>
+      <div className="stage-toolbar">
+        <button className="quiet" onClick={openPlan}><Icon name="Map" size={16}/>Otwórz rzut</button>
+        <button className="quiet" data-guide="export" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button>
+      </div>
     </header>
     <div className="project-overview">
       <section><h3><Icon name="Clapperboard"/>Sceny</h3>

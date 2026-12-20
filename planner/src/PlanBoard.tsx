@@ -59,7 +59,8 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation }: {
+export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck }: {
+  selectFloor?: (id: string) => void; inspectorToggle?: ReactNode; toggleFocus?: () => void; roomCheck?: ReactNode;
   dropControl?: (choice:ControlChoice, position:Placement) => void;
   drawRequest?: {roomId:string};
   panRequest?: {roomId:string};
@@ -369,13 +370,20 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   function fitView() {
     if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
   }
-  return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} data-mode={mode} data-corners={corner ? 1 : vertices.length} data-ready={sheetReady} aria-label="Rzut architektoniczny">
+  const fileControls = <>
     <div className="plan-heading">
       {reviewPageNavigation || <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>}
       {reviewMode && (reviewFocus || roomArea) && <button className="quiet" type="button" aria-pressed={followEffects} onClick={() => setFollowEffects(!followEffects)}><Icon name="Scan" size={16}/>{followEffects ? 'Pełny rzut' : reviewFocus ? 'Zbliż działanie' : 'Zbliż pokój'}</button>}
       {!reviewMode && !previewScene && (focusRoom ? room?.area != null && <span>{room.area} m²</span> : <span>{markers.length} pkt</span>)}
       {(!focusRoom || docId) && <Tool icon={expanded ? "Minimize2" : "Maximize2"} label={expanded ? "Zamknij duży rzut" : "Powiększ obszar rzutu"} onClick={() => setExpanded(v => !v)} />}
+      {!expanded && inspectorToggle}
     </div>
+    {selectFloor && <label className="quiet floor-switch" title={floor?.name}>
+      <Icon name="Layers" size={16}/><span>{floor?.name || 'Kondygnacja'}</span><Icon name="ChevronDown" size={14}/>
+      <select aria-label="Przejdź do kondygnacji" value={floor?.id ?? ''} onChange={e=>selectFloor(e.target.value)}>
+        {project.floors?.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+      </select>
+    </label>}
     {reviewMode && reviewFocus ? <div className="plan-toolbar review-page-caption">
       <span>{plans.find(p => p.id === reviewFocus.documentId)?.name}</span><span>Str. {reviewFocus.page}</span>
     </div> : <div className="plan-toolbar">
@@ -388,9 +396,18 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
         if (file) { const a = await upload(file); if (a?.mime === "application/pdf") choosePlan(a.id, 1); }
       }}/>
       <div className="plan-pages"><Tool icon="ChevronLeft" label="Poprzednia strona rzutu" disabled={!pdf || pageNumber <= 1} onClick={() => choosePlan(docId, pageNumber - 1)} />
-        <span>{pageNumber} / {pdf?.numPages ?? "—"}</span><Tool icon="ChevronRight" label="Następna strona rzutu" disabled={!pdf || pageNumber >= pdf.numPages} onClick={() => choosePlan(docId, pageNumber + 1)} /></div>
+        <span>{pageNumber} / {pdf?.numPages ?? "—"}</span><Tool icon="ChevronRight" label="Następna strona rzutu" disabled={!pdf || pageNumber >= pdf.numPages} onClick={() => choosePlan(docId, pageNumber + 1)} />
+        {selectFloor && pdf && <select aria-label="Strona rzutu" value={pageNumber} onChange={e => choosePlan(docId, Number(e.target.value))}>
+          {Array.from({length:pdf.numPages},(_,i) => <option key={i} value={i+1}>{i+1}/{pdf.numPages}</option>)}
+        </select>}
+      </div>
     </div>}
-    {roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
+    {!expanded && toggleFocus && <button className="quiet room-closeup" type="button" aria-pressed={focusRoom}
+      title={focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'} onClick={toggleFocus}>
+      <Icon name="Scan" size={16}/>{focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}
+    </button>}
+  </>;
+  const drawingTools = roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
       <span>Oznacz:</span>
       <button type="button" className={mode === 'room' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'room'} onClick={() => drawingMode('room')}><Icon name="LayoutGrid" size={17}/>Prostokąt</button>
       <button type="button" className={mode === 'polygon' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'polygon'} onClick={() => drawingMode('polygon')}><Icon name="Shapes" size={17}/>Wielokąt</button>
@@ -398,7 +415,13 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
         {mode === 'polygon' && <><button type="button" disabled={!vertices.length} onClick={undoVertex} title="Cofnij ostatni narożnik (Backspace)"><Icon name="RotateCcw" size={16}/>Cofnij</button><button type="button" className="finish-outline" disabled={vertices.length < 3} onClick={finishPolygon}><Icon name="Check" size={16}/>Zamknij obrys</button></>}
         <button type="button" onClick={() => drawingMode('pan')} title="Anuluj rysowanie (Esc)"><Icon name="X" size={16}/>Anuluj</button>
       </div>}
-    </div>}
+    </div>;
+  return <section className={`plan-board ${expanded ? "expanded" : ""}`} data-review-plan={reviewMode || undefined} data-mode={mode} data-corners={corner ? 1 : vertices.length} data-ready={sheetReady} aria-label="Rzut architektoniczny">
+    {selectFloor ? <div className="plan-controls">
+      <div className="plan-file-row">{fileControls}</div>
+      {drawingTools}
+      {!expanded && roomCheck}
+    </div> : <>{fileControls}{drawingTools}</>}
     <div className={`plan-canvas ${aiming ? "placing" : ""} ${drawing ? "drawing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
       if (pinTools?.placing && e.target === container.current && e.key === 'Enter') {
         e.preventDefault();

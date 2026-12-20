@@ -91,7 +91,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
         mode==='polygon' ? 'Klikaj kolejne narożniki obrysu na rzucie.' :
         corners ? 'Kliknij drugi narożnik pokoju po przekątnej.' : 'Kliknij róg pokoju na rzucie. Przy nieregularnym kształcie wybierz „Wielokąt”.');
       return cue(1,'.plan-room-tools button','Wybierz kształt','Wybierz prostokąt lub wielokąt, żeby zaznaczyć pomieszczenie na PDF.') ??
-        cue(1,'.plan-toolbar select','Sprawdź rzut','Poczekaj na załadowanie strony albo wybierz poprawny PDF.');
+        cue(1,'.plan-toolbar > select','Sprawdź rzut','Poczekaj na załadowanie strony albo wybierz poprawny PDF.');
     }
     if (pending) {
       const add='[data-guide="add-room"]';
@@ -111,6 +111,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       cue(2,'[data-guide="add-room"]','Dodaj pomieszczenie','Kliknij plus, żeby dodać pokój na tej kondygnacji.');
   }
   if (step===1) {
+    if (find('.inspector-toggle[aria-expanded=false]')) return cue(3,'.inspector-toggle','Pokaż panel','Otwórz obwody, urządzenia domu i sceny.');
     if(find('[data-guide="home"][aria-pressed=true]')) {
       return cue(5,'.home-editor .home-port select','Ustaw zakres integracji',
         'Określ, które dane KNX może odczytywać i którymi funkcjami urządzenia może sterować.') ??
@@ -202,7 +203,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
         'Panel urządzeń pokazuje dostępne klawisze, czujniki i pomiary. Do próby potrzebne jest przypisane działanie lub odczyt.');
     return cue(19,'[data-guide="simulation-results"][aria-expanded=false]','Sprawdź wynik',
       'Kliknij „Wynik”, aby sprawdzić, co zmieniło się po ostatniej próbie.') ??
-      cue(19,'.orbit-workspace .view-switch button[aria-pressed=false]','Porównaj widoki',
+      cue(19,'.orbit-workspace .view-switch','Porównaj widoki',
         'Przełączaj widok między schematem przepływu a rzutem, aby sprawdzić działanie w pomieszczeniach.');
   }
   return cue(20,'[data-guide="export"]','Otwórz dokumentację','Sprawdź podsumowanie, następnie otwórz „Eksport”.');

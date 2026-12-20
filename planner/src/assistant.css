@@ -109,27 +109,10 @@
   .assistant-trigger, .help-trigger, .help-panel { display: none !important; }
 }
 @media screen {
-  .help-strip,.help-strip button,.app .help-panel .help-training button { display:flex; align-items:center; gap:9px; min-width:0; text-align:left }
-  .help-strip { background:var(--surface); padding:3px 9px; border-radius:10px; margin:10px 0 0 calc(var(--rail) + var(--gap)); box-shadow:inset 3px 0 var(--lime),var(--lift) }
-  .help-strip button { min-height:36px; border-radius:7px; color:var(--muted); font-size:12px; padding:4px 7px; flex:none }
-  .help-strip .strip-tip { flex:1 }
-  .help-strip .strip-tip strong,.help-strip span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-  .help-strip .strip-tip strong { flex:none; max-width:32%; color:var(--accent); font-size:13px }
-  .help-strip button:hover { color:var(--ink); background:var(--hover) }
-  .help-strip svg { flex:none; color:var(--accent) }
+  .app .help-panel .help-training button { display:flex; align-items:center; gap:9px; min-width:0; text-align:left }
   .app .help-panel .help-training { margin-top:12px; background:var(--bg); border-radius:9px; padding:6px 12px }
   .app .help-panel .help-training button { width:100%; min-height:44px; color:var(--accent) }
   .help-training span { display:grid; gap:3px; flex:1 }
   .app .help-panel .help-training button+button { font-size:13px; border-top:1px solid var(--line); border-radius:0 }
-  @media(min-width:1051px) {
-    .app:has(.help-strip) .unified-workspace { --work-height:max(460px,calc(100dvh - var(--demo) - var(--head) - 5 * var(--gap) - 184px)) }
-  }
-  @media(max-width:1050px) { .help-strip { margin-left:0 } }
-  @media(max-width:720px) {
-    .help-strip { gap:3px; padding:3px 6px }
-    .help-strip button { gap:5px; padding:4px; min-height:40px }
-    .help-strip .strip-tip strong { flex:1; max-width:100% }
-    .help-strip .strip-tip span { display:none }
-  }
 }
-@media print { .help-slot,#knx-szkolenie { display:none!important } }
+@media print { #knx-szkolenie { display:none!important } }
