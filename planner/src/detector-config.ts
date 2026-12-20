@@ -11,6 +11,10 @@ export function isContact(kind?: DetectorKind): kind is 'window' | 'door' {
   return kind === 'window' || kind === 'door';
 }
 
+export function supportsClimateReadings(kind: DetectorKind) {
+  return kind === 'presence' || kind === 'multi';
+}
+
 // Window and door contacts share the same open/close events and wiring.
 export function changeContact(point: Point, kind: 'window' | 'door') {
   const detector = point.detector;

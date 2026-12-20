@@ -1,5 +1,5 @@
 import { ReadingEditor } from './HomeDevices';
-import { pointReadings, readingDestination } from './home-devices';
+import { pointReadingOptions, readingDestination } from './home-devices';
 import { useState } from 'react';
 import { ActionField } from './ActionField';
 import { Check, Field, Icon, NumberInput, Select, Tool } from './components';
@@ -13,13 +13,15 @@ export function DetectorEditor({ project, point, update, edit }: {
 }) {
   const detector = point.detector!;
   const kind = detectorKinds[detector.kind];
+  const measurements = pointReadingOptions(project, point);
   const patchRule = (id: string, fn: (rule: DetectorRule) => void) => update(pt => {
     const rule = pt.detector?.rules.find(r => r.id === id); if (rule) fn(rule);
   });
   return <div className="detector-editor">
     <div className="detector-kind"><Icon name={kind.icon} size={28}/><div><strong>{kind.label}</strong><small>Zdarzenie → reakcja domu</small></div></div>
     <Field label="Nazwa / miejsce"><input value={point.name} maxLength={150} onChange={e => update(pt => { pt.name = e.target.value; })}/></Field>
-    {pointReadings(project, point).map(port => <details className="flow-details" key={port.id}>
+    {detector.kind === 'presence' && <small className="muted">Włącz tylko te pomiary, które obsługuje wybrany model czujki.</small>}
+    {measurements.map(port => <details className="flow-details" key={port.id}>
       <summary><span>{port.field.name} · {port.field.unit}
         <small className="measure-summary">{port.channel.rule ? (port.channel.rule.direction === 'above' ? '≥ ' : '≤ ') +
           port.channel.rule.threshold + ' ' + port.field.unit + ' → ' + (port.channel.rule.command?.action ?? readingDestination(project,port))
@@ -29,7 +31,7 @@ export function DetectorEditor({ project, point, update, edit }: {
         else delete pt.detector![port.measurement!];
       })}/>
     </details>)}
-    <h3>{detector.kind === 'multi' ? 'Reakcje na obecność' : 'Reakcje'}</h3>
+    <h3>{measurements.length ? 'Reakcje na obecność' : 'Reakcje'}</h3>
     {!detector.rules.length && <p className="inline-info">Wybierz zdarzenie poniżej. Potem wskaż światło, ogrzewanie, osłonę lub scenę, która ma zareagować.</p>}
     {detector.rules.map((rule, index) => <section className="detector-rule" key={rule.id} aria-label={`Reakcja ${index + 1}`}>
       <div className="row spread"><strong>Reakcja {index + 1}</strong><Tool icon="Trash2" label={`Usuń reakcję ${index + 1}`} onClick={() => update(pt => { pt.detector!.rules = pt.detector!.rules.filter(r => r.id !== rule.id); })}/></div>

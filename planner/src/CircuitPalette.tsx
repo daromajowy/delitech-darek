@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Field, Icon, Select, TileText, Tool } from './components';
 import { homeCatalog, isRoomSensor, mountingRoom, type HomeDevice } from './home-devices';
-import { changeContact, detectorKinds, isContact } from './detector-config';
+import { changeContact, detectorKinds, isContact, supportsClimateReadings } from './detector-config';
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
 import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
@@ -173,7 +173,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
       <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
-      <small className="muted">{room.name} · {leak ? 'Wykrycie zalania' : !detector ? 'Wilgotność względna (%)' : detector.kind === 'multi'
+      <small className="muted">{room.name} · {leak ? 'Wykrycie zalania' : !detector ? 'Wilgotność względna (%)' : supportsClimateReadings(detector.kind)
         ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : isContact(detector.kind) ? 'Otwarcie · Zamknięcie' : 'Obecność · Brak obecności'}</small>
       {detector && isContact(detector.kind) && <div className="circuit-presets" role="group" aria-label="Miejsce montażu kontaktronu">
         {(['window','door'] as const).map(type => <button key={type} className="outline circuit-preset" type="button"

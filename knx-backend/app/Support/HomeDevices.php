@@ -138,8 +138,8 @@ final class HomeDevices
             if (! array_key_exists($key, $detector)) {
                 continue;
             }
-            if ($detector['kind'] !== 'multi') {
-                ProjectPayload::fail('Pomiary wymagają czujnika obecności, wilgotności i temperatury.');
+            if (! in_array($detector['kind'], ['multi', 'presence'], true)) {
+                ProjectPayload::fail('Pomiary wymagają czujki obecności z obsługą temperatury lub wilgotności.');
             }
             $catalog ??= json_decode(file_get_contents(__DIR__.'/home-devices.json'), true, flags: JSON_THROW_ON_ERROR);
             self::rule($detector[$key], $catalog[$kind]['channels'][$key], $scenes, $commands);

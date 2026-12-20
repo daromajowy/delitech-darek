@@ -6,8 +6,8 @@ import { addControlPoint, detachDocument, duplicateRoom, exampleProject, newCirc
 import { actionOptions, actionProblem, reviewItems } from '../src/behavior';
 import { changeContact, detectorRuleLabel, lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades } from '../src/detector-config';
 import { detectorSource, resolveCircuitDrop } from '../src/circuit-plan';
-import { pointReadings } from '../src/home-devices';
-import { simulateDetector, simulateManual, type DetectorContext } from '../src/detector-behavior';
+import { defaultRule, pointReadingOptions, pointReadings, setReadingRule, setupBoost } from '../src/home-devices';
+import { simulateDetector, simulateManual, simulateReading, type DetectorContext } from '../src/detector-behavior';
 
 const context: DetectorContext = { period: 'day', lux: 100, elapsedSeconds: 0, manual: false };
 const command = (target: string, action: string) => ({ id: crypto.randomUUID(), target, action });
@@ -58,6 +58,39 @@ test('function tiles keep a detector in the right room and enforce the point lim
     assert.deepEqual(resolveCircuitDrop(rooms, existing, pin, full), { room, position: pin });
     assert.ok('error' in resolveCircuitDrop(rooms, existing, adjacent, project));
     assert.ok('error' in resolveCircuitDrop(rooms, detectorSource(room, 'multi', pt.id), pin, project));
+  }
+});
+
+test('presence can independently switch light, change heating and boost ventilation after reopening', () => {
+  const { project, detector, light, climate } = fixture();
+  const event = newDetectorRule('detected');
+  event.actions = [command(light.id, 'Włącz')];
+  detector.detector!.rules = [event];
+  const [humidity, temp] = pointReadingOptions(project, detector);
+  setReadingRule(project, temp, { ...defaultRule(temp, ''), direction: 'below', threshold: 19, hold: 0,
+    command: { target: climate.id, action: 'Komfort' } });
+  assert.deepEqual(pointReadings(project, detector).map(p => p.measurement), ['temp']);
+  setupBoost(project, humidity, { ...defaultRule(humidity, ''), hold: 0 });
+  const fan = detector.detector!.humidity!.command!.target;
+  const saved = normalizeProject(JSON.parse(JSON.stringify(project)));
+  const point = saved.points.find(p => p.id === detector.id)!;
+  const occupied = simulateDetector(saved, point, 'detected', context);
+  assert.equal(occupied.values[light.id], 'Włączone');
+  const cold = simulateReading(saved, temp.id, { value: 19, seconds: 1, manual: false }, occupied);
+  assert.equal(cold.values[climate.id], 'Komfort');
+  assert.equal(cold.values[fan], undefined);
+  const humid = simulateReading(saved, humidity.id, { value: 75, seconds: 1, manual: false }, cold);
+  assert.equal(humid.values[fan], 'Przewietrzanie · 15 min');
+  assert.equal(humid.values[light.id], 'Włączone');
+  assert.equal(humid.values[climate.id], 'Komfort');
+  delete point.detector!.temp;
+  assert.deepEqual(pointReadings(saved, point).map(p => p.measurement), ['humidity']);
+});
+
+test('climate controls are not offered on contacts or legacy motion detectors', () => {
+  const { project, room } = fixture();
+  for (const kind of ['window', 'door', 'motion'] as const) {
+    assert.deepEqual(pointReadingOptions(project, addControlPoint(project, room.id, undefined, kind)), []);
   }
 });
 

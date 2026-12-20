@@ -400,6 +400,31 @@ class PlannerTest extends TestCase
         $this->save($saved)->assertUnprocessable();
     }
 
+    public function test_presence_can_use_optional_temperature_and_humidity_alongside_occupancy(): void
+    {
+        $p = $this->detectorPayload();
+        $detector = $p['points'][0]['detector'];
+        $detector['kind'] = 'presence';
+        $detector['rules'][0]['event'] = 'detected';
+        $detector['temp'] = ['direction' => 'below', 'threshold' => 19, 'hold' => 0, 'hysteresis' => 1,
+            'clear' => 'keep', 'sceneId' => $p['scenes'][0]['id']];
+        $p['points'][0]['detector'] = $detector;
+        $p = $this->save($p)->assertOk()->json('project');
+        $detector['humidity'] = ['direction' => 'above', 'threshold' => 70, 'hysteresis' => 5] + $detector['temp'];
+        $p['points'][0]['detector'] = $detector;
+        $p = $this->save($p)->assertOk()->json('project');
+        foreach (['motion', 'window', 'door'] as $kind) {
+            $invalid = $p;
+            $invalid['points'][0]['detector']['kind'] = $kind;
+            $invalid['points'][0]['detector']['rules'] = [];
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $invalid = $p;
+        $invalid['points'][0]['detector']['humidity']['threshold'] = 101;
+        $this->save($invalid)->assertUnprocessable();
+        $this->assertSame($detector, $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.points.0.detector'));
+    }
+
     public function test_home_devices_keep_zones_ports_rules_and_commands_in_revisions(): void
     {
         $p = $this->homePayload();

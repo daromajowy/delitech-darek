@@ -1,5 +1,6 @@
 import { commandsOf } from './key-commands';
 import { setpoints } from './circuit-catalog';
+import { supportsClimateReadings } from './detector-config';
 import catalog from '../../knx-backend/app/Support/home-devices.json' with { type: 'json' };
 import type { Category, Placement, Point, Project, Room } from './model';
 import { accessPointLocation, isNetwork, type AccessPoint, type MonitoringCamera } from './access-points';
@@ -137,8 +138,12 @@ export type ReadingPort = Reading & {
   ownerId: string; code: string; title: string; place: string; leak: boolean; roomId?: string; manualOverride?: boolean; measurement?: 'humidity' | 'temp';
 };
 export function pointReadings(project: Project, point: Point): ReadingPort[] {
+  // A standalone presence detector only specifies the measurements explicitly enabled in the brief.
+  return pointReadingOptions(project, point).filter(port => point.detector?.kind === 'multi' || port.channel.rule);
+}
+export function pointReadingOptions(project: Project, point: Point): ReadingPort[] {
   const detector = point.detector;
-  if (detector?.kind !== 'multi') return [];
+  if (!detector || !supportsClimateReadings(detector.kind)) return [];
   const room = project.rooms.find(r => r.id === point.roomId);
   return (['humidity','temp'] as const).map(key => {
     const id = point.id + '/' + key;
@@ -161,7 +166,7 @@ export function readingPorts(p: Project): ReadingPort[] {
 export function setReadingRule(p: Project, port: ReadingPort, rule: ReadingRule) {
   if (port.measurement) {
     const sensor = p.points.find(pt => pt.id === port.ownerId)?.detector;
-    if (sensor?.kind === 'multi') sensor[port.measurement] = rule;
+    if (sensor && supportsClimateReadings(sensor.kind)) sensor[port.measurement] = rule;
   } else {
     const channel = p.homeDevices?.find(d => d.id === port.ownerId)?.channels.find(c => c.id === port.id);
     if (channel) channel.rule = rule;
@@ -215,7 +220,7 @@ export function readingDestination(p: Project, port: ReadingPort) {
 // Never change read-only or excluded channels, or pick between several systems.
 export function setupBoost(p: Project, port: ReadingPort, rule: ReadingRule) {
   const point = p.points.find(pt => pt.id === port.ownerId);
-  if (!port.measurement || point?.detector?.kind !== 'multi' || rule.sceneId || rule.command) return;
+  if (!port.measurement || !point?.detector || !supportsClimateReadings(point.detector.kind) || rule.sceneId || rule.command) return;
   const systems = p.homeDevices?.filter(d => d.kind === 'ventilation') ?? [];
   if (systems.length > 1 || (!systems.length && (p.homeDevices?.length ?? 0) >= 250)) return;
   const system = systems[0] ?? addHomeDevice(p,'ventilation');

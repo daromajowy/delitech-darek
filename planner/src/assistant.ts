@@ -25,7 +25,7 @@ const topics: Topic[] = [
   { step: 1, question: 'Jak zbudować scenę?', to: 'scenes',
     answer: 'W „Scenach” wybierz scenę i dodaj pomieszczenia. Rozwiń każdy pokój, wybierz obwody i ustaw ich działania.' },
   { step: 1, question: 'Jak dodać kontaktron lub czujkę obecności?', to: 'circuits',
-    answer: 'W „Obwodach” przeciągnij na rzut kafelek „Kontaktron” albo „Czujka obecności”. Dla kontaktronu wybierz „Okno” lub „Drzwi”. W „Ustawieniach i regułach” określ reakcję domu na zdarzenie.' },
+    answer: 'W „Obwodach” przeciągnij na rzut kafelek „Kontaktron” albo „Czujka obecności”. Dla kontaktronu wybierz „Okno” lub „Drzwi”. W „Ustawieniach i regułach” czujki dodaj reakcję na obecność lub jej brak. Rozwiń temperaturę albo wilgotność, włącz reakcję na pomiar, ustaw próg i wybierz funkcję lub scenę.' },
   { step: 1, question: 'Jak dodać czujkę obecności/klimatu?', to: 'circuits',
     answer: 'W „Obwodach” przeciągnij kafelek „Czujka obecności/klimatu” na rzut. Ten czujnik 3 w 1 wystarczy dodać raz. W „Sterowaniu” ustaw reakcje na obecność oraz progi wilgotności i temperatury.' },
   { step: 1, question: 'Jak dodać czujnik zalania?', to: 'circuits',
