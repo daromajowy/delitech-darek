@@ -169,8 +169,9 @@ export function setReadingRule(p: Project, port: ReadingPort, rule: ReadingRule)
 }
 // The sensor supplies the zone. Moving or duplicating it must never leave a stale room ID behind.
 export const zoneStateId = (target: string, roomId: string) => target + '/room/' + roomId;
+export const ventilationLevels = ['Bieg 1', 'Bieg 2', 'Bieg 3'];
 export function climateCommands(control: string) {
-  return ['Komfort', 'Eco', ...(control === 'Wentylacja' ? [] : setpoints)];
+  return ['Komfort', 'Eco', ...(control === 'Wentylacja' ? ventilationLevels : setpoints)];
 }
 export function measurementFunctions(p: Project) {
   return [

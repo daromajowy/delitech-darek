@@ -1,6 +1,6 @@
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
-import { readingPorts, readingCommand, climateCommands, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
+import { readingPorts, readingCommand, climateCommands, ventilationLevels, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
@@ -60,7 +60,7 @@ const isSwitch = (c: Circuit) => c.kind === 'Oświetlenie' || isExteriorHeating(
 export function initialStateOptions(c: Circuit): string[] {
   if (c.control === 'Do ustalenia') return [];
   if (c.kind === 'Osłony') return ['Otwarte', 'Zamknięte'];
-  if (c.kind === 'Klimat') return hasSetpoint(c) ? climateCommands(c.control) : ['Komfort', 'Eco'];
+  if (c.kind === 'Klimat') return hasSetpoint(c) || c.control === 'Wentylacja' ? climateCommands(c.control) : ['Komfort', 'Eco'];
   if (isSwitch(c)) return ['Wyłączone', 'Włączone', ...(isDimmable(c) ? ['10%', '20%', '50%', '100%'] : [])];
   const states: Record<string, string> = { ...integrationStates, Włącz: 'Włączone', Wyłącz: 'Wyłączone', Otwórz: 'Otwarte', Zamknij: 'Zamknięte' };
   return [...new Set(integrationCommands(c).filter(a => a !== 'Zwolnij elektrozaczep' && a !== wicketPulse).map(a => states[a]).filter(Boolean))];
@@ -263,7 +263,7 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
         break;
       }
       case 'Ściemnianie': result.warnings.push(`${c.name}: ustal kierunek lub docelowy poziom ściemniania`); break;
-      default: value = integrationStates[cmd.action]; if (percentage.test(cmd.action) || temperature.test(cmd.action)) value = cmd.action;
+      default: value = integrationStates[cmd.action]; if (percentage.test(cmd.action) || temperature.test(cmd.action) || ventilationLevels.includes(cmd.action)) value = cmd.action;
     }
     const position = blindPosition(cmd.action);
     if (position !== undefined) value = position === '0' ? 'Otwarte' : position === '100' ? 'Zamknięte' : `Zamknięcie ${position}%`;

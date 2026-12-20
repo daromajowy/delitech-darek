@@ -2,14 +2,54 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { actionOptions, actionProblem, initialStateOptions, simulate, reviewItems } from '../src/behavior';
 import { temperatureControl, temperatureDown, temperatureUp } from '../src/circuit-catalog';
-import { controls, exampleProject, newProject, emptyRoom, normalizeProject, uid } from '../src/model';
+import { addControlPoint, controls, exampleProject, newProject, emptyRoom, normalizeProject, uid, newScene } from '../src/model';
 import { changeCircuitControl, createRoomCircuit } from '../src/circuit-plan';
 import { roomChecks, setFloorPlan, updateRoomChecks } from '../src/floors';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
-import { simulateManual } from '../src/detector-behavior';
+import { simulateManual, simulateReading } from '../src/detector-behavior';
 import { measurementFunctions } from '../src/home-devices';
 import { buildXlsx } from '../src/exports';
 import ExcelJS from 'exceljs';
+
+test('three fan speeds work in scenes, keys, sensor reactions and initial states without changing thermostats', () => {
+  const p = exampleProject(), room = p.rooms[0], scene = newScene();
+  const fan = createRoomCircuit(room, 'Klimat', 'Wentylacja');
+  const thermostat = createRoomCircuit(room, 'Klimat', temperatureControl);
+  room.circuits.push(fan, thermostat);
+  p.scenes = [scene];
+  for (const action of ['Bieg 1','Bieg 2','Bieg 3','Komfort','Eco']) {
+    const cmd = {target:fan.id,action};
+    assert.ok(initialStateOptions(fan).includes(action));
+    for (const [inScene, detector] of [[true,false],[false,true],[false,false]]) {
+      assert.ok(actionOptions(p, fan.id, inScene, detector).includes(action));
+      assert.equal(actionProblem(p, cmd, detector, inScene), undefined);
+    }
+    scene.actions = [{id:uid(),...cmd}];
+    const saved = normalizeProject(JSON.parse(JSON.stringify(p)));
+    const result = simulate(saved,{target:scene.id, action:'Uruchom scenę'});
+    assert.equal(result.values[fan.id], action);
+    assert.equal(simulate(saved,[cmd]).values[fan.id], action);
+    const options = orbitOptions(saved);
+    assert.ok(JSON.stringify(orbitModel(saved,options,options[0],result)).includes(action));
+  }
+  assert.ok(actionProblem(p,{target:fan.id,action:'Bieg 4'}));
+  assert.ok(actionProblem(p,{target:thermostat.id,action:'Bieg 2'}));
+});
+
+test('humidity can raise the room fan speed and restore the previous speed', () => {
+  const p = newProject(), room = emptyRoom('Łazienka');
+  p.rooms.push(room);
+  const fan = createRoomCircuit(room,'Klimat','Wentylacja');
+  room.circuits.push(fan);
+  const sensor = addControlPoint(p,room.id,undefined,'multi');
+  sensor.detector!.humidity = {direction:'above',threshold:70,hold:20,hysteresis:5,clear:'restore',
+    sceneId:'',command:{target:fan.id,action:'Bieg 3'}};
+  const initial = simulate(p,{target:fan.id,action:'Bieg 1'});
+  const high = simulateReading(p,sensor.id+'/humidity',{value:75,seconds:20,manual:false},initial);
+  assert.equal(high.values[fan.id],'Bieg 3');
+  const low = simulateReading(p,sensor.id+'/humidity',{value:60,seconds:60,manual:false},high);
+  assert.equal(low.values[fan.id],'Bieg 1');
+});
 
 test('legacy radiators keep their names and actions when opened and the new palette offers a thermostat',()=>{
   const p=exampleProject(), room=p.rooms[0];

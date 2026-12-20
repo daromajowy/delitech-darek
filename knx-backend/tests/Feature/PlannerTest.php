@@ -261,6 +261,26 @@ class PlannerTest extends TestCase
         $this->assertSame($p['homeDevices'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.homeDevices'));
     }
 
+    public function test_humidity_can_set_each_ventilation_speed_but_not_a_temperature(): void
+    {
+        $p = $this->payload();
+        $p['rooms'][0]['circuits'][0]['kind'] = 'Klimat';
+        $p['rooms'][0]['circuits'][0]['control'] = 'Wentylacja';
+        $target = $p['rooms'][0]['circuits'][0]['id'];
+        $p['points'][0]['bindings'] = [];
+        $p['points'][0]['detector'] = ['kind' => 'multi', 'connection' => 'knx', 'manualOverride' => true, 'rules' => [],
+            'humidity' => ['direction' => 'above', 'threshold' => 70, 'hold' => 20, 'hysteresis' => 5, 'clear' => 'restore', 'sceneId' => '']];
+        foreach (['Bieg 1', 'Bieg 2', 'Bieg 3'] as $speed) {
+            $p['points'][0]['detector']['humidity']['command'] = ['target' => $target, 'action' => $speed];
+            $p = $this->save($p)->assertOk()->assertJsonPath('project.points.0.detector.humidity.command.action', $speed)->json('project');
+        }
+        foreach (['21°C', 'Bieg 4'] as $invalid) {
+            $p['points'][0]['detector']['humidity']['command']['action'] = $invalid;
+            $this->save($p)->assertUnprocessable();
+        }
+        $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonPath('project.points.0.detector.humidity.command.action', 'Bieg 3');
+    }
+
     public function test_measurement_action_validates_direct_room_boost_and_temperature_function_with_no_scene(): void
     {
         $p = $this->homePayload();

@@ -1,4 +1,4 @@
-import { canWrite, homePort, homePorts } from './home-devices';
+import { canWrite, homePort, homePorts, ventilationLevels } from './home-devices';
 import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable } from './behavior';
 import { Field, Select } from './components';
 import { type Command } from './behavior';
@@ -13,6 +13,7 @@ export function ActionField({ project, value, change, label, scene = false, dete
 }) {
   const home = homePort(project, value.target);
   const options = actionOptions(project, value.target, scene, detector);
+  const speeds = ventilationLevels.filter(level => options.includes(level));
   const current = options.includes(value.action) ? options : [value.action, ...options];
   const c = findCircuit(project, value.target);
   const light = scene && c?.kind === 'Oświetlenie';
@@ -64,6 +65,10 @@ export function ActionField({ project, value, change, label, scene = false, dete
           const n = e.currentTarget.value;
           setAction(n === '0' ? 'Otwórz' : n === '100' ? 'Zamknij' : `Zamknij na ${n}%`);
         }}/><output>{position}%</output></label>}
+    {!!speeds.length && <div className="ventilation-actions" role="group" aria-label={`${label}: biegi wentylacji`}>
+      {speeds.map(level => <button key={level} type="button" aria-pressed={value.action === level}
+        onClick={() => setAction(level)}>{level}</button>)}
+    </div>}
     {options.includes(temperatureUp) && <div className="temperature-actions" role="group" aria-label="Zmiana temperatury zadanej">
       {[temperatureDown, temperatureUp].map(action => <button key={action} type="button" aria-pressed={value.action===action}
         aria-label={action===temperatureDown ? 'Zmniejsz temperaturę o 1°C' : 'Zwiększ temperaturę o 1°C'}
