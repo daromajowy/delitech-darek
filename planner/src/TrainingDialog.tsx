@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, GraduationCap, MousePointer2, MousePointerClick, X } from 'lucide-react';
 import type { Project } from './model';
-import { steps } from './assistant';
-import { chapterOf, liveCue, trainingComplete, type Cue } from './training';
+import { guideChoices, guideTopics, liveCue, resumeChapter, topicOf, trainingComplete, type Cue } from './training';
 import { alignGuide, revealControl } from './guide-layout';
 import './training.css';
 
@@ -26,7 +25,8 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
   useEffect(()=>{
     if (resumed.current || !project) return;
     resumed.current=true;
-    if (step===0 && start>0 && chapterOf(start)>0 && project.rooms.length) go(chapterOf(start));
+    const chapter=resumeChapter(project,start);
+    if (step===0 && chapter>0) go(chapter);
   },[project?.id]);
   useLayoutEffect(()=>{setSkipped(undefined);initialExports.current=exported;},[step,project?.id]);
   useLayoutEffect(()=>{
@@ -52,7 +52,7 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
       if(!(el instanceof Element))return;
       if(el.closest('.sensor-catalog button')) setSkipped('sensor');
       if(el.closest('.sensor-key-map button')) setSkipped('key');
-      if(el.closest('.control-tile,.point-tile,.function-summary,.circuit-add button,.scene-idea')) setSkipped(undefined);
+      if(el.closest('[data-guide="add-room"],[data-guide="add-floor"],[data-drop-room],.control-tile,.point-tile,.function-summary,.circuit-add button,.scene-idea')) setSkipped(undefined);
       if(el.closest('.key-picker footer .primary')) setSkipped(undefined);
       if((event.type==='click' && el.closest('.circuit-row .circuit-preset')) ||
         (event.type==='change' && el.closest('.circuit-heading input'))) setSkipped('settings');
@@ -143,6 +143,8 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
   },[current,exit]);
   if(!current)return null;
   const {host,cue}=current;
+  const topic=topicOf(cue.index);
+  const intro=cue.index===0 && (!project || !!host.querySelector('.project-actions,.project-setup'));
   const done=completed && cue.index===21;
   return createPortal(<div id="knx-szkolenie" data-guide-index={cue.index}>
     <div ref={outline} className="live-ring" data-motion={show ? cue.show??'point':'idle'} hidden={mini} aria-hidden="true">
@@ -150,16 +152,16 @@ export function Training({project,step,roomId,pointId,start,save,exit,go,busy,ex
     </div>
     <aside ref={panel} className="live-coach" data-mini={mini} aria-label="Asystent projektu">
       <div className="live-body">
-      <div className="live-heading"><GraduationCap size={19}/><strong>Asystent</strong><small>{step+1}/5 · {steps[step]}</small>
+      <div className="live-heading"><GraduationCap size={19}/><strong>Asystent</strong><small>{intro?'Start':`${topic+1}/${guideTopics.length} · ${guideTopics[topic].label}`}</small>
         <button type="button" aria-label={mini?'Rozwiń asystenta':'Zwiń asystenta'} onClick={()=>setMini(!mini)}><ChevronDown size={16}/></button>
         <button type="button" aria-label="Zamknij asystenta" onClick={()=>exit(saved.current)}><X size={16}/></button>
       </div>
       {!mini && <>
-        <div className="live-progress" aria-hidden="true">{steps.map((s,i)=><i key={s} data-active={i<=step}/>)}</div>
+        <div className="live-progress" aria-hidden="true">{guideTopics.map((s,i)=><i key={s.from} data-active={!intro && i<=topic}/>)}</div>
         <div aria-live="polite"><h3>{cue.title}</h3><p>{show && (cue.show==='polygon'||cue.show==='rectangle')
           ? 'To przykład ruchu kursora. Wskaż narożniki swojego pokoju. Pokaz nie zapisuje obrysu.' : cue.text}</p></div>
         <div className="live-actions">
-          {cue.skip && <button type="button" onClick={()=>setSkipped(cue.skip)}>{cue.skip==='plan'?'Bez PDF':cue.skip==='settings'||cue.skip==='scene'?'Dalej':'Wybrano'}</button>}
+          {cue.skip && <button type="button" onClick={()=>setSkipped(cue.skip)}>{guideChoices[cue.skip]}</button>}
           {done ? <button className="live-primary" type="button" onClick={()=>exit(trainingComplete)}>Zakończ</button> :
           <button type="button" className="live-primary" disabled={show || busy} onClick={()=>setShow(true)}><MousePointerClick size={16}/>Pokaż jak</button>}
         </div>

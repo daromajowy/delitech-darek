@@ -1,5 +1,5 @@
 import { reviewItems, type ReviewItem } from './behavior';
-import { roomChecks, roomFloor } from './floors';
+import { namedRoom, roomChecks, roomFloor, samePlan } from './floors';
 import { canWrite, homePorts } from './home-devices';
 import type { Project } from './model';
 
@@ -17,7 +17,7 @@ const topics: Topic[] = [
   { step: 0, question: 'Jak potwierdzić komplet pomieszczeń na każdym piętrze?', to: 'rooms',
     answer: 'Dla każdej kondygnacji z PDF dodaj pokoje, nadaj im nazwy i zaznacz obrysy. Porównaj je z rzutem, a potem wybierz „To wszystkie pomieszczenia”. Nowy pokój otworzy listę do ponownego potwierdzenia.' },
   { step: 0, question: 'Jak dodać rzut PDF?', to: 'rooms',
-    answer: 'Wybierz kondygnację, kliknij „Dodaj rzut PDF” i wskaż stronę z planem. Możesz też zacząć od listy pomieszczeń i dodać plik później.' },
+    answer: 'W kroku „01 Przestrzeń” kliknij „Wczytaj PDF” i wskaż stronę z planem. Kolejną kondygnację dodasz dolnym plusem na pasku pomieszczeń.' },
   { step: 0, question: 'Jak zaznaczyć pokój o nietypowym kształcie?', to: 'rooms',
     answer: 'Wybierz pomieszczenie i narzędzie „Wielokąt”. Klikaj kolejne narożniki na rzucie, a na końcu „Zamknij obrys”. Backspace cofa ostatni punkt.' },
   { step: 1, question: 'Jak umieścić obwód na rzucie?', to: 'circuits',
@@ -63,19 +63,23 @@ type Suggestion = { short: string; title: string; text: string; to?: Destination
 export function suggestion(p: Project | null, step: number, roomId: string, pointId: string): Suggestion {
   if (!p) return { short: 'Zacznij tutaj', title: 'Wybierz projekt', text: 'Kliknij „Nowy projekt” lub otwórz istniejący przez ikonę folderu w górnym pasku.' };
   const room = p.rooms.find(r => r.id === roomId) ?? (roomId || step >= 3 ? p.rooms[0] : undefined);
-  const hasPlan = !!roomFloor(p, room)?.plan;
+  const plan = roomFloor(p,room)?.plan;
+  const hasPlan = !!plan;
+  if (step===0 && !p.rooms.length && !p.floors?.some(f=>f.plan))
+    return { short:'Zaimportuj PDF', title:'Zaimportuj PDF', text:'Kliknij „Wczytaj PDF”, a potem oznacz i nazwij wszystkie pomieszczenia na rzucie.', to:'rooms' };
   if (step === 1 && !room) return { short: 'Integracje', title: 'Zacznij od integracji projektu',
     text: 'Dodaj system alarmowy, sieć lub inne integracje. Do ich konfiguracji nie potrzebujesz jeszcze pomieszczeń.', to: 'home' };
-  if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Zacznij od pomieszczenia',
-    text: 'Kliknij górny plus po prawej stronie paska pomieszczeń. Strzałka obok otwiera szablony. Rzut PDF możesz wczytać także później.', to: 'rooms' };
+  if (!room && step < 3) return { short: 'Dodaj pokój', title: 'Oznacz i nazwij wszystkie pomieszczenia',
+    text: 'Kliknij górny plus, wpisz nazwę i zaznacz obrys pokoju. Powtórz dla każdego pomieszczenia na rzucie.', to: 'rooms' };
   if (step === 0 && room) {
-    if (hasPlan && !room.planArea) return { short: 'Oznacz pokój', title: `Zaznacz obrys · ${room.name}`,
+    if (!namedRoom(room)) return {short:'Nazwij pokój', title:'Nazwij pomieszczenie', text:'Wpisz nazwę pokoju w jego ustawieniach.',to:'rooms'};
+    if (hasPlan && !samePlan(plan,room.planArea)) return { short: 'Oznacz pokój', title: `Zaznacz obrys · ${room.name}`,
       text: 'Wybierz „Prostokąt” i kliknij dwa przeciwległe narożniki. Przy nieregularnym kształcie użyj narzędzia „Wielokąt”.' };
     const pending = roomChecks(p).find(row=>!row.complete);
     if (pending) return { short: 'Sprawdź pokoje', title: pending.floor.name + ' · obrysy ' + pending.marked + '/' + pending.rooms.length,
       text: 'Dodaj i oznacz wszystkie pokoje na rzucie, następnie potwierdź komplet pomieszczeń na tej kondygnacji.',to:'rooms' };
-    return { short: 'Wybierz obwody', title: 'Zaplanuj funkcje pomieszczenia',
-      text: hasPlan ? 'Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
+    return { short: 'Dodaj obwody', title: 'Dodaj obwody',
+      text: hasPlan ? 'Kliknij „02 Funkcje i sceny”. Wybierz pokój i przeciągnij na rzut pierwszy obwód, na przykład światło nad stołem.'
         : 'Możesz już dodać obwody bez rzutu. Jeśli masz PDF, wczytaj go w tym kroku i zaznacz obrys pokoju.', to: 'circuits' };
   }
   if (step === 1 && p.homeDevices?.length && homePorts(p).some(canWrite) && !p.scenes.length)

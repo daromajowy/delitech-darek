@@ -1,8 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestion, helpTopics, steps } from '../src/assistant';
-import { emptyRoom, exampleProject, newProject } from '../src/model';
+import { emptyRoom, exampleProject, newCircuit, newProject } from '../src/model';
+import { guideTopics, resumeChapter, topicOf } from '../src/training';
 import { reviewItems } from '../src/behavior';
+
+test('guide separates PDF import, rooms and circuits before scenes, controls, simulation and export',()=>{
+  assert.deepEqual([0,1,2,7,10,17,19].map(index=>guideTopics[topicOf(index)].label),
+    ['Rzut PDF','Pomieszczenia','Obwody','Sceny','Sterowanie','Działanie domu','Dokumentacja']);
+  assert.equal(topicOf(6),topicOf(2));
+  assert.equal(topicOf(21),topicOf(19));
+});
+
+test('a later saved lesson cannot skip missing rooms, outlines or confirmations in another project',()=>{
+  const project=newProject();
+  assert.equal(suggestion(project,0,'','').title,'Zaimportuj PDF');
+  const plan={documentId:'pdf',page:1};
+  project.floors=[{id:'floor',name:'Parter',plan}];
+  assert.equal(suggestion(project,0,'','').title,'Oznacz i nazwij wszystkie pomieszczenia');
+  const room={...emptyRoom(),floorId:'floor'};
+  project.rooms.push(room);
+  assert.equal(suggestion(project,0,room.id,'').short,'Nazwij pokój');
+  assert.equal(resumeChapter(project,20),0);
+  room.name='Kuchnia';
+  room.planArea={...plan,x:.1,y:.1,width:.4,height:.3};
+  assert.equal(resumeChapter(project,20),0);
+  project.floors[0].roomsConfirmed=true;
+  assert.equal(suggestion(project,0,room.id,'').title,'Dodaj obwody');
+  assert.equal(resumeChapter(project,20),1);
+  room.circuits.push(newCircuit('Oświetlenie'));
+  assert.equal(resumeChapter(project,20),2);
+  project.floors.push({id:'floor-2',name:'Piętro',plan:{...plan,page:2}});
+  assert.equal(resumeChapter(project,20),0);
+});
 
 test('assistant allows starting without a plan and guides the active room through its first circuit', () => {
   const p = newProject();

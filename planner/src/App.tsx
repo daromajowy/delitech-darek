@@ -457,35 +457,13 @@ export function App() {
             }}
           />
         </div>
-        {project && (
-          <div className="workflow-navigation-actions" role="group" aria-label="Nawigacja między etapami">
-            <button
-              className="quiet"
-              aria-label="Wstecz"
-              title="Wstecz"
-              disabled={step === 0}
-              onClick={() => go(step - 1)}
-            >
-              <Icon name="ArrowLeft" />
-              <span>Wstecz</span>
+        {project && step === steps.length - 1 && (
+          <div className="workflow-navigation-actions">
+            <button className="primary" aria-label="Przekaż do konsultacji" title="Przekaż do konsultacji"
+              onClick={openHandoff} disabled={busy}>
+              <Icon name="FolderOpen" />
+              <span>Dokumentacja</span>
             </button>
-            {step < steps.length - 1 ? (
-              <button className="primary" data-guide="next" onClick={() => go(step + 1)} aria-label={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`} title={`Dalej: ${steps[step + 1].toLocaleLowerCase('pl')}`}>
-                <span>Dalej</span>
-                <Icon name="ArrowRight" />
-              </button>
-            ) : (
-              <button
-                className="primary"
-                aria-label="Przekaż do konsultacji"
-                title="Przekaż do konsultacji"
-                onClick={openHandoff}
-                disabled={busy}
-              >
-                <Icon name="FolderOpen" />
-                <span>Dokumentacja</span>
-              </button>
-            )}
           </div>
         )}
       </header>
@@ -557,7 +535,7 @@ export function App() {
               const StageIcon = stageIcons[i];
               return (
               <button
-                key={s} aria-label={`${i + 1}. ${s}`} title={s}
+                key={s} data-guide-step={i+1} aria-label={`${i + 1}. ${s}`} title={s}
                 aria-current={step === i ? "step" : undefined}
                 className={`${step === i ? "active" : ""} ${step > i ? "previous" : ""}`}
                 onClick={() => go(i)}

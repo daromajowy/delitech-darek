@@ -68,12 +68,7 @@ export function alignGuide(target:HTMLElement, card:HTMLElement, ring:HTMLElemen
   const mini=card.dataset.mini==='true';
   const point=!mini && right-left>2 && bottom-top>2 && target.isConnected;
   ring.hidden=!point;
-  let maxWidth=view.right-view.left-2*margin;
-  // Keep the result toggle available for repeated trials before going to the next step.
-  const results=point && target.matches('[data-guide="next"]') &&
-    document.querySelector('[data-guide="simulation-results"]')?.getBoundingClientRect();
-  if(results && results.right<left)maxWidth=Math.min(maxWidth,Math.max(164,view.right-results.right-2*margin));
-  card.style.maxWidth=Math.max(1,maxWidth)+'px';
+  card.style.maxWidth=Math.max(1,view.right-view.left-2*margin)+'px';
   const vertical=!!target.closest('dialog,.scene-ideas,.room-dock,.topbar,.stage-toolbar,.simulation-strip');
   // On a very short screen leave the control accessible and scroll the hint itself.
   const width=card.offsetWidth;
