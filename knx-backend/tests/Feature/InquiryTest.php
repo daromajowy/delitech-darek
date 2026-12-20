@@ -78,6 +78,46 @@ class InquiryTest extends TestCase
         $this->assertDatabaseCount('inquiries', 10);
     }
 
+    public function test_studio_can_request_access_without_creating_an_account_and_only_an_admin_can_read_it(): void
+    {
+        $fields = [
+            'kind' => 'planner_access', 'name' => 'Studio Próbne', 'description' => 'Wnętrza <biur>',
+            'nip' => 'PL 123-456-32-18', 'phone' => '+48 500 000 000', 'email' => 'studio@example.test',
+            'consent' => true,
+        ];
+        $response = $this->post('/api/inquiries', ['payload' => json_encode($fields + ['role' => 'admin'])], [
+            'Accept' => 'application/json', 'Origin' => 'https://automatyka.delitech.pl',
+        ]);
+        $response->assertCreated();
+        $record = Inquiry::sole();
+        $response->assertExactJson(['reference' => $record->reference]);
+        $this->assertDatabaseCount('users', 0);
+        $this->assertSame('planner_access', $record->kind);
+        $this->assertEquals(array_replace($fields, ['nip' => '1234563218']), $record->payload);
+        $this->assertStringNotContainsString('1234563218', DB::table('inquiries')->value('payload'));
+
+        $url = route('inquiries.show', $record);
+        $this->getJson($url)->assertUnauthorized();
+        $this->confirmBackoffice(User::factory()->create(['active' => true, 'role' => 'member']))->get($url)->assertForbidden();
+        $this->confirmBackoffice(User::factory()->create(['active' => true, 'role' => 'admin']))
+            ->get('/admin/inquiries')->assertOk()->assertSee('Wniosek o dostęp do konfiguratora KNX')->assertSee('Studio Próbne');
+        $this->get($url)->assertOk()->assertSee('Nazwa pracowni')->assertSee('Opis pracowni')->assertSee('Wnętrza <biur>')
+            ->assertSee('NIP')->assertSee('1234563218')->assertSee('+48 500 000 000')->assertSee('studio@example.test');
+    }
+
+    public function test_access_request_returns_422_for_missing_fields_bad_nip_or_invalid_contact_details(): void
+    {
+        $application = ['kind' => 'planner_access'];
+        $this->submit($application + ['description' => '  ', 'name' => ' ', 'phone' => '', 'email' => '', 'consentDataProcessing' => false])
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'description', 'nip', 'phone', 'email', 'consent']);
+        $this->submit($application + ['nip' => '1234563219', 'phone' => 'abc123456789', 'email' => 'studio', 'description' => str_repeat('a', 2001)])
+            ->assertUnprocessable()->assertJsonValidationErrors(['nip', 'phone', 'email', 'description']);
+        foreach (['0000000000', '123456321', '123456321X'] as $nip) {
+            $this->submit($application + ['nip' => $nip])->assertUnprocessable()->assertJsonValidationErrors('nip');
+        }
+        $this->assertDatabaseCount('inquiries', 0);
+    }
+
     public function test_cors_is_limited_to_public_forms_and_does_not_open_project_api(): void
     {
         $headers = ['Origin' => 'https://intelispaces.pl', 'Access-Control-Request-Method' => 'POST', 'Access-Control-Request-Headers' => 'content-type'];

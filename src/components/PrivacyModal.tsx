@@ -14,16 +14,22 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   defaultTab = 'privacy',
 }) => {
   const [activeTab, setActiveTab] = React.useState<'privacy' | 'cookies' | 'rodo'>(defaultTab);
+  const dialog = React.useRef<HTMLDialogElement>(null);
+
+  React.useEffect(() => {
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in">
+    <dialog ref={dialog} onCancel={onClose} aria-labelledby="privacy-modal-title"
+      className="m-auto w-full max-w-3xl bg-transparent p-4 backdrop:bg-black/60 backdrop:backdrop-blur-sm sm:p-6">
       <div
         className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-ink/15 overflow-hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="privacy-modal-title"
       >
         {/* Header */}
         <div className="p-6 border-b border-ink/10 flex items-center justify-between bg-surface">
@@ -84,8 +90,9 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               </p>
 
               <h3 className="font-bold text-ink text-base pt-2">{"2. Zakres i Cel Zbierania Danych"}</h3>
-              <p>{"Przetwarzamy dane osobowe (imię, nazwisko, adres e-mail, numer telefonu, nazwa pracowni/firmy, dokumentacja rzutów architektonicznych i instalacyjnych) wyłącznie w celach:"}</p>
+              <p>{"Przetwarzamy dane osobowe (imię, nazwisko, adres e-mail, numer telefonu, nazwa i opis pracowni, NIP, dokumentacja rzutów architektonicznych i instalacyjnych) wyłącznie w celach:"}</p>
               <ul className="list-disc pl-5 space-y-1 text-xs">
+                <li>rozpatrzenia wniosku pracowni o dostęp do konfiguratora KNX i przekazania decyzji,</li>
                 <li>{"przygotowania analizy technicznej, audytu rzutów oraz oferty cenowo-funkcjonalnej automatyki KNX (art. 6 ust. 1 lit. b RODO),"}</li>
                 <li>{"kontaktu telefonicznego i mailowego w sprawie przesłanego zapytania (art. 6 ust. 1 lit. f RODO — prawnie uzasadniony interes administratora),"}</li>
                 <li>{"realizacji umów wdrożeniowych, programistycznych i serwisowych."}</li>
@@ -141,6 +148,6 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
           >{"Zamknij"}</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

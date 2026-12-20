@@ -154,6 +154,7 @@ export default function App() {
         {currentPage === 'architects' && (
           <ArchitectsPage
             onNavigate={handleNavigate}
+            onOpenPrivacy={() => handleOpenPrivacy('privacy')}
             onOpenConsultation={(topic) => handleOpenConsultation(topic || 'Konsultacja projektu z pracownią architektoniczną')}
           />
         )}

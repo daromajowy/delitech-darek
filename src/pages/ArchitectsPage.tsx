@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, ArrowUpRight, Blocks, Layers, MessageCircle, Palette, Plus, RefreshCw, UsersRound } from 'lucide-react';
 import { PageId } from '../types';
 import { pageUrl } from '../site';
+import { PlannerAccessForm } from '../components/PlannerAccessForm';
 import heroImage from '../assets/images/architects-hero.webp';
 import adviceImage from '../assets/images/architects-advice.webp';
 import presentationImage from '../assets/images/architects-presentation.webp';
@@ -10,6 +11,7 @@ import './ArchitectsPage.css';
 interface ArchitectsPageProps {
   onNavigate: (page: PageId, subHash?: string) => void;
   onOpenConsultation: (topic?: string) => void;
+  onOpenPrivacy: () => void;
 }
 
 const support = [
@@ -92,7 +94,7 @@ const questions = [
   },
 ];
 
-export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultation }) => (
+export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultation, onOpenPrivacy }) => (
   <div className="architects-page">
     <section className="architects-hero" aria-labelledby="architects-title">
       <div className="architects-hero__copy">
@@ -219,12 +221,19 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
       <div className="architects-presentation__copy">
         <p className="architects-eyebrow">Narzędzie dla pracowni</p>
         <h2 id="architects-presentation-title">Konfigurator KNX.<br />Dobry początek współpracy.</h2>
-        <p className="architects-presentation__intro">Poznaj nasze narzędzie podczas krótkiej prezentacji. Pokażemy je w kontekście Twojej pracowni.</p>
-        <button className="architects-button architects-button--lime" onClick={() => onOpenConsultation('Prezentacja konfiguratora KNX dla pracowni')}>
-          Umów prezentację <ArrowRight size={20} aria-hidden="true" />
-        </button>
+        <p className="architects-presentation__intro">Zaplanuj oświetlenie, rolety i sterowanie w każdym pomieszczeniu. Jeśli chcesz najpierw zobaczyć, jak to działa, umów prezentację.</p>
+        <div className="architects-presentation__actions">
+          <a className="architects-button architects-button--lime" href="#wniosek">
+            Złóż wniosek o dostęp <ArrowRight size={20} aria-hidden="true" />
+          </a>
+          <button className="architects-text-button" onClick={() => onOpenConsultation('Prezentacja konfiguratora KNX dla pracowni')}>
+            Umów prezentację
+          </button>
+        </div>
       </div>
     </section>
+
+    <PlannerAccessForm onOpenPrivacy={onOpenPrivacy} />
 
     <section id="pytania" className="architects-faq architects-content-width" aria-labelledby="architects-faq-title">
       <div className="architects-faq__intro">

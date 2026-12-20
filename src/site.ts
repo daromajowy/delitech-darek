@@ -40,13 +40,30 @@ export function pageUrl(page: PageId, hash?: string): string {
   return (siteConfig()?.urls[page] || pages[page].path) + (hash ? '#' + hash : '');
 }
 
+export class InquiryValidationError extends Error {
+  readonly fields: string[];
+  constructor(fields: string[]) {
+    super('Sprawdź dane w formularzu.');
+    this.fields = fields;
+  }
+}
+
 export async function submitInquiry(values: Record<string, unknown>): Promise<string> {
   const config = siteConfig();
   if (!config?.endpoint) throw new Error('To podgląd strony. Aby przesłać zgłoszenie, otwórz automatyka.delitech.pl.');
   const body = new FormData();
   body.set('payload', JSON.stringify(values));
-  const response = await fetch(config.endpoint, { method: 'POST', body, credentials: 'omit', headers: { Accept: 'application/json' } });
-  const data = await response.json();
-  if (!response.ok || !data.reference) throw new Error(data.message || 'Nie udało się zapisać zgłoszenia. Spróbuj ponownie.');
+  const response = await fetch(config.endpoint, {
+    method: 'POST', body, credentials: 'omit', headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout?.(30000),
+  });
+  if (response.status === 429) throw new Error('Osiągnięto limit zgłoszeń. Spróbuj ponownie później.');
+  const data = await response.json().catch(() => null);
+  if (response.status === 422 && data?.errors && values.kind === 'planner_access') {
+    throw new InquiryValidationError(Object.keys(data.errors));
+  }
+  if (!response.ok || typeof data?.reference !== 'string' || !data.reference) {
+    throw new Error('Nie udało się zapisać zgłoszenia. Spróbuj ponownie.');
+  }
   return data.reference;
 }

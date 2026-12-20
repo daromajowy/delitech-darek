@@ -92,6 +92,15 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
         assert.equal(config.endpoint,preview?undefined:'https://knx.delitech.pl/api/inquiries');
         assert.ok(!Object.hasOwn(config,'values'));
         assert.equal(config.urls.team,base+'zespol/');
+        assert.ok(html.includes('href="'+config.urls.architects+'#wniosek"'));
+        if (id === 'architects') {
+          assert.ok(html.includes('id="wniosek"'));
+          assert.ok(html.includes('Umów prezentację'));
+          assert.ok(html.includes('Wyślij wniosek'));
+          for (const field of ['name', 'nip', 'description', 'phone', 'email', 'consent']) {
+            assert.ok(html.includes('id="access-'+field+'"'), field);
+          }
+        }
         assert.equal(config.plannerUrl,preview?'https://knx-staging.intelispaces.pl/editor':'https://knx.delitech.pl/');
       }
       for (const [route, hash, target] of [

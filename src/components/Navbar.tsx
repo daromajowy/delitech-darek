@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Mail, Menu, Phone, X } from 'lucide-react';
+import { ArrowUpRight, KeyRound, Mail, Menu, Phone, X } from 'lucide-react';
 import { contactEmail, pageUrl, plannerUrl } from '../site';
 import { Logo } from './Logo';
 import type { PageId } from '../types';
@@ -19,6 +19,7 @@ export function Navbar({ currentPage }: { currentPage: PageId }) {
   const activePage = currentPage === 'team' ? 'about' : currentPage;
   const plannerHref = currentPage === 'architects' ? pageUrl('architects', 'pakiet') : plannerUrl();
   const plannerLabel = currentPage === 'architects' ? 'Poznaj konfigurator' : 'Konfigurator KNX';
+  const requestHref = pageUrl('architects', 'wniosek');
 
   useEffect(() => {
     setOpen(false);
@@ -71,6 +72,10 @@ export function Navbar({ currentPage }: { currentPage: PageId }) {
             <img className="primary-header__knx" src={`${pageUrl('home')}assets/brand/knx-logo.svg`} alt="KNX" width={36} height={17} />
           </p>
           <nav className="primary-header__contact" aria-label="Szybki kontakt">
+            <a className="primary-header__request" href={requestHref}>
+              <KeyRound size={16} aria-hidden="true" />
+              <span>Wniosek o dostęp do konfiguratora</span>
+            </a>
             <a href="tel:+48505260715">
               <Phone size={16} aria-hidden="true" />
               <span>+48 505 260 715</span>
@@ -115,6 +120,7 @@ export function Navbar({ currentPage }: { currentPage: PageId }) {
         {open && (
           <nav id="mobile-navigation" className="primary-header__mobile" aria-label="Menu mobilne">
             {links}
+            <a href={requestHref} onClick={() => setOpen(false)}>Wniosek o dostęp do konfiguratora</a>
             <a href={plannerHref} className="primary-header__mobile-planner" onClick={() => setOpen(false)}>
               {plannerLabel} <ArrowUpRight size={18} aria-hidden="true" />
             </a>
