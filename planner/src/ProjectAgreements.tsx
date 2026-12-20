@@ -27,7 +27,8 @@ function EntryBody({ entry, resolve }: { entry: AgreementEntry; resolve: (index:
   </div>;
 }
 
-export function ProjectAgreements({ project, openHandoff, jump, openPlan, showScene }: {
+export function ProjectAgreements({ project, logoControl, openHandoff, jump, openPlan, showScene }: {
+  logoControl: React.ReactNode;
   project: Project; openHandoff: () => void; jump: (item: ReviewItem) => void; openPlan: () => void; showScene: (id: string) => void;
 }) {
   const issues = useMemo(() => reviewItems(project), [project]);
@@ -105,6 +106,7 @@ export function ProjectAgreements({ project, openHandoff, jump, openPlan, showSc
       <AgreementCover key={project.id} project={project}/>
       <div className="stage-toolbar">
         <button className="quiet" onClick={openPlan}><Icon name="Map" size={16}/>Otwórz rzut</button>
+        {logoControl}
         <button className="quiet" data-guide="export" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button>
       </div>
     </header>

@@ -1,0 +1,15 @@
+.studio-logo { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.studio-logo > .quiet { flex:1; white-space:nowrap; }
+.studio-logo img { width:58px; height:28px; padding:3px; object-fit:contain; background:white; border-radius:4px; }
+.studio-logo [role=alert] { flex-basis:100%; max-width:210px; color:var(--ink); }
+.app .brief-branding { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 16px; }
+.app .brief-branding .quiet { background:var(--tile); color:var(--ink); padding:7px 12px; }
+.app .brief-branding > small { flex:1 1 190px; }
+.paper-branding { display:flex; align-items:center; gap:16px; flex-wrap:wrap; justify-content:space-between; }
+.app .paper-branding .brand { min-width:0; flex:0 1 33%; }
+.paper-studio-logo { width:30%; height:46px; object-fit:contain; }
+@media(max-width:720px) {
+  .app .paper-branding .brand, .paper-studio-logo { flex:0 1 45%; width:45%; }
+  .paper-branding .small { flex-basis:100%; font-size:10px; }
+  .app .agreements-heading .stage-toolbar .studio-logo { order:1; flex-basis:100%; justify-content:center; }
+}

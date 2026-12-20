@@ -21,6 +21,8 @@ import { steps, type Destination } from './assistant';
 import { ProjectAccess, useBackofficeAccess } from './ProjectAccess';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
+import { StudioLogo } from './StudioLogo';
+import { prepareStudioLogo } from './studio-logo';
 import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
 import { PlanAppearanceProvider } from './PlanAppearance';
 
@@ -200,6 +202,20 @@ export function App() {
       current.current = copy;
       return copy;
     });
+  const logoControl = project && <StudioLogo key={project.id} logo={project.studioLogo} busy={busy} change={async file => {
+    if (busy) return;
+    if (!file) {
+      edit(p => { delete p.studioLogo; });
+      return;
+    }
+    setBusy(true);
+    try {
+      // The save endpoint accepts 1 MB including the rest of the project.
+      const size = new Blob([JSON.stringify({ ...project, studioLogo: undefined })]).size;
+      const logo = await prepareStudioLogo(file, 999900 - size);
+      edit(p => { if (p.id === project.id) p.studioLogo = logo; });
+    } finally { setBusy(false); }
+  }}/>;
   async function choose(id: string) {
     if (dirty && !window.confirm("Pozostawić niezapisane zmiany?")) return;
     try {
@@ -567,7 +583,7 @@ export function App() {
           </div>
           <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+              <ProjectFlow logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                 edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
             </PlanAppearanceProvider>
@@ -576,7 +592,7 @@ export function App() {
       )}
       {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
-        <Handoff project={project} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
+        <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
       </Modal>}
       {newProjectDraft && <Modal title="Nowy projekt" onClose={() => { if (!creating.current) setNewProjectDraft(null); }}>

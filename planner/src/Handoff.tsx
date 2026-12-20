@@ -30,7 +30,8 @@ function SelectedSensors({project}: {project: Project}) {
   </div>;
 }
 
-export function Handoff({project,support,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
+export function Handoff({project,logoControl,support,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
+ logoControl: React.ReactNode;
  project:Project; support:boolean; exportFile:(format:'pdf'|'xlsx')=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
 }) { return (<div className="brief-layout">
                 <section className="brief-preview">
@@ -45,9 +46,14 @@ export function Handoff({project,support,exportFile,downloadJson,upload,removeFi
                       Pobierz PDF
                     </button>
                   </div>
+                  <div className="brief-branding">
+                    {logoControl}
+                    <small className="muted">Logo tylko dla tego projektu · brief, PDF i Excel<br/>PNG, JPG lub WebP do 5 MB</small>
+                  </div>
                   <article className="paper">
-                    <div className="row spread">
+                    <div className={project.studioLogo ? "paper-branding" : "row spread"}>
                       <Brand />
+                      {project.studioLogo && <img className="paper-studio-logo" src={project.studioLogo} alt="Logo pracowni"/>}
                       <span className="small muted">
                         BRIEF KNX · {String(project.revision).padStart(2, "0")}
                       </span>
@@ -146,7 +152,7 @@ export function Handoff({project,support,exportFile,downloadJson,upload,removeFi
                       </span>
                       <Icon name="Download" />
                     </button>
-                    <button onClick={() => downloadJson(project)}>
+                    <button disabled={busy} onClick={() => downloadJson(project)}>
                       <Icon name="FileJson" />
                       <span>
                         Kopia danych<small>JSON · pełny zapis projektu</small>

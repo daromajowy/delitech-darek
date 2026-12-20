@@ -25,8 +25,29 @@ final class ProjectPayload
         return $id;
     }
 
+    private static function validateStudioLogo(mixed $logo): void
+    {
+        $prefix = 'data:image/png;base64,';
+        $invalid = 'Wybierz prawidłowe logo pracowni.';
+        if (! is_string($logo) || strlen($logo) > 80000 || ! str_starts_with($logo, $prefix)) {
+            self::fail($invalid);
+        }
+        $bytes = base64_decode(substr($logo, strlen($prefix)), true);
+        if (! $bytes || $prefix.base64_encode($bytes) !== $logo || ! str_ends_with($bytes, "IEND\xaeB\x60\x82")) {
+            self::fail($invalid);
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (! $info || $info[2] !== IMAGETYPE_PNG || $info[0] < 1 || $info[0] > 640 || $info[1] < 1 || $info[1] > 200
+            || (function_exists('imagecreatefromstring') && ! @imagecreatefromstring($bytes))) {
+            self::fail($invalid);
+        }
+    }
+
     public static function validate(array $p, array $savedPoints = []): void
     {
+        if (array_key_exists('studioLogo', $p)) {
+            self::validateStudioLogo($p['studioLogo']);
+        }
         Validator::make($p, [
             'floors' => ['sometimes', 'array'], 'floors.*' => ['array'],
             'floors.*.plan' => ['sometimes', 'array'],

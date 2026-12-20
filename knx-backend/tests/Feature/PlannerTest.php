@@ -1083,6 +1083,31 @@ class PlannerTest extends TestCase
             ['revision' => $p['revision'], 'file' => UploadedFile::fake()->createWithContent('photo.png', '<?php echo 1;')], ['X-CSRF-Token' => $this->token, 'Accept' => 'application/json'])->assertUnprocessable();
     }
 
+    public function test_studio_logo_is_kept_in_submitted_brief_after_removal_from_project(): void
+    {
+        $p = $this->payload();
+        $logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        $p['studioLogo'] = $logo;
+        $p = $this->save($p)->assertOk()->json('project');
+        $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonPath('project.studioLogo', $logo);
+        $id = (string) Str::uuid();
+        $body = ['id' => $p['id'], 'revision' => $p['revision'], 'submissionId' => $id, 'consent' => true];
+        $p = $this->postJson('/api?api=submit', $body, ['X-CSRF-Token' => $this->token])->assertOk()->json('project');
+        unset($p['studioLogo']);
+        $this->save($p)->assertOk()->assertJsonMissingPath('project.studioLogo');
+        $this->getJson('/api?api=submission&project='.$p['id'].'&id='.$id)->assertOk()->assertJsonPath('project.studioLogo', $logo);
+    }
+
+    public function test_studio_logo_rejects_urls_other_formats_and_invalid_images(): void
+    {
+        $p = $this->payload();
+        foreach ([null, [], 'https://example.org/logo.png', 'data:image/svg+xml;base64,PHN2Zy8+', 'data:image/png;base64,AAAA',
+            'data:image/png;base64,'.str_repeat('A', 80000)] as $invalid) {
+            $p['studioLogo'] = $invalid;
+            $this->save($p)->assertUnprocessable();
+        }
+    }
+
     public function test_submission_is_immutable_idempotent_and_not_public(): void
     {
         $p = $this->createProject();

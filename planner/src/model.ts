@@ -138,6 +138,7 @@ export interface Project {
   updatedAt: string;
   name: string;
   studio: string;
+  studioLogo?: string; // A small PNG data URL, stored with each version of the project.
   contact: string;
   email: string;
   type: string;

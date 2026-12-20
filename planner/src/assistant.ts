@@ -54,6 +54,8 @@ const topics: Topic[] = [
     answer: 'W podsumowaniu wybierz otwarte ustalenie. Projektant przeniesie Cię do odpowiedniego miejsca. Po zmianie wróć do kroku 05.' },
   { step: 4, question: 'Jak pobrać PDF lub Excel?', to: 'documents',
     answer: 'Otwórz „Dokumentację”. PDF zawiera ustalenia i sceny, a XLSX zestawienie pomieszczeń i obwodów. Pobranie pliku nie wysyła briefu.' },
+  { step: 4, question: 'Jak dodać logo pracowni?', to: 'documents',
+    answer: 'W „Podsumowaniu” wybierz „Dodaj logo pracowni”. Wskaż PNG, JPG lub WebP do 5 MB. W „Eksporcie” zobaczysz logo na briefie. Możesz je zmienić lub usunąć. Logo zapisuje się tylko w tym projekcie.' },
 ];
 const simplify = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 

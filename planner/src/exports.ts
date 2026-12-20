@@ -15,6 +15,7 @@ import { pointPhoto } from "./documents";
 import { isLsTouch, touchPages, touchBindingLabel } from "./touch-pages";
 import { sceneLaunchLabels } from './agreements';
 import { sceneRoomsLabel } from './scene-rooms';
+import { logoSize } from './studio-logo';
 
 // The embedded font can omit inequality signs. Keep the threshold unambiguous in print.
 function pdfCondition(value: string) {
@@ -88,6 +89,10 @@ export async function buildPdf(p: Project): Promise<Blob> {
   let y = 20;
   const header = () => {
     doc.addImage(logo, "PNG", 18, 7, 48, (48 * 270) / 1239, "delitech-automatyka", "FAST");
+    if (p.studioLogo) {
+      const { width, height } = logoSize(p.studioLogo, 55, 14);
+      doc.addImage(p.studioLogo, 'PNG', 105 - width / 2, 12 - height / 2, width, height, 'studio', 'FAST');
+    }
     doc.setFont("Noto", "normal");
     doc.setFontSize(7);
     doc.setTextColor("#71818a");
@@ -396,6 +401,11 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   const book = new ExcelJS.Workbook();
   book.creator = "Delitech Automatyka";
   book.created = new Date();
+  const studio = p.studioLogo ? {
+    id: book.addImage({ base64: p.studioLogo, extension: 'png' }),
+    size: logoSize(p.studioLogo, 154, 46),
+  } : null;
+  const headerRow = studio ? 2 : 1;
   const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   const sheet = (
@@ -404,24 +414,34 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     rows: (string | number | null)[][],
   ) => {
     const s = book.addWorksheet(name, {
-      views: [{ state: "frozen", ySplit: 1 }],
+      views: [{ state: "frozen", ySplit: headerRow }],
     });
+    if (studio) {
+      s.addRow([]).height = 48;
+      // ExcelJS puts editAs on oneCellAnchor, which some readers reject. Use
+      // twoCellAnchor with offsets in EMUs inside A1 (48 pt = 64 px at 96 dpi).
+      const anchor = (x: number, y: number) => ({
+        nativeCol: 0, nativeRow: 0, nativeColOff: Math.round(x * 9525), nativeRowOff: Math.round(y * 9525),
+      } as import('exceljs').Anchor);
+      const { width, height } = studio.size;
+      s.addImage(studio.id, { tl: anchor(8, 32 - height / 2), br: anchor(8 + width, 32 + height / 2), editAs: 'oneCell' });
+    }
     s.addRow(head);
     rows.forEach((r) => s.addRow(r));
-    s.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    s.getRow(1).fill = {
+    s.getRow(headerRow).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    s.getRow(headerRow).fill = {
       type: "pattern",
       pattern: "solid",
       fgColor: { argb: "FF07869B" },
     };
-    s.getRow(1).height = 25;
+    s.getRow(headerRow).height = 25;
     s.columns.forEach((c, i) => {
       c.width = i === 0 ? 27 : 38;
       c.alignment = { vertical: "top", wrapText: true };
     });
     s.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: Math.max(1, rows.length + 1), column: head.length },
+      from: { row: headerRow, column: 1 },
+      to: { row: rows.length + headerRow, column: head.length },
     };
   };
   sheet(
