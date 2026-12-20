@@ -6,7 +6,7 @@ import { detectorKinds, pointIcon } from './detector-config';
 import { type Point, type Room } from './model';
 import { LayoutIcon } from './SensorPicker';
 import { panelArtwork } from './panel-artwork';
-import { ff, isJung, isScreen, sensorLabel } from './sensor-layout';
+import { ff, isJung, isScreen, moduleName, sensorLabel } from './sensor-layout';
 import './control-palette.css';
 
 function thumbnail(value:ControlChoice) {
@@ -16,7 +16,7 @@ function thumbnail(value:ControlChoice) {
 function shortTitle(value:ControlChoice) {
   if ('kind' in value) return value.kind==='multi' ? detectorKinds.multi.label : value.kind==='window' ? 'Okno' : 'Drzwi';
   const {sensor,keys,rockers}=value.layout;
-  if (isJung(sensor)) return sensor.slice(5)+' · '+keys;
+  if (isJung(sensor)) return moduleName(sensor)+' · '+keys;
   if (sensor===ff) return rockers==='square' ? '4 kwadratowe' : rockers==='horizontal' ? '4 poziome' : '2 pionowe';
   return isScreen(value.layout) ? sensor.slice(5) : 'Inny model';
 }

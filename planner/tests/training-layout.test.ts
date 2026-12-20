@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { autoStart, trainingComplete, resumeStep } from '../src/training';
 import { frameLayout, panelArtwork, panelKeyZones } from '../src/panel-artwork';
 import { addControlPoint, exampleProject, newPoint, normalizeProject } from '../src/model';
-import { assembleFrame, emptyBinding, f40, f50, ff, keyLabel, moduleAt, modules, sensorLabel, splitFrame, variants, type JungModule } from '../src/sensor-layout';
+import { assembleFrame, emptyBinding, f40, f50, f50Display, ff, frameConflicts, isScreen, keyLabel, moduleAt, modules, sensorLabel, splitFrame, variants, type JungModule } from '../src/sensor-layout';
 import { buildXlsx } from '../src/exports';
 import ExcelJS from 'exceljs';
 
@@ -16,7 +16,7 @@ test('only an unclaimed account starts automatically; closing or finishing does 
   for (const n of [null,NaN,1.3,22,47,-2]) assert.equal(resumeStep(n),0);
 });
 test('each physical module offers only catalogue layouts and all clickable areas are disjoint',()=>{
-  for (const [sensor,counts] of [[f40,[1,2,3,4]],[f50,[2,4,6,8]],[ff,[4,8,8]]] as const) {
+  for (const [sensor,counts] of [[f40,[1,2,3,4]],[f50,[2,4,6,8]],[f50Display,[4,8]],[ff,[4,8,8]]] as const) {
     const models=variants.filter(v=>v.sensor===sensor);
     assert.deepEqual(models.map(v=>v.keys),counts);
     const art = new Set();
@@ -58,6 +58,50 @@ test('all keys in vertical JUNG frames match their insert and keep their own bin
         }
       });
     }
+  }
+});
+test('LS 990 leaves only a key seam between F40 inserts and uses flat finishes',()=>{
+  const point=newPoint('room');
+  assembleFrame(point,[4,4,3].map(keys=>({sensor:f40,keys,bindings:Array.from({length:keys},emptyBinding)})));
+  const layout=frameLayout(point)!;
+  assert.ok(Math.abs((layout.height-64)*81/256-223)<1e-8);
+  const zones=panelKeyZones(point);
+  const gap=(i:number,j:number)=>zones[j].y-zones[i].y-zones[i].height;
+  assert.ok(Math.abs(gap(0,2)-gap(2,4))<1e-8);
+  assert.ok(Math.abs(gap(0,2)-gap(6,8))<1e-8);
+  assert.equal(zones[8].x,zones[10].x);
+  assert.ok(zones[9].height>2*zones[8].height);
+  for(const finish of ['Biały','Czarny','Mosiądz antyczny']){
+    const svg=decodeURIComponent(panelArtwork({...point,finish})!);
+    assert.doesNotMatch(svg,/gradient|pattern|<image/i);
+  }
+});
+test('F50 LCD preserves key identity beside a standard F50, with no central touch zone',()=>{
+  for(const keys of [4,8]){
+    const project=normalizeProject(exampleProject());
+    const point=project.points[0];
+    const normal=splitFrame(point)[0];
+    const lcd={sensor:f50Display,keys,bindings:Array.from({length:keys},emptyBinding)} as const;
+    lcd.bindings[keys-1].target=project.scenes[0].id;
+    assembleFrame(point,[normal,lcd]);
+    assert.deepEqual(frameConflicts(point.frame),[]);
+    assert.match(sensorLabel(point),/F50 LCD/);
+    const saved=normalizeProject(JSON.parse(JSON.stringify(project))).points[0];
+    const part=moduleAt(saved,normal.keys);
+    assert.equal(isScreen(part),false);
+    assert.equal(part.sensor,f50Display);
+    assert.deepEqual(part.bindings,lcd.bindings);
+    const zones=panelKeyZones(part);
+    assert.ok(zones.every(z=>z.x+z.width<106 || z.x>214));
+    const svg=decodeURIComponent(panelArtwork(saved)!);
+    assert.match(svg,/#101516/);
+    assert.doesNotMatch(svg,/gradient|pattern/i);
+    assembleFrame(saved,splitFrame(saved).reverse());
+    assert.equal(saved.sensor,f50Display);
+    assert.deepEqual(saved.bindings.slice(0,keys),lcd.bindings);
+    assert.deepEqual(saved.bindings.slice(keys),normal.bindings);
+    assert.throws(()=>assembleFrame(saved,[lcd,{...normal,sensor:f40}]),/tej samej serii/);
+    assert.throws(()=>assembleFrame(saved,[{...lcd,keys:6,bindings:Array.from({length:6},emptyBinding)}]));
   }
 });
 test('moving an insert keeps commands with the physical module through save, copy and export',async()=>{

@@ -60,7 +60,7 @@ const ekinexFinishes = [
 
 export function panelFinishes(sensor: string): PanelFinish[] {
   if (sensor === 'JUNG Smart Control 5″') return [jungClassic[3]];
-  if (sensor === 'JUNG F50') return [...jungClassic, ...jungF50Metals, ...leCorbusierFinishes];
+  if (sensor === 'JUNG F50' || sensor === 'JUNG F50 z wyświetlaczem') return [...jungClassic, ...jungF50Metals, ...leCorbusierFinishes];
   if (sensor === 'JUNG F40' || sensor === 'JUNG LS TOUCH') return [...jungClassic, ...leCorbusierFinishes];
   if (sensor === 'Ekinex FF · bez ramki (NF)') return ekinexFinishes;
   return jungClassic.filter(f => ['Biały', 'Czarny', 'Aluminium', 'Stal', 'Mosiądz'].includes(f.id))

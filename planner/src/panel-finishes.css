@@ -26,16 +26,18 @@
   font-size: 12px; padding: 5px 4px; line-height: 1.2; border-radius: 6px;
 }
 .sensor-key-preview .frame-label[data-selected=true] { background: var(--soft); color: var(--accent); }
-.sensor-key-preview .frame-label small { font-size: 10px; color: inherit; }
+.sensor-key-preview .frame-label small { display:block; font-size: 10px; color: inherit; max-width: 3ch; line-height: 1.15; }
 .sensor-key-preview[data-modules] > small { font-size: 11px; margin-top: 0; color: var(--muted); }
 @container (max-width: 205px) {
   .sensor-key-preview[data-modules].finish-spatial .sensor-key-map button > span { top: 0; left: 1px; font-size: 7px; }
-  .sensor-key-preview[data-modules] .sensor-key-map button svg { width: 14px; height: 14px; }
+  .sensor-key-preview[data-modules].finish-spatial .sensor-key-map button svg { width: 14px; height: 14px; }
 }
 .sensor-key-preview.finish-spatial .panel-key-stage > img { height: auto; width: 100%; }
 .sensor-key-preview.finish-spatial .sensor-key-map { position: absolute; inset: 0; margin: 0; max-width: none; display: block; pointer-events: none; }
 .sensor-key-preview.finish-spatial .sensor-key-map button { position: absolute; min-height: 0; border: 1px solid transparent; border-radius: 1px; padding: 2px; display: grid; place-items: center; background: transparent; color: var(--panel-ink); pointer-events: auto; }
 .sensor-key-preview.finish-spatial .sensor-key-map button > span { position: absolute; top: 4px; left: 5px; font-size: 8px; opacity: .55; }
+.sensor-key-preview.finish-spatial .sensor-key-map button[data-narrow] > span { top: 1px; left: 2px; font-size: 8px; line-height: 1; }
+.sensor-key-preview.finish-spatial .sensor-key-map button[data-narrow] svg { width: 16px; height: 16px; }
 .sensor-key-preview.finish-spatial .sensor-key-map button:hover { background: #0b93a51c; }
 .sensor-key-preview.finish-spatial .sensor-key-map button.active { background: #008a9c24; border-color: #00899b; box-shadow: inset 0 0 0 1px #00899b; color: var(--panel-ink); }
-.sensor-key-preview.finish-spatial .sensor-key-map button:focus-visible { outline: 2px solid #00899b; outline-offset: 1px; }
+.sensor-key-preview.finish-spatial .sensor-key-map button:focus-visible { outline: 2px solid var(--panel-ink); outline-offset: 0; z-index: 1; }

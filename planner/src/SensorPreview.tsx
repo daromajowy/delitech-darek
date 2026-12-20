@@ -3,7 +3,7 @@ import { Icon } from './components';
 import { pointPhoto } from './documents';
 import type { Point, Project } from './model';
 import { isLsTouch, touchBindingIcon } from './touch-pages';
-import { ff, keyPosition, keyLabel } from './sensor-layout';
+import { f50Display, ff, keyPosition, keyLabel, moduleName } from './sensor-layout';
 import { TouchPanel } from './TouchPanel';
 import { frameLayout, panelArtwork, panelKeyZones } from './panel-artwork';
 import { finishInk, panelFinish } from './panel-finishes';
@@ -40,6 +40,7 @@ export function SensorKeys({ project, point, active, choose, simulate = false, p
       const zone = zones[i], label = keyLabel(point, i);
       return <button type="button" key={b.id} aria-label={`${simulate ? 'Naciśnij' : 'Edytuj'} klawisz ${label}`}
         aria-pressed={active === b.id} className={active === b.id ? 'active' : ''} onClick={() => choose(b.id)}
+        data-narrow={zone && zone.width < 60 ? true : undefined}
         title={b.label || `Klawisz ${label}`} style={zone ? {
           left: `${zone.x / 3.2}%`, top: `${zone.y * 100 / height}%`,
           width: `${zone.width / 3.2}%`, height: `${zone.height * 100 / height}%`,
@@ -55,11 +56,12 @@ export function SensorKeys({ project, point, active, choose, simulate = false, p
       <SensorPhoto project={project} point={point}/>
       {layout?.inserts.map((part, i) => <span key={i} className="frame-label" aria-hidden="true"
         data-selected={i === selected} style={{ top: `${(part.y + part.size / 2) * 100 / height}%` }}>
-        M{i + 1}<small>{part.sensor.slice(5)}</small>
+        M{i + 1}<small>{moduleName(part.sensor)}</small>
       </span>)}
       {spatial && keys}
     </div>
     {!spatial && keys}
+    {spatial && (point.sensor === f50Display || point.frame?.some(m => m.sensor === f50Display)) && <small>Temperatura na LCD jest przykładowa.</small>}
     <small>{layout ? (simulate ? 'Naciśnij klawisz, aby sprawdzić działanie' : 'Wybierz klawisz w ramce, aby przypisać funkcję') :
       point.photoId ? 'Własne zdjęcie · wykończenie zapisane w projekcie' : spatial ? 'Pogląd wykończenia · dotknij pola funkcji' : 'Pola funkcjonalne · układ zależy od wariantu urządzenia'}</small>
   </div>;

@@ -3,6 +3,33 @@ import { accessPoints, cameras } from './access-points';
 import { Brand, Check, Files, Icon } from './components';
 import { issues, sensors, summary, type Project } from './model';
 import { isDemo } from './api';
+import { isJung, modules } from './sensor-layout';
+import { panelArtwork } from './panel-artwork';
+
+function SelectedSensors({project}: {project: Project}) {
+  const selected = project.points.flatMap(point => {
+    const parts = modules(point);
+    return parts.length ? parts : [{sensor:point.sensor,keys:point.bindings.length}];
+  });
+  return <div className="paper-sensors">
+    {sensors.map(s => {
+      const entries = selected.filter(m => m.sensor === s.name);
+      if (!entries.length) return null;
+      if (!isJung(s.name)) return <figure key={s.name}>
+        {s.image && <img src={`media/${s.image}`} alt={s.name}/>}
+        <figcaption>{s.name}<small>{entries.length} pkt</small></figcaption>
+      </figure>;
+      return [...new Set(entries.map(m => m.keys))].map(keys => {
+        const src = panelArtwork({sensor:s.name,finish:'Biały',bindings:Array(keys)});
+        return <figure key={s.name + keys}>
+          {src && <img src={src} alt={s.name}/>}
+          <figcaption>{s.name} · {keys}<small>{entries.filter(m => m.keys === keys).length} szt.</small></figcaption>
+        </figure>;
+      });
+    })}
+  </div>;
+}
+
 export function Handoff({project,support,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
  project:Project; support:boolean; exportFile:(format:'pdf'|'xlsx')=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
 }) { return (<div className="brief-layout">
@@ -83,28 +110,7 @@ export function Handoff({project,support,exportFile,downloadJson,upload,removeFi
                       </tbody>
                     </table>
                     <h3>Wybrane sensory</h3>
-                    <div className="paper-sensors">
-                      {sensors
-                        .filter((s) =>
-                          project.points.some((pt) => pt.sensor === s.name),
-                        )
-                        .map((s) => (
-                          <figure key={s.name}>
-                            <img src={`media/${s.image}`} alt={s.name} />
-                            <figcaption>
-                              {s.name}
-                              <small>
-                                {
-                                  project.points.filter(
-                                    (pt) => pt.sensor === s.name,
-                                  ).length
-                                }{" "}
-                                pkt
-                              </small>
-                            </figcaption>
-                          </figure>
-                        ))}
-                    </div>
+                    <SelectedSensors project={project}/>
                     <h3>Sceny</h3>
                     <div className="scene-chips">
                       {project.scenes.map((s) => (

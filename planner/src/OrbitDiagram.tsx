@@ -61,6 +61,10 @@ function KeyGlyph({ source }: { source: OrbitSource }) {
   }));
   return <svg className="orb-key-glyph" viewBox="0 0 320 320" aria-hidden="true">
     <rect x="14" y="12" width="292" height="296" rx={touch ? 27 : 36} className="orb-key-case"/>
+    {source.lcd && <g>
+      <rect x="110" y="48" width="100" height="224" rx="6" fill="#101516"/>
+      <text x="160" y="175" textAnchor="middle" fill="#f1faf9" fontSize="44">21°</text>
+    </g>}
     {cells.map((z, i) => <rect key={i} x={z.x} y={z.y} width={z.width} height={z.height} rx="9" className={i === slotIndex ? 'orb-key-lit' : 'orb-key-cell'}/>)}
     {(!cells.length || slotIndex >= cells.length) && <circle cx="160" cy="158" r="13" className="orb-key-lit"/>}
   </svg>;

@@ -8,18 +8,22 @@ export function moduleAt(p: Point, index: number) {
   return { ...p, frame:undefined, sensor:part.sensor, bindings:p.bindings.slice(pos.start,pos.start+part.keys) };
 }
 export const f40 = 'JUNG F40', f50 = 'JUNG F50', ff = 'Ekinex FF · bez ramki (NF)';
-export type JungModule = { sensor: typeof f40 | typeof f50; keys: number };
+export const f50Display = 'JUNG F50 z wyświetlaczem';
+export type JungModule = { sensor: typeof f40 | typeof f50 | typeof f50Display; keys: number };
 export type Rockers = 'vertical' | 'square' | 'horizontal';
 export type DeviceLayout = { sensor: string; keys: number; rockers?: Rockers };
 export type Panel = Pick<Point, 'sensor' | 'finish' | 'frame' | 'rockers'> & { bindings: unknown[] };
-export const slots = (sensor: string) => sensor === f40 ? [1, 2, 3, 4] : sensor === f50 ? [2, 4, 6, 8] : [];
-export const isJung = (s: string): s is JungModule['sensor'] => s === f40 || s === f50;
+// LS 5292 D 1ST and LS 5294 D 1ST have two and four pairs of physical keys.
+export const slots = (sensor: string) => sensor === f40 ? [1, 2, 3, 4] : sensor === f50 ? [2, 4, 6, 8] : sensor === f50Display ? [4, 8] : [];
+export const isJung = (s: string): s is JungModule['sensor'] => s === f40 || s === f50 || s === f50Display;
+export const series = (sensor: string) => sensor === f50Display ? f50 : sensor;
+export const moduleName = (sensor: JungModule['sensor']) => sensor === f50Display ? 'F50 LCD' : sensor.slice(5);
 export const isScreen = (p: Pick<Point,'sensor'>) => p.sensor === 'JUNG LS TOUCH' || p.sensor === 'JUNG Smart Control 5″';
 
 // JUNG LS 429x / 529x. A gang on F50 is a pair of physical buttons.
 // Ekinex EK-ED2-TP-NF, application manual Fig. 1A. Each rocker has A and B ends.
 export const variants: DeviceLayout[] = [
-  ...[f50, f40].flatMap(sensor => slots(sensor).map(keys => ({ sensor, keys }))),
+  ...[f50, f40, f50Display].flatMap(sensor => slots(sensor).map(keys => ({ sensor, keys }))),
   { sensor: ff, rockers: 'vertical', keys: 4 },
   { sensor: ff, rockers: 'square', keys: 8 },
   { sensor: ff, rockers: 'horizontal', keys: 8 },
@@ -56,7 +60,7 @@ export function finishOptions(p: Panel) {
 }
 export function sensorLabel(p: Point) {
   const row = modules(p);
-  if (row.length > 1) return 'JUNG LS 990 · ramka pionowa ×' + row.length + ' · ' + row.map(m => m.sensor.slice(5) + ' (' + m.keys + ')').join(' + ');
+  if (row.length > 1) return 'JUNG LS 990 · ramka pionowa ×' + row.length + ' · ' + row.map(m => moduleName(m.sensor) + ' (' + m.keys + ')').join(' + ');
   if (!isJung(p.sensor) && p.sensor !== ff) return p.model || p.sensor;
   const variant = knownLayout(p);
   return p.sensor + ' · ' + (variant ? layoutName(variant) : 'układ do sprawdzenia');
@@ -84,7 +88,7 @@ export const emptyBinding = () => ({ id: crypto.randomUUID(), target: '', action
 // Old projects can contain mixed frames. Keep them readable without silently
 // changing the physical key count or the saved bindings.
 export function frameConflicts(frame: JungModule[] = []) {
-  return frame.flatMap((m,i)=>m.sensor===frame[0].sensor ? [] : [i+1]);
+  return frame.flatMap((m,i)=>series(m.sensor)===series(frame[0].sensor) ? [] : [i+1]);
 }
 export function splitFrame(p: Point) {
   let offset = 0;

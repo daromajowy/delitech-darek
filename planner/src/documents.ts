@@ -16,5 +16,5 @@ export async function pointPhoto(p: Project, point: Point): Promise<{ url: strin
   const artwork = panelArtwork(point);
   if (artwork) return { url: artwork, release: () => {} };
   const sensor = sensors.find(s => s.name === point.sensor);
-  return sensor ? { url: `media/${sensor.image}`, release: () => {} } : null;
+  return sensor?.image ? { url: `media/${sensor.image}`, release: () => {} } : null;
 }

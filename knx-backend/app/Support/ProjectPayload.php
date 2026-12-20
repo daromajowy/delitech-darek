@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Validator;
 
 final class ProjectPayload
 {
+    private const F50_DISPLAY = 'JUNG F50 z wyświetlaczem';
+
+    private const F50_DISPLAY_KEYS = [4, 8];
+
     public static function fail(string $message): never
     {
         throw new HttpResponseException(response()->json(['error' => $message], 422));
@@ -327,6 +331,7 @@ final class ProjectPayload
             self::fail('Nieprawidłowa numeracja punktów.');
         }
         $savedFrames = array_column($savedPoints, 'frame', 'id');
+        $jungSeries = static fn (string $sensor): string => $sensor === self::F50_DISPLAY ? 'JUNG F50' : $sensor;
         foreach ($p['points'] as $pt) {
             $addId($pt['id'] ?? null);
             $text($pt, ['name', 'roomId', 'sensor', 'finish', 'status', 'notes']);
@@ -348,13 +353,14 @@ final class ProjectPayload
                     $options = match ($module['sensor'] ?? null) {
                         'JUNG F40' => [1, 2, 3, 4],
                         'JUNG F50' => [2, 4, 6, 8],
+                        self::F50_DISPLAY => self::F50_DISPLAY_KEYS,
                         default => [],
                     };
                     if (! is_array($module) || ! in_array($module['keys'] ?? null, $options, true)) {
                         self::fail('Nieprawidłowy moduł ramki JUNG.');
                     }
                     // Allow an untouched pre-existing frame only on its original point.
-                    if ($module['sensor'] !== $pt['sensor'] && ($savedFrames[$pt['id']] ?? null) !== $row) {
+                    if ($jungSeries($module['sensor']) !== $jungSeries($pt['sensor']) && ($savedFrames[$pt['id']] ?? null) !== $row) {
                         self::fail('Wszystkie moduły w ramce muszą należeć do jednej serii JUNG, F40 albo F50.');
                     }
                     $total += $module['keys'];
@@ -362,6 +368,8 @@ final class ProjectPayload
                 if ($total !== count($pt['bindings'])) {
                     self::fail('Liczba przypisań nie zgadza się z układem ramki.');
                 }
+            } elseif ($pt['sensor'] === self::F50_DISPLAY && ! in_array(count($pt['bindings']), self::F50_DISPLAY_KEYS, true)) {
+                self::fail('JUNG F50 z wyświetlaczem wymaga 4 lub 8 klawiszy.');
             }
             if (array_key_exists('rockers', $pt)) {
                 $count = match ($pt['rockers']) {

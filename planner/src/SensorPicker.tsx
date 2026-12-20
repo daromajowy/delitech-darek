@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { Icon, Modal } from './components';
 import { selectSensor, type Point } from './model';
-import { panelArtwork } from './panel-artwork';
-import { assembleFrame, deviceLayout, emptyBinding, f40, f50, ff, frameConflicts, isJung, isScreen, layoutName, sensorLabel, splitFrame, variants, type DeviceLayout } from './sensor-layout';
+import { frameLayout, panelArtwork } from './panel-artwork';
+import { assembleFrame, deviceLayout, emptyBinding, f40, f50, f50Display, ff, frameConflicts, isJung, isScreen, layoutName, sensorLabel, series, splitFrame, variants, type DeviceLayout } from './sensor-layout';
 import { ensureTouchPages, isLsTouch } from './touch-pages';
 import './sensor-picker.css';
 
@@ -33,7 +33,7 @@ export function SensorPicker({ initial, save, close }: {
   const selected: DeviceLayout = row[position] ?? deviceLayout(draft);
   const adding = position === row.length && row.length > 0;
   const limited = row.length > 1 || adding;
-  const family = limited ? row[0].sensor : undefined;
+  const family = limited ? series(row[0].sensor) : undefined;
   const conflicts = frameConflicts(row);
   // Only for the in-dialog preview while the designer fixes older frames one module at a time.
   function updateDraftFrame(next: Point) {
@@ -48,7 +48,7 @@ export function SensorPicker({ initial, save, close }: {
   }
   const lost = initial.bindings.filter(b => !draft.bindings.some(next => next.id === b.id) && (b.target || b.hold || b.extra?.length || b.label || b.notes));
   const select = (v: DeviceLayout) => {
-    if (family && v.sensor !== family) return;
+    if (family && series(v.sensor) !== family) return;
     const next = structuredClone(draft);
     if (isJung(v.sensor) && row.length) {
       const current = row[position]?.bindings ?? [];
@@ -81,6 +81,7 @@ export function SensorPicker({ initial, save, close }: {
     save(draft);
   }
   const preview = panelArtwork(draft);
+  const frame = frameLayout(draft);
   return <Modal title="Wybierz sensor lub panel" onClose={close}>
     <section className="sensor-picker">
       {!!row.length && <div className="frame-composer">
@@ -89,7 +90,7 @@ export function SensorPicker({ initial, save, close }: {
             <Icon name={adding ? 'X' : 'Plus'} size={15}/>{adding ? 'Anuluj dodawanie' : 'Dodaj do ramki'}</button>}</div>
         <div className="frame-view" style={{width:row.length === 1 ? 110 : 92}}>
           {preview && <img alt={sensorLabel(draft)} src={preview}/>}
-          <div style={{insetBlock: `${100 * 48 / (320 + 256 * 71 / 81 * (row.length - 1))}%`}}>{row.map((m,i) => <button type="button" key={i} onClick={() => setPosition(i)} aria-pressed={i===position} aria-label={`Moduł ${i+1} · ${m.sensor}`}><span>{i+1}</span></button>)}</div>
+          <div style={{insetBlock: frame ? `${100 * frame.inserts[0].y / frame.height}%` : '15%'}}>{row.map((m,i) => <button type="button" key={i} onClick={() => setPosition(i)} aria-pressed={i===position} aria-label={`Moduł ${i+1} · ${m.sensor}`}><span>{i+1}</span></button>)}</div>
         </div>
         {row.length>1 && !adding && <div className="frame-actions">
           <button type="button" disabled={!position || !!conflicts.length} onClick={() => arrange(-1)}><Icon name="ChevronUp" size={15}/>W górę</button>
@@ -99,7 +100,7 @@ export function SensorPicker({ initial, save, close }: {
         <small aria-live="polite">{adding ? 'Wybierz liczbę klawiszy kolejnego sensora '+family+'.' : row.length > 1 ? 'Edytujesz moduł '+(position+1)+' od góry. W tej ramce dostępna jest tylko seria '+family+'.' : 'Pierwszy sensor wyznacza serię całej ramki. Możesz połączyć do pięciu modułów.'}</small>
         {!!conflicts.length && <p className="field-warning" role="alert">Starsza ramka zawiera różne serie. Wybierz {family} dla modułów nr {conflicts.join(', ')}.</p>}
       </div>}
-      {(family ? [family] : [f50,f40,ff,'Panele i pozostałe']).map(group =>
+      {[f50,f50Display,f40,ff,'Panele i pozostałe'].filter(group => !family || series(group)===family).map(group =>
         <div key={group} className="sensor-catalog"><h3>{group===ff ? 'Ekinex FF · ED2 bez ramki' : group}</h3>
           <div>{variants.filter(v => group==='Panele i pozostałe' ? !isJung(v.sensor) && v.sensor !== ff : v.sensor === group).map(v =>
             <button type="button" key={variantTitle(v)} aria-label={variantTitle(v)}

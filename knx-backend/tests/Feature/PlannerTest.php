@@ -59,6 +59,52 @@ class PlannerTest extends TestCase
         $this->assertSame('vertical', $saved['points'][1]['rockers']);
     }
 
+    private function f50DisplayPayload(int $keys): array
+    {
+        $p = $this->payload();
+        $p['points'][0]['sensor'] = 'JUNG F50 z wyświetlaczem';
+        while (count($p['points'][0]['bindings']) < $keys) {
+            $p['points'][0]['bindings'][] = ['id' => (string) Str::uuid(), 'target' => '', 'action' => 'Włącz / wyłącz'];
+        }
+
+        return $p;
+    }
+
+    public function test_f50_displays_keep_assignments_alone_and_in_either_position_with_standard_f50(): void
+    {
+        foreach ([4, 8] as $keys) {
+            $p = $this->f50DisplayPayload($keys);
+            $saved = $this->save($p)->assertOk()->json('project');
+            $this->assertSame($p['points'][0]['sensor'], $saved['points'][0]['sensor']);
+            $this->assertSame($p['points'][0]['bindings'], $saved['points'][0]['bindings']);
+
+            $p = $this->f50DisplayPayload($keys + 2);
+            $bindings = $p['points'][0]['bindings'];
+            $display = ['sensor' => $p['points'][0]['sensor'], 'keys' => $keys];
+            $standard = ['sensor' => 'JUNG F50', 'keys' => 2];
+            foreach ([[$display, $standard], [$standard, $display]] as $frame) {
+                $p['points'][0]['sensor'] = $frame[0]['sensor'];
+                $p['points'][0]['frame'] = $frame;
+                $this->save($p)->assertOk();
+                $p = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+                $this->assertSame($frame, $p['points'][0]['frame']);
+                $this->assertSame($bindings, $p['points'][0]['bindings']);
+            }
+        }
+    }
+
+    public function test_f50_display_rejects_unsupported_key_counts_and_f40_frames_with_422(): void
+    {
+        $p = $this->f50DisplayPayload(6);
+        $this->save($p)->assertUnprocessable()->assertJsonPath('error', 'JUNG F50 z wyświetlaczem wymaga 4 lub 8 klawiszy.');
+        $display = $p['points'][0]['sensor'];
+        $p['points'][0]['frame'] = [['sensor' => $display, 'keys' => 2], ['sensor' => 'JUNG F50', 'keys' => 4]];
+        $this->save($p)->assertUnprocessable()->assertJsonPath('error', 'Nieprawidłowy moduł ramki JUNG.');
+        $p['points'][0]['frame'] = [['sensor' => $display, 'keys' => 4], ['sensor' => 'JUNG F40', 'keys' => 2]];
+        $this->save($p)->assertUnprocessable();
+        $this->assertDatabaseCount('projects', 0);
+    }
+
     public function test_mixed_jung_frames_are_rejected_in_both_orders_even_with_matching_key_counts(): void
     {
         foreach (['JUNG F40', 'JUNG F50'] as $first) {

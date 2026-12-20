@@ -5,7 +5,7 @@ import { actionProblem, type Command } from './behavior';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
 import { roomIcon, type Binding, type Circuit, type DetectorEvent, type DetectorKind, type Point, type Project, type Room } from './model';
-import { keyLabel, keyPosition, moduleAt } from './sensor-layout';
+import { f50Display, keyLabel, keyPosition, moduleAt } from './sensor-layout';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
 import { sceneChoiceLabels, sceneHeading, sceneRoomsLabel } from './scene-rooms';
@@ -22,6 +22,7 @@ export interface OrbitSource {
   touch: boolean;
   panel?: Point;
   zones?: KeyZone[];
+  lcd?: boolean;
   icon?: string;
 }
 
@@ -81,7 +82,7 @@ function sourceSlot(point: Point, binding: Binding, index: number) {
     const module = moduleAt(point,index);
     const zones = point.photoId ? [] : panelKeyZones(module);
     return { key: `Klawisz ${keyLabel(point,index)}`, slotIndex: keyPosition(point,index).key, slotCount: module.bindings.length,
-      touch: false, zones: zones.length ? zones : undefined };
+      touch: false, zones: zones.length ? zones : undefined, lcd: !!zones.length && module.sensor === f50Display };
   }
   const positions = touchPages(point).flatMap((page, pageIndex) => page.bindingIds.flatMap((id, slot) =>
     id === binding.id ? [{ label: `${page.name || `Strona ${pageIndex + 1}`} · pole ${slot + 1}`, slot, count: page.bindingIds.length }] : []));

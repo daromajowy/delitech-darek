@@ -7,7 +7,7 @@ import { normalizeFloors } from './floors';
 import { sceneChoiceLabels } from './scene-rooms';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
-import type { JungModule, Rockers } from './sensor-layout';
+import { f50Display, type JungModule, type Rockers } from './sensor-layout';
 import { exteriorControls, roofWindow, temperatureControl, temperatureDown, temperatureUp } from './circuit-catalog';
 export { categoryIcon } from './circuit-catalog';
 export { finishes } from './panel-finishes';
@@ -220,7 +220,7 @@ export const controls: Record<Category, string[]> = {
 };
 export interface Sensor {
   name: string;
-  image: string;
+  image?: string;
   keys: number;
   finishes: string[];
   deviceType: string;
@@ -234,6 +234,13 @@ export const sensors: Sensor[] = [
     keys: 4,
     finishes: panelFinishes('JUNG F50').map(f => f.id),
     description: "Pogląd w serii LS 990. Dobieramy klawisze, pole opisowe i ramkę w wybranym wykończeniu.",
+  },
+  {
+    name: f50Display,
+    deviceType: "Sensor KNX",
+    keys: 8,
+    finishes: panelFinishes(f50Display).map(f => f.id),
+    description: "Regulator pokojowy JUNG LS 5292 D 1ST (4 klawisze) lub LS 5294 D 1ST (8 klawiszy). Temperatura na LCD jest przykładowa.",
   },
   {
     name: "JUNG F40",
