@@ -1,4 +1,5 @@
 import type { DetectorSimulation } from './detector-behavior';
+import { pendingLight } from './scene-timing';
 import { homePorts, zoneStateId } from './home-devices';
 import { roomFloor } from './floors';
 import type { FloorPlan, Project, Room } from './model';
@@ -44,7 +45,7 @@ export function reviewPlanTargets(project: Project, result?: DetectorSimulation,
   }
 
   const changed = new Set(result.changed);
-  const executed = new Set([...changed, ...Object.keys(result.controlEffects ?? {})]);
+  const executed = new Set([...changed, ...Object.keys(result.controlEffects ?? {}), ...(result.scheduled ?? []).map(e => e.target)]);
   const ports = homePorts(project);
   const shared = ports.filter(port => executed.has(port.id));
   const zoned = ports.filter(port => port.device.kind === 'ventilation' && port.channel.key === 'mode');
@@ -66,7 +67,7 @@ export function reviewPlanTargets(project: Project, result?: DetectorSimulation,
     page.roomIds.push(room.id);
     page.circuitIds.push(...circuits.map(c => c.id));
     page.roomEffects[room.id] = circuits.map(c =>
-      [c.name, changed.has(c.id) && result.values[c.id], result.controlEffects?.[c.id]].filter(Boolean).join(' · '));
+      [c.name, changed.has(c.id) && result.values[c.id], pendingLight(result, c.id), result.controlEffects?.[c.id]].filter(Boolean).join(' · '));
     if (hasOutline) locatedRoomCounts.set(page.id, (locatedRoomCounts.get(page.id) ?? 0) + 1);
   }
 

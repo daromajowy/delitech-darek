@@ -152,14 +152,14 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       cue(8,'.scene-card-toggle','Zobacz scenę','Rozwiń scenę, aby sprawdzić jej pomieszczenia i działania.') ??
       cue(8,'.scenes-sidebar-content > button','Sceny integracji','Do sceny możesz dołączyć urządzenie domu z funkcją sterowania.');
     const scopeHint = () => cue(10,'.scene-editor .scene-scope summary','Pomieszczenia sceny',
-      'Rozwiń listę, aby dodać do sceny kolejne pomieszczenia lub cały dom.') ??
+      'Rozwiń listę, by dodać lub odłączyć pokoje. Możesz też wybrać cały dom.') ??
       cue(10,'.scene-editor .scene-room-toggle','Działania w pokoju','Kliknij pokój, aby rozwinąć lub zwinąć jego listę działań.') ??
       cue(10,'.scene-card-toggle[aria-expanded=true]','Sprawdź scenę','Tu możesz zwinąć ustawienia sceny i porównać ją z pozostałymi.');
     if (skipped==='scene') return scopeHint();
     return cue(9,'.scene-editor .action-fields select[aria-label*="działanie"]',
       'Ustal działanie','Wybierz docelową wartość dla obwodu. Możesz dołączyć kolejne pomieszczenia i obwody.','scene') ??
       cue(9,'.scene-editor button[aria-label^="Dodaj działanie"]','Dodaj działanie','Kliknij „Dodaj działanie”, a potem wskaż rodzaj sterowania dla obwodu.') ??
-      cue(9,'.scene-editor .scene-room-picker select','Dodaj pokój do sceny','Wybierz pomieszczenie z listy. Po dodaniu pokoju ustaw działania dla jego obwodów.','scene') ??
+      cue(9,'.scene-editor .scene-room-choices button[aria-pressed=false]','Dodaj pokój do sceny','Wybierz pokoje przyciskiem z plusem. Poniżej ustaw działania dla ich obwodów.','scene') ??
       scopeHint();
   }
   if (step===2) {

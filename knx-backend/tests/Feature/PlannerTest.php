@@ -598,6 +598,26 @@ class PlannerTest extends TestCase
         $this->get('/projects/'.$p['id'].'/download')->assertNotFound();
     }
 
+    public function test_scene_light_times_and_blind_position_survive_reload_and_reject_invalid_updates(): void
+    {
+        $p = $this->createProject();
+        $circuits = $p['rooms'][0]['circuits'];
+        $p['scenes'][0]['actions'] = [
+            ['id' => (string) Str::uuid(), 'target' => $circuits[0]['id'], 'action' => 'Włącz', 'delaySeconds' => 12, 'offAfterSeconds' => 45],
+            ['id' => (string) Str::uuid(), 'target' => $circuits[1]['id'], 'action' => 'Wyłącz', 'delaySeconds' => 30],
+            ['id' => (string) Str::uuid(), 'target' => $circuits[5]['id'], 'action' => 'Zamknij na 63%'],
+        ];
+        $this->save($p)->assertOk();
+        $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+        $this->assertSame($p['scenes'], $saved['scenes']);
+        foreach ([[0, 'delaySeconds', -1], [1, 'delaySeconds', 1.5], [0, 'offAfterSeconds', 86401], [2, 'action', 'Zamknij na 101%']] as [$index, $key, $value]) {
+            $bad = $saved;
+            $bad['scenes'][0]['actions'][$index][$key] = $value;
+            $this->save($bad)->assertStatus(422);
+        }
+        $this->assertSame($p['scenes'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.scenes'));
+    }
+
     public function test_multi_room_scenes_keep_rooms_actions_and_bindings_in_projects_and_revisions(): void
     {
         $p = $this->createProject();

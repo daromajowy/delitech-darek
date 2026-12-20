@@ -1,4 +1,5 @@
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
+import { actionDescription } from './scene-timing';
 import { commandsOf } from './key-commands';
 import { accessPointLocation } from './access-points';
 import { integrationScope, isIntegration, legacyLabel, measurementText, pointReadings, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
@@ -309,7 +310,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
         s.actions.length
           ? s.actions
               .map(
-                (b) => `${lookup.get(b.target) ?? "Do ustalenia"}: ${b.action}`,
+                (b) => `${lookup.get(b.target) ?? "Do ustalenia"}: ${actionDescription(b)}`,
               )
               .join("\n")
           : "Działania do ustalenia",
@@ -543,7 +544,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         s.priority,
         launches.get(s.id) || "Do ustalenia",
         lookup.get(b.target) ?? "Do ustalenia",
-        b.action,
+        actionDescription(b),
         s.exception ? "Tak" : "Nie",
         s.notes,
         sceneRoomsLabel(p, s),

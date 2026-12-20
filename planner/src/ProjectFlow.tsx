@@ -22,6 +22,7 @@ import { PlanBoard } from './PlanBoard';
 import { ScenePicker } from './ScenePicker';
 import { OrbitReview } from './OrbitReview';
 import type { MarkActivity } from './guide-progress';
+import { advanceLights, cancelLight } from './scene-timing';
 import { ReviewFloorPlan } from './ReviewFloorPlan';
 import { ProjectAgreements } from './ProjectAgreements';
 import { RoomPoints } from './RoomPoints';
@@ -345,10 +346,22 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
     });
     return () => cancelAnimationFrame(frame);
   }, [roomFocusRequest]);
+  const removeRoom = (room: Room) => {
+    const count = scene.actions.filter(a => actionRoomId(project, a) === room.id).length;
+    if (count && !confirm(`Usunąć ${room.name} (${room.floor}) ze sceny „${scene.name}” razem z działaniami w tym pomieszczeniu (${count})? Pozostałe pomieszczenia i ich działania zostaną zachowane.`)) return;
+    update(s => removeSceneRoom(project, s, room.id));
+  };
   const actionEditor = (action: Scene['actions'][number], roomId?: string) => {
     const number = scene.actions.indexOf(action) + 1;
     const usedTargets = new Set(scene.actions.filter(a => a.id !== action.id).map(a => a.target));
-    return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField usedTargets={usedTargets} project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => { Object.assign(s.actions.find(a => a.id === action.id)!, v); })}/></div>;
+    return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField usedTargets={usedTargets} project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => {
+      const current = s.actions.find(a => a.id === action.id)!;
+      if (current.target !== v.target) {
+        delete current.delaySeconds;
+        delete current.offAfterSeconds;
+      }
+      Object.assign(current, v);
+    })}/></div>;
   };
   return <section ref={editor} className="scene-editor"><div className="row spread scene-title"><span className="small muted">{global && !affected.length ? `Integracje projektu · działania: ${scene.actions.length}` : rooms.length || scene.actions.length ? `Pomieszczenia: ${affected.length} · działania: ${scene.actions.length}` : 'Dodaj pomieszczenia do sceny'}</span><Tool icon="Trash2" label="Usuń scenę" onClick={() => { if (confirm(`Usunąć scenę ${scene.name}? Powiązane klawisze będą wymagały uzupełnienia.`)) edit(p => { const next = removeTargets(p, [scene.id]); next.scenes = next.scenes.filter(s => s.id !== scene.id); Object.assign(p, next); }); }}/></div>
     {!rooms.length && !scene.actions.length && <p className="scene-guide scene-guide-active"><Icon name="MousePointer2" size={16}/><span>{global ? 'Wybierz funkcję integracji lub dodaj pokój do sceny.' : 'Dodaj pokój do sceny, wybierz obwody i ustaw ich działanie.'}</span></p>}
@@ -356,7 +369,29 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
       onClick={() => { update(s => addSceneRoom(project, s, room.id)); openRoom(room.id); }}>
       <Icon name="Plus" size={16}/>Dodaj do sceny · {room.name}
     </button>)}
-    {project.rooms.length > 0 && <details className="flow-details scene-scope" open={!rooms.length && !global}><summary>Dodaj pokoje do sceny<Icon name="ChevronDown" size={15}/></summary><div className="scene-room-picker"><div className="scene-room-picker-controls"><Field label={`Pomieszczenia sceny (${rooms.length})`}><select aria-label="Dodaj pomieszczenie do sceny" value="" disabled={!remaining.length} onChange={e => { const roomId = e.target.value; if (roomId) { update(s => addSceneRoom(project, s, roomId)); openRoom(roomId); } }}><option value="">{remaining.length ? '+ Dodaj pokój…' : 'Wszystkie dodane'}</option>{[...new Set(remaining.map(r => r.floor))].map(floor => <optgroup label={floor} key={floor}>{remaining.filter(r => r.floor === floor).map(r => <option value={r.id} key={r.id}>{r.name}</option>)}</optgroup>)}</select></Field><button type="button" className="outline scene-whole-home" disabled={!remaining.length} title="Dodaj wszystkie pomieszczenia do tej sceny" onClick={() => { update(s => addAllSceneRooms(project, s)); if (remaining[0]) openRoom(remaining[0].id); }}><Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom</button></div><p className="small muted">„Cały dom” dodaje wszystkie pomieszczenia. Działania dla każdego pokoju ustalasz poniżej.</p></div></details>}
+    {project.rooms.length > 0 && <details className="flow-details scene-scope" open={!rooms.length && !global}>
+      <summary>Edytuj pomieszczenia ({rooms.length})<Icon name="ChevronDown" size={15}/></summary>
+      <div className="scene-room-picker">
+        <button type="button" className="outline scene-whole-home" disabled={!remaining.length}
+          onClick={() => update(s => addAllSceneRooms(project, s))}>
+          <Icon name={remaining.length ? 'House' : 'Check'} size={16}/>Cały dom
+        </button>
+        {[...new Set(project.rooms.map(r => r.floor))].map(floor => <div key={floor}>
+          <p>{floor || 'Bez kondygnacji'}</p>
+          <div className="scene-room-choices">
+            {project.rooms.filter(r => r.floor === floor).map(room => {
+              const picked = roomIds.includes(room.id);
+              return <button type="button" key={room.id} aria-pressed={picked} aria-label={`${room.name} · ${floor}`}
+                onClick={() => picked ? removeRoom(room) : update(s => addSceneRoom(project, s, room.id))}>
+                <Icon name={picked ? 'Check' : 'Plus'} size={15}/>{room.name}
+              </button>;
+            })}
+          </div>
+        </div>)}
+        <p>Wybierz pokoje, a poniżej ustaw ich działania. Kliknij ponownie, żeby odłączyć pokój.</p>
+        {affected.some(id => !roomIds.includes(id)) && <p>Niektóre pokoje obejmuje też wspólna integracja. Jej działanie zmienisz w urządzeniach domu.</p>}
+      </div>
+    </details>}
     <HomeSceneActions project={project} scene={scene} edit={edit} open={openHome} renderAction={actionEditor}/>
     {[...rooms].sort((a, b) => Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId)).map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
@@ -367,8 +402,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
       const panelId = `${id}-${room.id}`;
       return <section className={`scene-room-group ${expanded ? 'is-open' : ''}`} key={room.id} aria-label={`Działania w pomieszczeniu ${room.name} · ${room.floor}`}>
         <div className="scene-room-heading"><h4><button type="button" className="scene-room-toggle" id={`${panelId}-button`} aria-label={`Funkcje: ${room.name} · ${room.floor}`} aria-expanded={expanded} aria-controls={panelId} onClick={() => expanded ? setExpandedRoomId(null) : openRoom(room.id)}><Icon name={roomIcon(room.name)} size={17}/><span>{room.name}<small>{room.floor} · {actions.length ? `Działania: ${actions.length}` : viaDevice ? 'Urządzenia domu' : 'Wybierz funkcje'}</small></span><Icon name={expanded ? 'ChevronUp' : 'ChevronDown'} size={15}/></button></h4><Tool icon="X" label={`Usuń ${room.name} ze sceny`} onClick={() => {
-          if (actions.length && !confirm(`Usunąć ${room.name} ze sceny „${scene.name}” razem z działaniami w tym pomieszczeniu (${actions.length})? Pozostałe pomieszczenia i ich działania zostaną zachowane.`)) return;
-          update(s => removeSceneRoom(project, s, room.id));
+          removeRoom(room);
         }}/></div>
         <div id={panelId} className="scene-room-body" role="region" aria-labelledby={`${panelId}-button`} hidden={!expanded}>
         <div className="scene-actions">{actions.map(a => actionEditor(a, room.id))}</div>
@@ -394,6 +428,18 @@ function ReviewStep({ project, roomId, step, go, upload, busy, openHandoff, jump
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
+  const waiting = !!simulation.scheduled?.length;
+  useEffect(() => {
+    if (!waiting || step !== 3) return;
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((performance.now() - last) / 1000);
+      if (elapsed < 1) return;
+      last += elapsed * 1000;
+      setSimulation(previous => advanceLights(previous, elapsed));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting, step]);
   const run = (commands: Parameters<typeof simulateManual>[1]) => setSimulation(previous => simulateManual(project, commands, previous));
   const runReading = (id: string, context: ReadingContext) =>
     setSimulation(previous => simulateReading(project, id, context, previous));
@@ -406,10 +452,12 @@ function ReviewStep({ project, roomId, step, go, upload, busy, openHandoff, jump
     else delete values[id];
     const next = { ...structuredClone(previous), values, warnings: [], changed: [], controlEffects: undefined };
     cancelReturn(next, id);
+    cancelLight(next, id);
     return next;
   });
   if (step === 4) return <ProjectAgreements project={project} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
   return <OrbitReview markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
+    advance={() => setSimulation(previous => advanceLights(previous, previous.scheduled?.[0]?.seconds ?? 0))}
     renderPlan={selection => <ReviewFloorPlan roomId={roomId} project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>;
 }

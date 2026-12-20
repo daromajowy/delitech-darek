@@ -142,7 +142,7 @@ export function Training({project,step,roomId,pointId,start,restart,save,exit,ex
         if(el.closest('.circuit-row .circuit-preset,.key-actions .temperature-actions button')) setSkipped('settings');
       }
       if(event.type==='change' && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)){
-        if(el.matches('.action-fields select[aria-label$=": cel"],.scene-add select,.scene-room-picker select')) setSkipped(undefined);
+        if(el.matches('.action-fields select[aria-label$=": cel"],.scene-add select')) setSkipped(undefined);
         if(el.matches('.action-fields select[aria-label$=": działanie"],.level-control input')){
           const accepted=!!el.value && el.value!=='Do ustalenia';
           if(el.closest('.scene-editor')) setSkipped(accepted ? 'scene' : undefined);

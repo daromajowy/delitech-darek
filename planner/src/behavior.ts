@@ -6,7 +6,9 @@ import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
 import { hasSetpoint, isExteriorHeating, isRoofWindow, setpointMin, setpointMax, temperatureDown, temperatureUp } from './circuit-catalog';
 
-export type Command = Pick<Binding, 'target' | 'action'>;
+import { actionDescription, blindPosition, isBlind, lightsOff, lightsOn, maxSeconds, scheduleLight, type LightQueue, type LightTiming } from './scene-timing';
+
+export type Command = Pick<Binding, 'target' | 'action'> & LightTiming;
 export const isDimmable = (c: Circuit) => c.kind === 'Oświetlenie' && ['Ściemnianie', 'DALI', 'RGBW'].includes(c.control);
 export const findCircuit = (p: Project, id: string) => p.rooms.flatMap(r => r.circuits).find(c => c.id === id);
 const percentage = /^(100|[1-9]?\d)%$/;
@@ -85,6 +87,7 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
     if (!scene && !detector && hasSetpoint(c)) values.splice(2, 0, temperatureUp, temperatureDown);
   }
   else values = integrationCommands(c);
+  if (scene && isBlind(c)) values.push(...Array.from({length: 9}, (_, i) => `Zamknij na ${10 * (i + 1)}%`));
   if (detector && c.kind === 'Klimat' && c.control !== 'Wentylacja') values.push(pauseClimate, restoreClimate);
   if (detector && c.kind === 'Osłony') values.push(lockShades, unlockShades);
   return [...values, 'Do ustalenia'];
@@ -111,6 +114,13 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
   if (!c) return 'Brak wskazanego obwodu';
   if (command.action === 'Do ustalenia' || !command.action) return 'Ustal działanie';
   if (c.control === 'Do ustalenia') return 'Ustal rodzaj sterowania obwodem';
+  if (command.delaySeconds || command.offAfterSeconds) {
+    if (c.kind !== 'Oświetlenie' || !(lightsOn(command.action) || lightsOff(command.action)) ||
+        (command.offAfterSeconds && !lightsOn(command.action)) ||
+        [command.delaySeconds, command.offAfterSeconds].some(t => t != null && (!Number.isInteger(t) || t < 0 || t > maxSeconds)))
+      return 'Sprawdź czasy oświetlenia';
+  }
+  if (isBlind(c) && blindPosition(command.action) !== undefined) return;
   if (isDimmable(c) && percentage.test(command.action)) return;
   const t = command.action.match(temperature);
   if (c.kind === 'Klimat' && c.control !== 'Wentylacja' && t && Number(t[1]) >= setpointMin && Number(t[1]) <= setpointMax) return;
@@ -182,10 +192,10 @@ export function resolveKeyCommands(p: Project, commands: Command[]) {
       return;
     }
     const before = leaf.get(cmd.target);
-    if (before && before.action !== cmd.action) {
+    if (before && actionDescription(before) !== actionDescription(cmd)) {
       const room = p.rooms.find(r => r.circuits.some(c => c.id === cmd.target));
       const name = homePort(p,cmd.target)?.label || [room?.name, findCircuit(p,cmd.target)?.name].filter(Boolean).join(' · ');
-      const warning = `${name} — sprzeczne polecenia „${before.action}” i „${cmd.action}”. W symulacji ten cel pozostanie bez zmian.`;
+      const warning = `${name} — sprzeczne polecenia „${actionDescription(before)}” i „${actionDescription(cmd)}”. W symulacji ten cel pozostanie bez zmian.`;
       conflicts.set(cmd.target,warning);
       warnings.add(warning);
     } else leaf.set(cmd.target,cmd);
@@ -195,10 +205,11 @@ export function resolveKeyCommands(p: Project, commands: Command[]) {
 }
 
 export type SimState = Record<string, string>;
-export interface Simulation { values: SimState; warnings: string[]; changed: string[] }
+export interface Simulation extends LightQueue { values: SimState; warnings: string[]; changed: string[] }
 /** Simulation is a pure interpreter: it cannot save, contact hardware or alter the project. */
-export function simulate(p: Project, command: Command | Command[], previous: SimState = {}): Simulation {
+export function simulate(p: Project, command: Command | Command[], previous: SimState = {}, queue?: LightQueue): Simulation {
   const result: Simulation = { values: { ...previous }, warnings: [], changed: [] };
+  if (queue?.scheduled) result.scheduled = [...queue.scheduled];
   let remaining = 1000;
   const apply = (cmd: Command, path: Set<string>) => {
     if (--remaining < 0) { if (remaining === -1) result.warnings.push('Przekroczono limit złożoności sceny'); return; }
@@ -254,7 +265,16 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
       case 'Ściemnianie': result.warnings.push(`${c.name}: ustal kierunek lub docelowy poziom ściemniania`); break;
       default: value = integrationStates[cmd.action]; if (percentage.test(cmd.action) || temperature.test(cmd.action)) value = cmd.action;
     }
-    if (value !== undefined) { result.values[c.id] = value; result.changed.push(c.id); }
+    const position = blindPosition(cmd.action);
+    if (position !== undefined) value = position === '0' ? 'Otwarte' : position === '100' ? 'Zamknięte' : `Zamknięcie ${position}%`;
+    if (value !== undefined) {
+      if (c.kind === 'Oświetlenie') {
+        scheduleLight(result, c.id, value, cmd);
+        if (cmd.delaySeconds) return;
+      }
+      result.values[c.id] = value;
+      result.changed.push(c.id);
+    }
   };
   if (Array.isArray(command)) {
     const resolved = resolveKeyCommands(p, command);

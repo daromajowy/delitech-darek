@@ -2,6 +2,7 @@ import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { commandsOf } from './key-commands';
 import { readingPorts, measurementText, pointReadings, isIntegration, legacyLabel, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
 import { reviewItems, type Command } from './behavior';
+import { actionDescription } from './scene-timing';
 import { circuitCodes } from './circuit-plan';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { roomFloor } from './floors';
@@ -140,7 +141,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   ports.forEach(port => targets.set(port.id, port.label));
   p.scenes.forEach(scene => targets.set(scene.id, `Scena „${scene.name}”`));
   const describe: DescribeCommand = command => command.target
-    ? join(targets.get(command.target) || 'Brak wskazanego odbiornika w projekcie', command.action || pending)
+    ? join(targets.get(command.target) || 'Brak wskazanego odbiornika w projekcie', actionDescription(command) || pending)
     : 'Odbiornik do ustalenia';
   const roomEntries: AgreementEntry[] = p.rooms.map(room => {
     const circuitsByKind = new Map<Category, AgreementField[]>();

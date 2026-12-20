@@ -2,6 +2,7 @@ import { deviceAction, homeName, homePort, homePorts, readingPorts, readingComma
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { isTemperatureStep, temperatureUp } from './circuit-catalog';
 import { actionProblem, type Command } from './behavior';
+import { actionDescription, pendingLight } from './scene-timing';
 import type { DetectorSimulation } from './detector-behavior';
 import { detectorKinds } from './detector-config';
 import { roomIcon, type Binding, type Circuit, type DetectorEvent, type DetectorKind, type Point, type Project, type Room } from './model';
@@ -54,7 +55,7 @@ export interface OrbitModel {
   inputs: OrbitSource[];
   rooms: { id: string; name: string; icon: string; zones?: string[]; effects: {
     label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean;
-    before?: string; pendingAction?: string;
+    before?: string; pendingAction?: string; scheduled?: boolean;
   }[] }[];
 }
 
@@ -171,7 +172,7 @@ export function orbitOptions(project: Project): OrbitOption[] {
 }
 
 /** Traverse the stored commands for display only; execution and final values belong to the simulator. */
-function receiverCommands(project: Project, roots: Command[]) {
+function receiverCommands(project: Project, roots: Command[], sensor: boolean) {
   const scenes = new Map(project.scenes.map(s => [s.id, s]));
   const visited = new Set<string>();
   const actions = new Map<string, Set<string>>();
@@ -186,24 +187,24 @@ function receiverCommands(project: Project, roots: Command[]) {
       }
     } else {
       const commands = actions.get(command.target) ?? new Set<string>();
-      commands.add(inScene && actionProblem(project, command, false, true) ? 'Do ustalenia' : command.action);
+      commands.add(actionProblem(project, command, sensor && !inScene, inScene) ? 'Do ustalenia' : actionDescription(command));
       actions.set(command.target, commands);
     }
   }
   return actions;
 }
 
-function effectValue(project: Project, circuit: Circuit, actions: Set<string>, sensor: boolean, result?: DetectorSimulation) {
+function effectValue(circuit: Circuit, actions: Set<string>, sensor: boolean, result?: DetectorSimulation) {
   if (result) {
+    const pending = pendingLight(result, circuit.id);
+    if (pending) return [result.values[circuit.id], pending].filter(Boolean).join(' → ');
     const automation = sensor && result.controlEffects?.[circuit.id];
     if (automation) return result.changed.includes(circuit.id) && result.values[circuit.id] ? `${result.values[circuit.id]} · ${automation}` : automation;
     if (result.changed.includes(circuit.id)) return result.values[circuit.id] || 'Stan nieustalony';
     if (sensor) return result.values[circuit.id] ? `Bez zmiany · ${result.values[circuit.id]}` : 'Pominięto';
     return result.values[circuit.id] ? `Bez zmiany · ${result.values[circuit.id]}` : 'Stan nieustalony';
   }
-  const labels = new Set(Array.from(actions, action =>
-    actionProblem(project, { target: circuit.id, action }, sensor) ? 'Do ustalenia' : action));
-  return [...labels].join(' · ');
+  return [...actions].join(' · ');
 }
 
 export function orbitCommands(option: OrbitOption): Command[] {
@@ -231,7 +232,7 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
     ? { title: sceneHeading(project, singleScene), rooms: sceneRoomsLabel(project, singleScene, '') } : undefined;
   const sources = selected.kind !== 'scene' ? [selected] : options.filter(option =>
     option.source && orbitCommands(option).some(a => a.target === selected.id && a.action === startScene));
-  const actions = receiverCommands(project, roots);
+  const actions = receiverCommands(project, roots, sensor);
   const relative = new Map(selected.kind === 'key'
     ? roots.filter(cmd => needsInitialState(cmd.action)).map(cmd => [cmd.target, cmd.action]) : []);
   const rooms: OrbitModel['rooms'] = project.rooms.flatMap(room => {
@@ -244,7 +245,8 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
       const before = action && result?.changed.includes(circuit.id) ? previous?.[circuit.id] : undefined;
       const pendingAction = result && action && !result.values[circuit.id] && !actionProblem(project, {target:circuit.id, action})
         ? action : undefined;
-      return [{ label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(project, circuit, configured, sensor, result),
+      return [{ label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(circuit, configured, sensor, result),
+        ...(result && pendingLight(result, circuit.id) ? {scheduled: true} : {}),
         ...(before ? {before} : {}), ...(pendingAction ? {pendingAction} : {}),
         ...(result ? {executed: result.changed.includes(circuit.id) || (sensor && !!result.controlEffects?.[circuit.id])} : {}),
         icon: touchBindingIcon(project, { id: '', target: circuit.id, action: '' }) }];

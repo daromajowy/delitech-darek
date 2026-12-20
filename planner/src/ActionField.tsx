@@ -4,6 +4,7 @@ import { Field, Select } from './components';
 import { type Command } from './behavior';
 import { targets, type Project } from './model';
 import { temperatureDown, temperatureUp } from './circuit-catalog';
+import { blindPosition, isBlind, lightsOff, lightsOn, maxSeconds } from './scene-timing';
 
 export function ActionField({ project, value, change, label, scene = false, detector = false, roomId, usedTargets, compact = false }: {
   usedTargets?: Set<string>;
@@ -14,6 +15,23 @@ export function ActionField({ project, value, change, label, scene = false, dete
   const options = actionOptions(project, value.target, scene, detector);
   const current = options.includes(value.action) ? options : [value.action, ...options];
   const c = findCircuit(project, value.target);
+  const light = scene && c?.kind === 'Oświetlenie';
+  const timing = light && (lightsOn(value.action) || lightsOff(value.action));
+  const position = scene && isBlind(c) ? value.action === 'Zamknij' ? '100' :
+    value.action === 'Otwórz' ? '0' : blindPosition(value.action) : undefined;
+  const setAction = (action: string) => {
+    if (!light) return change({ ...value, action });
+    change({ ...value, action,
+      delaySeconds: lightsOn(action) || lightsOff(action) ? value.delaySeconds : undefined,
+      offAfterSeconds: lightsOn(action) ? value.offAfterSeconds : undefined });
+  };
+  const timeField = (key: 'delaySeconds' | 'offAfterSeconds', title: string) =>
+    <label><span>{title}</span><input type="number" aria-label={`${label}: ${title}`} min={0} max={maxSeconds}
+      step={1} placeholder={key === 'delaySeconds' ? 'Od razu' : 'Bez limitu'} value={value[key] ?? ''}
+      onChange={e => {
+        const n = Number(e.currentTarget.value);
+        if (Number.isInteger(n) && n >= 0 && n <= maxSeconds) change({ ...value, [key]: n || undefined });
+      }}/></label>;
   const dimmer = c && isDimmable(c) && /^\d+%$/.test(value.action);
   const problem = actionProblem(project, value, detector, scene);
   const room = project.rooms.find(r => r.id === roomId);
@@ -30,8 +48,22 @@ export function ActionField({ project, value, change, label, scene = false, dete
       change({ target, action: scene || homePort(project, target) ? 'Do ustalenia' : actionOptions(project, target, scene, detector)[0] });
     }}>{(!room || !value.target) && <option value="">Do ustalenia</option>}{choices.filter(t => t.id === value.target || (allowed ? allowed.has(t.id) : !usedTargets?.has(t.id))).map(t => <option key={t.id} value={t.id}>{room?.circuits.find(c => c.id === t.id)?.name ?? t.label}</option>)}</select></Field>
     {value.target && usedTargets?.has(value.target) && <small className="field-warning">Ten cel ma kilka działań w jednej scenie. Wybierz inny obwód lub usuń powtórzenie.</small>}
-    {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie"><Select label={`${label}: działanie`} value={value.action} options={current} onChange={action => change({ ...value, action })}/></Field>}
-    {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => change({ ...value, action: `${e.target.value}%` })}/><output>{value.action}</output></label>}
+    {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie">
+      {scene && isBlind(c) ? <select aria-label={`${label}: działanie`} value={value.action} onChange={e => setAction(e.currentTarget.value)}>
+        {current.map(option => <option key={option} value={option}>{blindPosition(option) !== undefined ? `Na ${blindPosition(option)}%` : option}</option>)}
+      </select> : <Select label={`${label}: działanie`} value={value.action} options={current} onChange={setAction}/>}
+    </Field>}
+    {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => setAction(`${e.target.value}%`)}/><output>{value.action}</output></label>}
+    {timing && <div className="scene-times">
+      {timeField('delaySeconds', lightsOff(value.action) ? 'Wyłącz po (s)' : 'Włącz po (s)')}
+      {lightsOn(value.action) && timeField('offAfterSeconds', 'Czas świecenia (s)')}
+    </div>}
+    {position !== undefined && <label className="level-control"><span>Zamknięcie</span>
+      <input type="range" aria-label={`${label}: zamknięcie żaluzji`} min="0" max="100" step="1"
+        value={position} aria-valuetext={`${position}% zamknięcia`} onChange={e => {
+          const n = e.currentTarget.value;
+          setAction(n === '0' ? 'Otwórz' : n === '100' ? 'Zamknij' : `Zamknij na ${n}%`);
+        }}/><output>{position}%</output></label>}
     {options.includes(temperatureUp) && <div className="temperature-actions" role="group" aria-label="Zmiana temperatury zadanej">
       {[temperatureDown, temperatureUp].map(action => <button key={action} type="button" aria-pressed={value.action===action}
         aria-label={action===temperatureDown ? 'Zmniejsz temperaturę o 1°C' : 'Zwiększ temperaturę o 1°C'}

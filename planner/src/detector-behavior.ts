@@ -1,6 +1,7 @@
 import { readingPorts, homePort, readingCommand, zoneStateId, deviceAction } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
+import { blindPosition, cancelLight } from './scene-timing';
 import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate, unlockShades } from './detector-config';
 
 export interface DetectorContext { period: 'day' | 'night'; lux: number; elapsedSeconds: number; manual: boolean }
@@ -19,6 +20,7 @@ export interface DetectorSimulation extends Simulation {
 export function simulateDetector(project: Project, point: Point, event: DetectorEvent, context: DetectorContext,
   previous: DetectorSimulation = { values: {}, warnings: [], changed: [] }): DetectorSimulation {
   const result: DetectorSimulation = { values: { ...previous.values }, warnings: [], changed: [],
+    scheduled: previous.scheduled,
     readings: structuredClone(previous.readings),
     automation: structuredClone(previous.automation ?? { paused: {}, shadeLocks: {} }) };
   const detector = point.detector;
@@ -43,7 +45,7 @@ export function simulateDetector(project: Project, point: Point, event: Detector
     if (!rule.actions.length) result.warnings.push('Reakcja nie ma działań');
     rule.actions.forEach(action => apply(action, new Set()));
   }
-  finishAutomation(result);
+  finishAutomation(result, previous);
   return result;
 }
 
@@ -97,11 +99,12 @@ function automationCommands(project: Project, owner: string, manual: boolean, re
       (result.controlEffects ??= {})[target] = memory.shadeLocks[target].length ? 'Pozostała blokada innego czujnika' : 'Automatyczne zamykanie odblokowane';
       result.warnings.push(`${circuit.name}: ${memory.shadeLocks[target].length ? 'pozostała blokada innego czujnika' : 'automatyczne zamykanie odblokowane'}`); return;
     }
-    if (command.action === 'Zamknij' && memory.shadeLocks[target]?.length) {
+    if ((command.action === 'Zamknij' || Number(blindPosition(command.action)) > 0) && memory.shadeLocks[target]?.length) {
       result.warnings.push(`${circuit.name}: pominięto zamykanie — otwarte drzwi / okno`); return;
     }
     if (memory.paused[target]?.owners.length) { result.warnings.push(`${circuit.name}: pominięto automatykę — sterowanie wstrzymane`); return; }
-    const next = simulate(project, command, result.values);
+    const next = simulate(project, command, result.values, result);
+    result.scheduled = next.scheduled;
     result.values = next.values; result.changed.push(...next.changed); result.warnings.push(...next.warnings);
   };
   return apply;
@@ -111,9 +114,12 @@ function automationCommands(project: Project, owner: string, manual: boolean, re
 export function cancelReturn(result: DetectorSimulation, id: string) {
   for (const state of Object.values(result.readings ?? {})) delete state.before[id];
 }
-function finishAutomation(result: DetectorSimulation) {
+function finishAutomation(result: DetectorSimulation, previous: DetectorSimulation) {
   result.changed = [...new Set(result.changed)]; result.warnings = [...new Set(result.warnings)];
-  result.changed.forEach(id => cancelReturn(result, id));
+  const targets = new Set(result.changed);
+  for (const event of result.scheduled ?? []) if (!previous.scheduled?.includes(event)) targets.add(event.target);
+  targets.forEach(id => cancelReturn(result, id));
+  return targets;
 }
 
 export interface ReadingContext { value: number | null; seconds: number; manual: boolean }
@@ -123,6 +129,7 @@ export interface ReadingContext { value: number | null; seconds: number; manual:
 export function simulateReading(project: Project, id: string, context: ReadingContext,
   previous: DetectorSimulation = { values: {}, warnings: [], changed: [] }): DetectorSimulation {
   const result: DetectorSimulation = { values: {...previous.values}, changed: [], warnings: [],
+    scheduled: previous.scheduled,
     readings: structuredClone(previous.readings ?? {}),
     automation: structuredClone(previous.automation ?? { paused: {}, shadeLocks: {} }) };
   const status = (readingStatus: string) => ({...result, readingStatus});
@@ -152,10 +159,10 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
       const apply = automationCommands(project, id, manual, result);
       apply(command, new Set());
     }
-    finishAutomation(result);
-    if (!result.changed.length) return status(result.warnings[0] || 'Brak poleceń do wykonania.');
+    const targets = finishAutomation(result, previous);
+    if (!targets.size) return status(result.warnings[0] || 'Brak poleceń do wykonania.');
     const before: Record<string, { value?: string; minSeconds: number }> = {};
-    for (const target of result.changed) {
+    for (const target of targets) {
       const output = homePort(project, zone ? command.target : target);
       if (output?.device.kind === 'valve' || port.leak) continue;
       const boost = output?.device.kind === 'ventilation' && result.values[target]?.startsWith('Przewietrzanie');
@@ -187,6 +194,7 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
       result.warnings.push('Inny pomiar nadal wymaga przewietrzania.');
       continue;
     }
+    cancelLight(result, target);
     if (saved.value === undefined) {
       delete result.values[target];
       result.warnings.push('Poprzednia nastawa nie była ustalona.');
@@ -200,10 +208,10 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
 }
 
 export function simulateManual(project: Project, command: Command | Command[], previous: DetectorSimulation): DetectorSimulation {
-  const result = { ...structuredClone(previous), ...simulate(project, command, previous.values) };
+  const result = { ...structuredClone(previous), scheduled: undefined, ...simulate(project, command, previous.values, previous) };
   delete result.controlEffects;
   delete result.readingStatus;
-  result.changed.forEach(id => cancelReturn(result, id));
+  finishAutomation(result, previous);
   // A deliberate manual change supersedes a remembered automatic climate mode.
   for (const target of result.changed) if (result.automation) delete result.automation.paused[target];
   return result;

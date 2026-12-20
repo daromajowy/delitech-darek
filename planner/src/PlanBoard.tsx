@@ -14,6 +14,7 @@ import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError
 import { layoutRoomLabels } from './room-labels';
 import { markerColors, roomColorStyle } from './room-colors';
 import { actionProblem } from './behavior';
+import { actionDescription } from './scene-timing';
 import { conflictingPlacements, planChangeMessage, roomFloor, samePlan, setFloorPlan } from './floors';
 import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
@@ -300,7 +301,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
     pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
-    actionProblem(project, action, false, true) ? 'Do ustalenia' : action.action]));
+    actionProblem(project, action, false, true) ? 'Do ustalenia' : actionDescription(action)]));
   const litRooms = new Set(activeFocus?.roomIds ?? markedRooms.filter(r =>
     previewScene?.roomIds?.includes(r.id) || previewScene?.roomId === r.id || r.circuits.some(c => preview.has(c.id))
   ).map(r => r.id));

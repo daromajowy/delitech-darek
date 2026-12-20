@@ -37,6 +37,7 @@ interface Props {
   runReading: (id: string, context: ReadingContext) => void;
   runDetector: (point: Point, event: DetectorEvent, context: DetectorContext) => void;
   reset: () => void;
+  advance: () => void;
   setInitial: (id: string, value: string) => void;
   openHandoff: () => void;
   openAgreements: () => void;
@@ -65,7 +66,7 @@ function ChoiceList({ label, items, selected, choose, empty, inspected, rowRef }
 
 function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] }) {
   const rows = model.rooms.flatMap(room => room.effects
-    .filter(effect => effect.executed !== false)
+    .filter(effect => effect.executed !== false || effect.scheduled)
     .map(effect => ({ room: room.name, ...effect })));
   const renderRow = (row: typeof rows[number], i: number) => <li key={i}>
     <Icon name={row.icon} size={15}/><span>{row.room} · {row.label}</span><strong>{row.value}</strong>
@@ -80,7 +81,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
+export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, advance, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
 
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
@@ -283,6 +284,8 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
       <footer className="simulation-strip work-strip">
         <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} rowRef={sceneRow} empty="Brak scen w projekcie."/>
         {selected && model && <div className="trial-actions">
+          {!!simulation.scheduled?.length && <button className="outline" type="button" onClick={advance}
+            title="Przewiń symulację do kolejnej zmiany światła">Przewiń +{simulation.scheduled[0].seconds} s</button>}
           <span role="status">{source?.source?.code && source.source.code + ' · '}Pomieszczenia {new Set(model.rooms.flatMap(r => r.zones ?? [r.id])).size}{model.rooms.some(r => r.zones) && ' · Urządzenia ' + model.rooms.filter(r => r.zones).length} · Działania {model.rooms.reduce((n, r) => n + r.effects.length, 0)}</span>
           {played && !!simulation.warnings.length && <button className="quiet warning" onClick={() => setResultsOpen(true)}><Icon name="TriangleAlert" size={16}/>Uwagi ({simulation.warnings.length})</button>}
           {!played && selected.kind !== 'scene' && <button type="button" className="primary" onClick={() => launch(selected)}><Play size={16}/>Wypróbuj</button>}

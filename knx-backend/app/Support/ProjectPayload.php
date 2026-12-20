@@ -488,6 +488,14 @@ final class ProjectPayload
                 }
             }
             foreach ($s['actions'] as $b) {
+                foreach (['delaySeconds', 'offAfterSeconds'] as $field) {
+                    if (array_key_exists($field, $b) && (! is_int($b[$field]) || $b[$field] < 0 || $b[$field] > 86400)) {
+                        self::fail('Czas działania oświetlenia musi wynosić od 0 do 86400 sekund.');
+                    }
+                }
+                if (str_starts_with($b['action'], 'Zamknij na ') && ! preg_match('/^Zamknij na (100|[1-9]?[0-9])%$/D', $b['action'])) {
+                    self::fail('Nieprawidłowa pozycja żaluzji.');
+                }
                 if ($b['target'] === $s['id']) {
                     self::fail('Scena nie może uruchamiać samej siebie.');
                 }
