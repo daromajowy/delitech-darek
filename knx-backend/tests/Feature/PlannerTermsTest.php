@@ -25,7 +25,10 @@ class PlannerTermsTest extends TestCase
             $this->get('/'.$document)->assertOk()->assertSee($title)
                 ->assertSee('/dokumenty/'.$document.'-1.0.pdf')->assertSee('Myśliborska 85A/8');
             $this->assertFileExists(public_path('dokumenty/'.$document.'-1.0.pdf'));
+            $this->get('/dokumenty/'.$document.'-1.0.pdf')->assertOk()
+                ->assertHeader('Content-Type', 'application/pdf')->assertDownload($document.'-1.0.pdf');
         }
+        $this->get('/dokumenty/nieznany.pdf')->assertNotFound();
         $this->get('/pierwsze-logowanie')->assertRedirect('/admin/login');
         $this->post('/pierwsze-logowanie', self::ACCEPT)->assertRedirect('/admin/login');
         $this->assertDatabaseCount(PlannerTerms::TABLE, 0);

@@ -16,6 +16,11 @@ Route::get('/', fn () => redirect()->route('planner'));
 foreach (['regulamin' => PlannerTerms::TERMS_VERSION, 'polityka-prywatnosci' => PlannerTerms::PRIVACY_VERSION] as $document => $version) {
     Route::view('/'.$document, 'planner-document', ['document' => $document, 'version' => $version])
         ->name('planner.'.$document);
+    // The CF gateway publishes only selected asset directories. Serve these two files explicitly.
+    $pdf = $document.'-'.$version.'.pdf';
+    Route::get('/dokumenty/'.$pdf, fn () => response()->download(public_path('dokumenty/'.$pdf), $pdf, [
+        'Content-Type' => 'application/pdf',
+    ]))->name('planner.'.$document.'.pdf');
 }
 Route::get('/planner/{entry?}', fn (Request $request) => redirect()->route('planner', $request->query()))
     ->where('entry', 'index\.html');
