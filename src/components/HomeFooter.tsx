@@ -1,7 +1,7 @@
 import React from 'react';
 import { Globe, Mail, Phone } from 'lucide-react';
 import type { PageId } from '../types';
-import { contactEmail, pageUrl } from '../site';
+import { contactEmail, pageUrl, plannerDocumentUrl } from '../site';
 import { Logo } from './Logo';
 import './HomeFooter.css';
 
@@ -33,6 +33,10 @@ export const HomeFooter: React.FC<HomeFooterProps> = ({ onOpenPrivacy }) => (
           <a href={'mailto:' + contactEmail}><Mail size={21} aria-hidden="true" />{contactEmail}</a>
           <a href="https://delitech.pl/"><Globe size={21} aria-hidden="true" />delitech.pl</a>
         </address>
+        <nav aria-label="Dokumenty Pracowni KNX">
+          <a href={plannerDocumentUrl('regulamin')}>Regulamin Pracowni KNX</a>
+          <a href={plannerDocumentUrl('polityka-prywatnosci')}>Prywatność w Pracowni KNX</a>
+        </nav>
       </div>
       <div className="home-footer__legal">
         <p>© {new Date().getFullYear()} Delitech Automatyka · Delitech Sp.j. · NIP 1132919580</p>

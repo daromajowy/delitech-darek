@@ -93,14 +93,15 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
         assert.ok(!Object.hasOwn(config,'values'));
         assert.equal(config.urls.team,base+'zespol/');
         assert.ok(html.includes('href="'+config.urls.architects+'#wniosek"'));
+        const knx = preview ? 'https://knx-staging.intelispaces.pl' : 'https://knx.delitech.pl';
+        for (const slug of ['regulamin', 'polityka-prywatnosci']) {
+          const count = html.split('href="' + knx + '/' + slug + '"').length - 1;
+          assert.ok(count >= (id === 'architects' ? 2 : 1), id + ' - ' + slug);
+        }
+        assert.ok(html.includes('Pracowni KNX'));
+        assert.doesNotMatch(html, /Projektant(a|cie)? KNX|Konfigurator(a|ze)? KNX/i);
         if (id === 'architects') {
           assert.ok(html.includes('id="wniosek"'));
-          const knx = preview ? 'https://knx-staging.intelispaces.pl' : 'https://knx.delitech.pl';
-          for (const page of ['regulamin', 'polityka-prywatnosci']) {
-            assert.ok(html.includes('href="' + knx + '/' + page + '"'));
-          }
-          assert.ok(html.includes('Pracowni KNX'));
-          assert.doesNotMatch(html, /Projektant(a|cie)? KNX|Konfigurator(a|ze)? KNX/i);
           assert.ok(html.includes('Umów prezentację'));
           assert.ok(html.includes('Wyślij wniosek'));
           for (const field of ['name', 'nip', 'description', 'phone', 'email', 'consent']) {
