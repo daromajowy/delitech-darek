@@ -59,7 +59,8 @@ function functionTasks(p: Project) {
   const configured = [
     ...circuits.map(c => c.ready),
     ...detectors.map(pt => !!pt.name.trim()),
-    ...devices.map(d => isNetwork(d) || d.channels.some(c => c.access !== 'off' && c.access !== 'pending')),
+    ...devices.map(d => d.kind === 'tablet' ? !!d.name.trim() && !!d.tabletFunctions?.length :
+      isNetwork(d) || d.channels.some(c => c.access !== 'off' && c.access !== 'pending')),
   ];
   const tasks = [
     check('Dodaj obwód lub urządzenie', !!configured.length),

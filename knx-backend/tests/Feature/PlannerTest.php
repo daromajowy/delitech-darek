@@ -180,7 +180,7 @@ class PlannerTest extends TestCase
                 'circuitIds' => [$p['rooms'][0]['circuits'][0]['id']], 'notes' => '', 'schedule' => '', 'limits' => '',
                 'priority' => '', 'sourceId' => '', 'boostMinutes' => 15, 'restart' => '', 'channels' => [],
             ];
-            if (in_array($kind, ['alarm', 'monitoring', 'lan', 'wifi'], true)) {
+            if (in_array($kind, ['alarm', 'monitoring', 'lan', 'wifi', 'tablet'], true)) {
                 $device['roomIds'] = [];
             }
             foreach ($spec['channels'] as $key => $field) {
@@ -363,11 +363,33 @@ class PlannerTest extends TestCase
         $this->assertSame($p['homeDevices'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.homeDevices'));
     }
 
+    public function test_tablet_functions_are_saved_only_for_the_tablet_and_must_be_unique_catalog_entries(): void
+    {
+        $p = $this->homePayload();
+        $index = array_flip(array_column($p['homeDevices'], 'kind'));
+        $i = $index['tablet'];
+        $p['homeDevices'][$i]['tabletFunctions'] = ['lighting', 'scenes', 'blinds'];
+        $p['homeDevices'][$i]['connection'] = 'Wi-Fi';
+        $p['homeDevices'][$i]['gateway'] = 'Serwer testowy';
+        $p = $this->save($p)->assertOk()->json('project');
+        foreach (['bad', ['scenes', 'scenes'], ['unknown'], [['lighting']], [null]] as $bad) {
+            $invalid = $p;
+            $invalid['homeDevices'][$i]['tabletFunctions'] = $bad;
+            $this->save($invalid)->assertUnprocessable();
+        }
+        $invalid = $p;
+        $invalid['homeDevices'][$index['wifi']]['tabletFunctions'] = ['lighting'];
+        $this->save($invalid)->assertUnprocessable();
+        $saved = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.homeDevices');
+        $this->assertSame(['lighting', 'scenes', 'blinds'], $saved[$i]['tabletFunctions']);
+        $this->assertSame('Serwer testowy', $saved[$i]['gateway']);
+    }
+
     public function test_project_integrations_do_not_assign_rooms_or_allow_commands_to_alarm_and_monitoring(): void
     {
         $p = $this->homePayload();
         $index = array_flip(array_column($p['homeDevices'], 'kind'));
-        foreach (['alarm', 'monitoring', 'lan', 'wifi'] as $kind) {
+        foreach (['alarm', 'monitoring', 'lan', 'wifi', 'tablet'] as $kind) {
             $invalid = $p;
             $invalid['homeDevices'][$index[$kind]]['roomIds'] = [$p['rooms'][0]['id']];
             $this->save($invalid)->assertUnprocessable();

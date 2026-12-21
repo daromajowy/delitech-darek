@@ -9,7 +9,7 @@ import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
 import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
   measurementFunctions, readingDestination, setupBoost, homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, projectIntegrations, integrationKind,
-  hasLegacyRooms, projectWide, isIntegration, isRoomSensor, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
+  tabletFunctions, hasLegacyRooms, projectWide, isIntegration, isRoomSensor, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
 
@@ -160,6 +160,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
   const installed = mountingRoom(project, d);
   const integration = isIntegration(d);
   const network = isNetwork(d);
+  const tablet = d.kind === 'tablet';
   const wide = projectWide(d);
   const legacy = project.integrations.find(i => i.enabled && (i.name === spec.title || legacyKind(i.name) === d.kind));
   const energy = spec.sector === 'Energia i ładowanie';
@@ -201,8 +202,21 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
           }}/>
       </Field>
       </>}
+      {tablet && <div role="group" aria-label="Funkcje na tablecie">
+        <h4>Funkcje na tablecie</h4>
+        <div className="home-pair home-choices">
+          {tabletFunctions.map(([id,label]) => <Check key={id} label={label} checked={!!d.tabletFunctions?.includes(id)}
+            onChange={on => update(item => {item.tabletFunctions=toggle(item.tabletFunctions ?? [],id,on)})}/>)}
+        </div>
+      </div>}
       <div className="home-pair">{input('manufacturer','Producent')}{input('model','Model')}</div>
-      {!network && <><Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
+      {tablet && <>
+        <Field label="Połączenie z siecią"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>
+          {[connectionOptions[0], 'Wi-Fi', 'LAN'].map(c => <option key={c}>{c}</option>)}
+        </select></Field>
+        {input('gateway','Aplikacja lub serwer wizualizacji','Nazwa rozwiązania, jeśli jest znana')}
+      </>}
+      {!network && !tablet && <><Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
       {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}</>}
     </div>
     {!wide && <><details className="flow-details">
@@ -216,7 +230,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
     </details>
     <div className="home-zone-summary">{project.rooms.filter(r => d.roomIds.includes(r.id)).map(r => zoneName(r)).join('  ·  ')}</div>
     </>}
-    {!network && <><h4>{integration ? 'Funkcje integracji' : 'Funkcje urządzenia'}</h4>
+    {!network && !tablet && <><h4>{integration ? 'Funkcje integracji' : 'Funkcje urządzenia'}</h4>
     <p className="small muted">Wybierz zakres dla konkretnego modelu i bramki. Do scen i klawiszy trafią tylko funkcje ze sterowaniem.</p>
     {own.map(port => <div className="home-port" key={port.id}>
       <Field label={port.field.name + (port.field.unit ? ' · ' + port.field.unit : '')}>
@@ -247,7 +261,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
     </details>
     </>}
     <div className="home-form">
-      {!network && <>{input('schedule','Harmonogram','Dni i godziny pracy')}
+      {!network && !tablet && <>{input('schedule','Harmonogram','Dni i godziny pracy')}
       {input('limits',d.kind === 'weather' ? 'Ochrona osłon i brak pomiaru' : 'Blokady i brak odczytu')}
       </>}
       {input('notes',network ? 'Zakres integracji sieci' : 'Ustalenia i uwagi')}
@@ -261,7 +275,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
 const tileLabels: Partial<Record<HomeKind,string>> = {
   heatPump: 'Pompa ciepła', ventilation: 'Rekuperacja', solar: 'Fotowoltaika', storage: 'Magazyn energii',
   charger: 'Ładowarka EV', circulation: 'Cyrkulacja CWU', alarm: 'Alarm', monitoring: 'Monitoring',
-  lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', weather: 'Stacja pogodowa', meter: 'Licznik energii', ac: 'Klimatyzacja',
+  tablet: 'Sterowanie z tabletu', lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', weather: 'Stacja pogodowa', meter: 'Licznik energii', ac: 'Klimatyzacja',
 };
 
 export function HomeDevicesPanel({project, room, edit, selected, select, place, pinTools}: {
@@ -307,7 +321,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
       <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
-        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {d.kind === 'monitoring' ? 'Kamery · ' + (d.cameras?.length ?? 0) : isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
+        <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {d.kind === 'monitoring' ? 'Kamery · ' + (d.cameras?.length ?? 0) : isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.kind === 'tablet' ? 'Funkcje · ' + (d.tabletFunctions?.length ?? 0) : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
         {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}
       </div>
     </>}
@@ -318,8 +332,8 @@ export function HomeSceneActions({project, scene, edit, open, renderAction}: {
   project: Project; scene: Scene; edit: Edit; open: (id: string) => void; renderAction: (action: Scene['actions'][number]) => React.ReactNode;
 }) {
   const readings = readingPorts(project);
-  if (!project.homeDevices?.length && !readings.length) return null;
   const ports = homePorts(project);
+  if (!ports.length && !readings.length) return null;
   const writes = ports.filter(canWrite);
   const actions = scene.actions.filter(a => writes.some(port => port.id === a.target));
   const available = writes.filter(port => !actions.some(action => action.target === port.id));

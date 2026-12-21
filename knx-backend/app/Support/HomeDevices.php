@@ -37,9 +37,23 @@ final class HomeDevices
                 ProjectPayload::fail('Podaj czas przewietrzania od 1 do 1440 minut.');
             }
             // Earlier project integrations can retain legacy room links until explicitly moved.
-            if (in_array($device['kind'], ['alarm', 'monitoring', 'lan', 'wifi'], true)
+            if (in_array($device['kind'], ['alarm', 'monitoring', 'lan', 'wifi', 'tablet'], true)
                 && (isset($device['locationRoomId']) || ! empty($device['roomIds']))) {
                 ProjectPayload::fail('Integracja dotyczy całego projektu.');
+            }
+            if (array_key_exists('tabletFunctions', $device)) {
+                $functions = $device['tabletFunctions'];
+                if ($device['kind'] !== 'tablet' || ! is_array($functions) || ! array_is_list($functions)
+                    || count($functions) > count($spec['functions'])) {
+                    ProjectPayload::fail('Nieprawidłowy zakres sterowania z tabletu.');
+                }
+                $available = $spec['functions'];
+                foreach ($functions as $function) {
+                    if (! is_string($function) || ! isset($available[$function])) {
+                        ProjectPayload::fail('Nieznana lub powtórzona funkcja tabletu.');
+                    }
+                    unset($available[$function]);
+                }
             }
             if (isset($device['locationRoomId'])) {
                 self::references([$device['locationRoomId']], $roomIds);

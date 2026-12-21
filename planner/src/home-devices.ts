@@ -22,6 +22,7 @@ export type HomeDevice = {
   placement?: Placement;
   accessPoints?: AccessPoint[];
   cameras?: MonitoringCamera[];
+  tabletFunctions?: string[];
   notes: string; schedule: string; limits: string; priority: string; sourceId: string;
   boostMinutes: number; restart: string;
 };
@@ -33,11 +34,15 @@ export type RoomSensor = 'humidity' | 'leak';
 export const isRoomSensor = (kind?: string): kind is RoomSensor => kind === 'humidity' || kind === 'leak';
 export const integrationKind = (kind: HomeKind) => homeCatalog[kind].scope === 'project';
 // Preserve the familiar order of the first ten tiles. Old sensors remain editable in saved projects.
-const additionalIntegrations: HomeKind[] = ['weather','meter','ac'];
+const additionalIntegrations: HomeKind[] = ['weather','meter','ac','tablet'];
 export const projectIntegrations = [
   ...homeKinds.filter(k => integrationKind(k) && !additionalIntegrations.includes(k)),
   ...additionalIntegrations,
 ];
+// A tablet is a user interface, not a command target for another key or scene.
+export const tabletFunctions = Object.entries(catalog.tablet.functions);
+export const tabletScope = (d: HomeDevice) => tabletFunctions
+  .filter(([id]) => d.tabletFunctions?.includes(id)).map(([,label]) => label).join(', ');
 export const isIntegration = (d: HomeDevice) => integrationKind(d.kind);
 // Old projects can retain explicit zones and a mounting room until the designer moves them.
 export const hasLegacyRooms = (d: HomeDevice) => isIntegration(d) && (!!d.locationRoomId || d.roomIds.length > 0);
@@ -290,6 +295,10 @@ export function homeQuestions(p: Project, d: HomeDevice) {
     if (!d.roomIds.length) questions.push('wybierz obsługiwane strefy');
     if (!d.name.trim() || !homeLocation(p,d).trim()) questions.push('nazwa i lokalizacja');
   }
+  if (d.kind === 'tablet') {
+    if (!tabletScope(d)) questions.push('wybierz funkcje dostępne na tablecie');
+    return questions;
+  }
   if (isNetwork(d)) {
     if (!d.notes.trim()) questions.push('określ zakres integracji sieci');
     for (const ap of d.accessPoints ?? []) if (!ap.placement) questions.push(ap.code + ' · wskaż punkt dostępowy na rzucie');
@@ -324,6 +333,14 @@ export function homeDetails(p: Project, d: HomeDevice) {
     add('Lokalizacja', homeLocation(p,d) || (isIntegration(d) ? '' : 'Do ustalenia'));
     if (d.placement) add('Rzut', `${d.code} · str. ${d.placement.page}`);
     add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || (isIntegration(d) ? '' : 'Do ustalenia'));
+  }
+  if (d.kind === 'tablet') {
+    add('Funkcje na tablecie', tabletScope(d) || 'Do ustalenia');
+    add('Tablet', [d.manufacturer, d.model].filter(Boolean).join(' · '));
+    add('Połączenie z siecią', d.connection);
+    add('Aplikacja lub serwer wizualizacji', d.gateway);
+    add('Uwagi', d.notes);
+    return fields;
   }
   add(isIntegration(d) ? 'System zewnętrzny' : 'Urządzenie', [d.manufacturer, d.model].filter(Boolean).join(' · ') || 'Do ustalenia');
   if (!isNetwork(d)) add('Interfejs i bramka', [d.connection, d.gateway].filter(Boolean).join(' · '));

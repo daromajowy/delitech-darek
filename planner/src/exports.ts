@@ -3,7 +3,7 @@ import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { actionDescription } from './scene-timing';
 import { commandsOf } from './key-commands';
 import { accessPointLocation } from './access-points';
-import { integrationScope, isIntegration, legacyLabel, measurementText, pointReadings, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
+import { integrationScope, tabletScope, isIntegration, legacyLabel, measurementText, pointReadings, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts } from './home-devices';
 import { detectorConnections, detectorRuleLabel, pointIcon } from './detector-config';
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
@@ -584,7 +584,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   }
   sheet("Integracje", ["System", "Model / interfejs", "Zakres"], [
     ...(p.homeDevices ?? []).filter(isIntegration).map(d => [homeName(d), [d.manufacturer, d.model, d.connection, d.gateway].filter(Boolean).join(' · '),
-      [integrationScope, d.notes].filter(Boolean).join(' · ')]),
+      [integrationScope, d.kind === 'tablet' && tabletScope(d), d.notes].filter(Boolean).join(' · ')]),
     ...p.integrations.filter(i => i.enabled).map(i => [legacyLabel(i.name), i.model || "Do ustalenia", i.notes]),
   ]);
   const aps = (p.homeDevices ?? []).flatMap(d => (d.accessPoints ?? []).map(ap =>

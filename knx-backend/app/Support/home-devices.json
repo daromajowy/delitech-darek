@@ -357,6 +357,23 @@
     "sector": "Pozostałe",
     "channels": {}
   },
+  "tablet": {
+    "title": "Sterowanie domem z tabletu",
+    "scope": "project",
+    "icon": "Tablet",
+    "sector": "Pozostałe",
+    "channels": {},
+    "functions": {
+      "lighting": "Oświetlenie",
+      "scenes": "Sceny",
+      "blinds": "Osłony",
+      "temperature": "Temperatura",
+      "ventilation": "Wentylacja",
+      "gates": "Bramy i furtki",
+      "cameras": "Podgląd kamer",
+      "energy": "Zużycie energii"
+    }
+  },
   "ac": {
     "title": "Integracja z klimatyzacją wielostrefową",
     "scope": "project",

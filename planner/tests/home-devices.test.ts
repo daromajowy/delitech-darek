@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { guideTasks } from '../src/guide-progress';
 import assert from 'node:assert/strict';
 import { addControlPoint, detachDocument, exampleProject, newScene, normalizeProject, removeTargets, targets } from '../src/model';
 import { conflictingPlacements, roomFloor, setFloorPlan } from '../src/floors';
@@ -13,23 +14,45 @@ import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements, sceneLaunchLabels } from '../src/agreements';
 import { affectedRoomIds, sceneRoomsLabel } from '../src/scene-rooms';
 
-test('the thirteen KNX integrations always belong to the project, even with an active room', () => {
+test('the fourteen KNX integrations always belong to the project, even with an active room', () => {
   const p = normalizeProject(exampleProject());
   const kinds = Object.keys(homeCatalog).filter(k => integrationKind(k as HomeKind)) as HomeKind[];
-  assert.deepEqual(kinds.sort(), ['ac','alarm','charger','circulation','heatPump','lan','meter','monitoring','solar','storage','ventilation','weather','wifi']);
+  assert.deepEqual(kinds.sort(), ['ac','alarm','charger','circulation','heatPump','lan','meter','monitoring','solar','storage','tablet','ventilation','weather','wifi']);
   for (const kind of kinds) {
     const device = addHomeDevice(p, kind, p.rooms[0]);
     assert.ok(projectWide(device));
     assert.equal(device.locationRoomId, null);
     assert.deepEqual(device.roomIds, []);
-    assert.match(device.name, /^Integracja ze? /);
+    if (kind === 'tablet') assert.equal(device.name, 'Sterowanie domem z tabletu');
+    else assert.match(device.name, /^Integracja ze? /);
     assert.ok(!homeQuestions(p, device).some(question => /strefy|pomieszczenie montażu/i.test(question)));
   }
   for (const port of homePorts(p).filter(o => ['alarm','monitoring'].includes(o.device.kind))) {
     assert.equal(port.field.commands, undefined);
     assert.equal(canWrite(port), false);
   }
-  assert.equal(projectAgreements(p).find(group => group.id === 'integrations')!.entries.length, 13);
+  assert.equal(projectAgreements(p).find(group => group.id === 'integrations')!.entries.length, kinds.length);
+});
+
+test('tablet controls describe the visualization without adding targets or room sensors', () => {
+  const p = normalizeProject(exampleProject());
+  const commands = targets(p);
+  const device = addHomeDevice(p, 'tablet', p.rooms[0]);
+  const before = guideTasks(p, 1)[1];
+  assert.deepEqual(homeQuestions(p,device), ['wybierz funkcje dostępne na tablecie']);
+  device.tabletFunctions = ['scenes','lighting','blinds'];
+  device.connection = 'Wi-Fi';
+  device.gateway = 'Serwer testowy';
+  assert.equal(guideTasks(p, 1)[1].done, before.done + 1);
+  assert.deepEqual(homeQuestions(p,device), []);
+  const copy = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(copy.homeDevices, p.homeDevices);
+  assert.deepEqual(targets(copy), commands);
+  assert.deepEqual(homePorts(copy), []);
+  const fields = projectAgreements(copy).find(group => group.id === 'integrations')!.entries[0].fields;
+  assert.ok(fields.some(field => field.label === 'Funkcje na tablecie' && field.value === 'Oświetlenie, Sceny, Osłony'));
+  assert.ok(fields.some(field => field.value === 'Serwer testowy'));
+  assert.ok(fields.some(field => field.value === 'Wi-Fi'));
 });
 
 test('moving an older ventilation system preserves the device ID, user text, commands and circuits', () => {
@@ -55,7 +78,7 @@ test('moving an older ventilation system preserves the device ID, user text, com
 
 test('retired items remain readable with positions and controls but cannot be chosen from the palette', () => {
   const {p, a} = planFixture();
-  assert.deepEqual(projectIntegrations.slice(-3), ['weather','meter','ac']);
+  assert.deepEqual(projectIntegrations.slice(-4), ['weather','meter','ac','tablet']);
   for (const kind of ['temperature','humidity','leak','co2','valve'] as const) {
     assert.equal(projectIntegrations.includes(kind), false);
     const device = addHomeDevice(p,kind,a);
@@ -274,9 +297,9 @@ test('older projects stay unchanged and unconfirmed ports never enter the comman
   assert.equal(Object.hasOwn(p, 'homeDevices'), false);
   const old = structuredClone(p.integrations);
   const before = targets(p);
-  assert.equal(Object.keys(homeCatalog).length,18);
+  assert.equal(Object.keys(homeCatalog).length,19);
   for (const kind of Object.keys(homeCatalog) as HomeKind[]) addHomeDevice(p, kind, p.rooms[0]);
-  assert.equal(new Set(p.homeDevices?.map(d => d.code)).size,18);
+  assert.equal(new Set(p.homeDevices?.map(d => d.code)).size,Object.keys(homeCatalog).length);
   assert.deepEqual(targets(p),before);
   assert.deepEqual(p.integrations,old);
   assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).homeDevices,p.homeDevices);
