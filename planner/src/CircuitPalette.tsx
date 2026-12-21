@@ -6,9 +6,10 @@ import { changeContact, detectorKinds, isContact, supportsClimateReadings } from
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
 import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
-import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
+import { categories, categoryIcon, controls, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
+import { circuitItem, requestRemoval } from './plan-removal';
 import type { CircuitTools } from './useCircuitTools';
 
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
@@ -122,14 +123,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
   }
 
   function remove() {
-    if (!item || !confirm(`Usunąć „${item.name}” wraz z oznaczeniem na rzucie? Powiązane sceny, klawisze i czujniki będą wymagać uzupełnienia.`)) return;
-    edit(p => {
-      const next = removeTargets(p, [item.id]);
-      const owner = next.rooms.find(r => r.id === room.id)!;
-      owner.circuits = owner.circuits.filter(c => c.id !== item.id);
-      Object.assign(p, next);
-    });
-    tools.select();
+    const target = circuitItem(current);
+    if (target && requestRemoval(project,target,edit)) tools.select();
   }
 
   const placeButton = canPlace && <button className="quiet place-circuit" type="button" aria-pressed={tools.placing}
@@ -170,7 +165,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       {sensors.map(d => <SensorTile key={d.id} device={d} room={room} tools={tools}/>)}
     </div>
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
-      <div className="row spread"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
+      <div className="circuit-editor-heading"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
+        <Tool icon="Trash2" label={`Usuń czujnik ${sensor.code} · ${sensor.name}`} onClick={remove}/>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
       <small className="muted">{room.name} · {leak ? 'Wykrycie zalania' : !detector ? 'Wilgotność względna (%)' : supportsClimateReadings(detector.kind)
         ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : isContact(detector.kind) ? 'Otwarcie · Zamknięcie' : 'Obecność · Brak obecności'}</small>
@@ -202,10 +198,11 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     {room.circuits.length >= circuitLimit && <p className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</p>}
     {item && kind && <div className="circuit-editor" key={item.id} ref={editor}>
       <div className="circuit-row" role="group" aria-label={`Ustawienia · ${item.name}`}>
-        <div className="row spread"><h3>{kind}</h3><Tool icon="X" label="Zamknij ustawienia obwodu" onClick={() => tools.select()}/></div>
+        <div className="circuit-editor-heading"><h3>{kind}</h3>
+          <Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
+          <Tool icon="X" label="Zamknij ustawienia obwodu" onClick={() => tools.select()}/></div>
         <div className="row circuit-heading">
           <Field label={integrated ? 'Nazwa elementu' : 'Nazwa obwodu'}><input ref={name} value={item.name} placeholder="Nazwa" maxLength={150} onChange={e => update(c => { c.name = e.target.value; })}/></Field>
-          <Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
         </div>
         {(!item.name.trim() || room.circuits.some(c => c.id !== item.id && c.name.trim().toLocaleLowerCase('pl') === item.name.trim().toLocaleLowerCase('pl'))) &&
           <small className="field-warning">Nadaj obwodowi unikalną nazwę w tym pomieszczeniu.</small>}

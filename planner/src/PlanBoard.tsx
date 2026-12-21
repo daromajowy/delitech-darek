@@ -20,6 +20,8 @@ import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
 import { detectorSource, roomSensorSource, isFunctionDetector } from './circuit-plan';
 import { homeCatalog, isRoomSensor } from './home-devices';
+import { usePlanTrash } from './PlanTrash';
+import { circuitItem, type PlanItem } from './plan-removal';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { Magnet } from 'lucide-react';
@@ -48,10 +50,10 @@ function moveCamera(ref: ReactZoomPanPinchRef, x: number, y: number, scale: numb
     .finally(() => preference.removeEventListener('change', onPreferenceChange));
 }
 
-function Marker({ point, room, selected, affected, scale, select, edit, readOnly }: { point: Point; room?: Room; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
-  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly, data: { pointId: point.id } });
+function Marker({ point, room, selected, affected, scale, select, edit, readOnly, canTrash }: { canTrash?: boolean; point: Point; room?: Room; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly && !canTrash, data: { pointId: point.id, planItem: {kind:'point',id:point.id} } });
   const pos = point.placement!;
-  return <button ref={setNodeRef} {...(readOnly ? {} : listeners)} {...(readOnly ? {} : attributes)} className={`plan-marker ${point.detector ? "detector-marker" : ""} ${selected ? "selected" : ""}`} title={`${point.code} · ${point.name}${point.detector ? ` · ${point.sensor}` : ""}${readOnly ? '' : ' · ' + nudgeHint}`} aria-label={`Punkt ${point.code} na rzucie`}
+  return <button ref={setNodeRef} {...(readOnly && !canTrash ? {} : listeners)} {...(readOnly ? {} : attributes)} className={`plan-marker ${point.detector ? "detector-marker" : ""} ${selected ? "selected" : ""}`} title={`${point.code} · ${point.name}${point.detector ? ` · ${point.sensor}` : ""}${readOnly ? '' : ' · ' + nudgeHint}`} aria-label={`Punkt ${point.code} na rzucie`}
     data-point-id={point.id} data-affected={affected} style={{ ...markerColors(room, 'point'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
     onClick={e => { e.stopPropagation(); select(); }} onKeyDown={e => {
       const moved = !readOnly && nudgePlacement(pos, e.currentTarget.parentElement!.getBoundingClientRect(), e.key, e.shiftKey);
@@ -263,29 +265,41 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
     const pos = hit && sheet.current && sheetReady && samePlan(floor?.plan, plan) && normalizedDrop(x,y,sheet.current.getBoundingClientRect());
     pinTools?.put(source, pos ? { ...plan, ...pos } : undefined);
   }
+  const plan = { documentId: docId, page: pageNumber };
+  const pinOwner = pinTools?.active && project.homeDevices?.find(d => d.id === pinTools.editor);
+  const selection: PlanItem | undefined = point ? {kind:'point',id:point.id} : pinOwner && pinTools
+    ? {kind:pinOwner.kind === 'monitoring' ? 'camera' : 'ap', deviceId:pinOwner.id, id:pinTools.active}
+    : circuitItem(circuits?.current);
+  const trash = usePlanTrash(project,edit,pointer,plan,selection);
   useDndMonitor({
     onDragStart(event) {
       if (event.active.data.current?.integrationPin) { pinTools?.cancel(); pinTools?.setDrag(event.active.data.current.integrationPin); }
     },
     onDragCancel(event) { if (event.active.data.current?.integrationPin) pinTools?.cancel(); },
     onDragEnd(event) {
-    if (event.active.data.current?.integrationPin) {
-      const at = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
-      dropIntegrationPin(event.active.data.current.integrationPin, at.x, at.y);
-      return;
+      if (event.active.data.current?.circuit) return;
+      if (trash.drop(event)) {
+        if (event.active.data.current?.integrationPin) pinTools?.cancel();
+        return;
+      }
+      if (event.active.data.current?.integrationPin) {
+        const at = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
+        dropIntegrationPin(event.active.data.current.integrationPin, at.x, at.y);
+        return;
+      }
+      const id = event.active.data.current?.pointId as string | undefined;
+      const choice = event.active.data.current?.newControl as ControlChoice | undefined;
+      if ((!id && !choice) || !page || readOnly || roomMode) return;
+      const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
+      if (choice) {
+        const position = controlPosition(x,y);
+        if (!position) return;
+        if (!samePlan(floor?.plan,plan)) { setDrawingError('Wróć do rzutu tej kondygnacji.'); return; }
+        dropControl?.(choice,{...plan,...position});
+        drawingMode('pan');
+      } else if (id) place(id,x,y);
     }
-    const id = event.active.data.current?.pointId as string | undefined;
-    const choice = event.active.data.current?.newControl as ControlChoice | undefined;
-    if ((!id && !choice) || !page || readOnly || roomMode) return;
-    const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
-    if (choice) {
-      const position = controlPosition(x,y);
-      if (!position) return;
-      if (!samePlan(floor?.plan,plan)) { setDrawingError('Wróć do rzutu tej kondygnacji.'); return; }
-      dropControl?.(choice,{...plan,...position});
-      drawingMode('pan');
-    } else if (id) place(id,x,y);
-  }});
+  });
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
   const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
@@ -331,9 +345,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const initialY = size.height / 2 - pageHeight * initialScale * (targetView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
   const circuitRooms = circuits ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
-  const plan = { documentId: docId, page: pageNumber };
   const assignedPage = samePlan(room?.planArea ?? floor?.plan, plan);
-  const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer);
+  const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer, trash.drop);
   // A new execution recentres even when it repeats the same scene after a manual pan.
   const cameraKey = [docId, pageNumber, activeFocus?.revision ?? '', initialX, initialY, initialScale].join('|');
   useEffect(() => {
@@ -413,6 +426,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
       title={focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'} onClick={toggleFocus}>
       <Icon name="Scan" size={16}/>{focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}
     </button>}
+    {!reviewMode && page && (circuits || pinTools || dropControl) && trash.button}
   </>;
   const drawingTools = roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
       <span>Oznacz:</span>
@@ -494,7 +508,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
             {!previewScene && markers.map(pt => circuits && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
-              : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} />)}
+              : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
             {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
               ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, control: c.control, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
                   position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}

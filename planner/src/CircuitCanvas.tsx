@@ -1,7 +1,8 @@
 import type { RefObject } from 'react';
+import { circuitItem } from './plan-removal';
 import { dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import { createPortal } from 'react-dom';
-import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent } from '@dnd-kit/core';
+import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent, type DragEndEvent } from '@dnd-kit/core';
 import { Icon } from './components';
 import { categoryLabels, type CircuitSource } from './circuit-plan';
 import { circuitIcon } from './circuit-catalog';
@@ -26,7 +27,8 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
 }
 
 export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], plan: FloorPlan,
-  sheet: RefObject<HTMLDivElement | null>, ready: boolean, pointer: RefObject<{ last: PointerEvent | null }>) {
+  sheet: RefObject<HTMLDivElement | null>, ready: boolean, pointer: RefObject<{ last: PointerEvent | null }>,
+  dropOnTrash: (event:DragEndEvent) => boolean) {
   function target(event: DragMoveEvent) {
     const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -56,6 +58,7 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
     onDragEnd(event) {
       const source = event.active.data.current?.circuit;
       if (!tools || !source) return;
+      if (dropOnTrash(event)) { tools.cancel(); return; }
       const to = target(event);
       if (to) tools.put(source, to);
       else {
@@ -85,7 +88,7 @@ export function CircuitPin({ source, name, code, position: pos, room, tools, sca
   source: CircuitSource; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number;
 }) {
   const sensor = source.sensor;
-  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId), disabled: !tools, data: { circuit: source } });
+  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
   const label = `${code} · ${name} · ${room.name}`;
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };

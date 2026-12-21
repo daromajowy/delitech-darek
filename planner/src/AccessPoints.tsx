@@ -1,3 +1,4 @@
+import { requestRemoval } from './plan-removal';
 import { useEffect, useState } from 'react';
 import { useDraggable, DragOverlay } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
@@ -97,14 +98,10 @@ export function IntegrationPinList({ project, device, tools, edit }: { project: 
           <div className="row spread">
             {item.placement && <button className="quiet" type="button" onClick={() => { tools.cancel(); update(item.id,a => {delete a.placement;}); }}>Zdejmij z rzutu</button>}
             <Tool icon="Trash2" label={'Usuń ' + item.code} onClick={() => {
-              if (!confirm((camera ? 'Usunąć kamerę ' : 'Usunąć punkt ') + item.code + ' z projektu i rzutu?')) return;
-              tools.cancel();
-              edit(p => {
-                const d = p.homeDevices?.find(d => d.id === device.id);
-                if (!d) return;
-                if (camera) d.cameras = d.cameras?.filter(a => a.id !== item.id);
-                else d.accessPoints = d.accessPoints?.filter(a => a.id !== item.id);
-              });
+              if (requestRemoval(project,{kind:source.kind,deviceId:device.id,id:item.id},edit)) {
+                tools.cancel();
+                tools.setActive('');
+              }
             }}/>
           </div>
         </div>
@@ -118,7 +115,7 @@ export function IntegrationPin({ item, project, device, tools, scale }: {
 }) {
   const lens = device.cameras?.find(c => c.id === item.id);
   const source: PinSource = { deviceId:device.id, pinId:item.id, kind: lens ? 'camera' : 'ap' };
-  const drag = useDraggable({ id: 'integration-pin-' + item.id, data: { integrationPin: source }, disabled: !tools });
+  const drag = useDraggable({ id: 'integration-pin-' + item.id, data: { integrationPin: source, planItem: {kind:source.kind,deviceId:device.id,id:item.id} }, disabled: !tools });
   const pos = item.placement!;
   const label = [item.code, item.name, accessPointLocation(project,item), lens && `kierunek ${lens.direction}°, kąt widzenia ${lens.fov}°`].filter(Boolean).join(' · ');
   const style = { ...markerColors(accessPointRoom(project,item), 'point'), left: pos.x * 100 + '%', top: pos.y * 100 + '%',
