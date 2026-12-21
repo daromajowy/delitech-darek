@@ -1,3 +1,4 @@
+import { hasRoomFunction } from './behavior';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './components';
 import { FloorEditor } from './FloorEditor';
@@ -56,7 +57,7 @@ export function RoomStrip({ project, floor, room, select, selectFloor, inScene =
                 incomplete && (!namedRoom(r) ? 'Brak nazwy' : 'Brak obrysu'), included && 'W wybranej scenie'].filter(Boolean).join(' · ');
               return <button key={r.id} type="button" aria-label={label} title={label} style={roomColorStyle(r)}
                 aria-pressed={r.id === room?.id} data-drop-room={r.id} data-drop-active={r.id === hover}
-                data-pending={incomplete || (step === 1 && !r.circuits.length)} data-in-scene={included} onClick={() => select(r.id)}>
+                data-pending={incomplete || (step === 1 && !hasRoomFunction(project,r))} data-in-scene={included} onClick={() => select(r.id)}>
                 <Icon name={roomIcon(r.name)} size={19}/><span>{r.name || 'Bez nazwy'}</span>
               </button>;
             })}

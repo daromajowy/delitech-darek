@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'email', 'password', 'role', 'active'])]
-#[Hidden(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes', 'planner_studio_logo'])]
+#[Hidden(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes', 'planner_studio_logo', 'planner_studio'])]
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
     /** @use HasFactory<UserFactory> */
@@ -67,6 +67,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'password' => 'hashed',
             'active' => 'boolean',
             'planner_access_version' => 'integer',
+            'planner_studio' => 'array',
         ];
     }
 }

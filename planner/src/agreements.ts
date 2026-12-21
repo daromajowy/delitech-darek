@@ -67,7 +67,7 @@ function pointGroup(p: Project, point: Point, file: (id: string) => string, desc
       const commands = commandsOf(press);
       commands.forEach((cmd, i) => fields.push({
         label: commands.length > 1 ? gesture + ' · ' + (i + 1) + '/' + commands.length : gesture,
-        value: describe(cmd),
+        value: binding.reserved ? 'Rezerwa' : describe(cmd),
       }));
     }
     fields.push(...details([key + ' · uwagi', binding.notes]));
@@ -147,7 +147,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
     const circuitsByKind = new Map<Category, AgreementField[]>();
     for (const circuit of room.circuits) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
-      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.priority, circuit.spec, plan(circuit.placement)) || pending });
+      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.priority, circuit.spec, circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
       circuitsByKind.set(circuit.kind, list);
     }
     return {

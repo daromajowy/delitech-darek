@@ -53,6 +53,8 @@ final class ProjectPayload
             'floors.*.plan' => ['sometimes', 'array'],
             'rooms.*.floorId' => ['sometimes', 'string'],
             'rooms.*' => ['array'], 'rooms.*.circuits.*' => ['array'],
+            'rooms.*.circuits.*.offPlan' => ['sometimes', 'boolean:strict'],
+            'points.*.bindings.*.reserved' => ['sometimes', 'boolean:strict'],
             'rooms.*.circuits.*.placement' => ['sometimes', 'array'],
             'rooms.*.circuits.*.planNumber' => ['sometimes', 'integer:strict', 'between:1,999999', 'distinct'],
             'nextCircuitNumber' => ['sometimes', 'integer:strict', 'between:1,1000000'],
@@ -207,6 +209,9 @@ final class ProjectPayload
                 if (isset($commands[$b['target']]) && ! in_array($b['action'], $commands[$b['target']], true)) {
                     self::fail('Nieprawidłowe polecenie urządzenia domu.');
                 }
+                if (($b['reserved'] ?? false) && (! $isKey || $b['target'] !== '' || ! empty($b['extra']) || isset($b['hold']))) {
+                    self::fail('Klawisz rezerwowy nie może mieć przypisanych działań.');
+                }
                 $validateExtra($b, $isKey);
                 foreach (['label', 'notes'] as $field) {
                     if (isset($b[$field])) {
@@ -327,6 +332,9 @@ final class ProjectPayload
         }
         foreach ($p['rooms'] as $room) {
             foreach ($room['circuits'] as $circuit) {
+                if (isset($circuit['placement']) && ($circuit['offPlan'] ?? false)) {
+                    self::fail('Obwód poza rzutem nie może mieć znacznika.');
+                }
                 if (isset($circuit['placement'])) {
                     $position($circuit['placement']);
                 }

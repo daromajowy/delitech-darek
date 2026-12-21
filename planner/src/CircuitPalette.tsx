@@ -71,7 +71,7 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
   const selected = tools.current?.kind === kind && (item ? tools.item?.id === item.id : !tools.item && !tools.sensor);
   const count = room.circuits.filter(c => c.kind === kind).length + extra;
   const code = item && tools.codes.get(item.id);
-  const title = item ? `${item.name} · ${item.control} · ${code || 'Bez pozycji'}` : kind;
+  const title = item ? `${item.name} · ${item.control} · ${code || (item.offPlan ? 'Poza rzutem' : 'Bez pozycji')}` : kind;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
     data-kind={kind} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
@@ -79,7 +79,7 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
     <Icon name="GripVertical" size={12}/>
     <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
     <strong>{item ? item.name.trim() || 'Bez nazwy' : categoryLabels[kind]}</strong>
-    {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || 'Na rzut'}</small>
+    {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || (item.offPlan ? 'Poza rzutem' : 'Na rzut')}</small>
       : <small>{count || <Icon name="Plus" size={12}/>}</small>}
   </button>;
 }
@@ -164,7 +164,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       </div>
     </div>}
     <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{devices.length}</span></h3>
-      {canPlace && devices.length > 0 && <span>Na rzucie {devices.filter(c => c.placement).length}/{devices.length}</span>}
+      {canPlace && devices.length > 0 && <span>Na rzucie {devices.filter(c => c.placement).length}/{devices.length - room.circuits.filter(c => c.offPlan).length}</span>}
     </div>
     <div className="circuit-grid" role="group" aria-label="Obwody i urządzenia pomieszczenia">
       {room.circuits.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
@@ -237,6 +237,9 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
           <Field label="Priorytet"><Select value={item.priority} options={['Konieczne', 'Opcjonalne']} onChange={v => update(c => { c.priority = v as Circuit['priority']; })}/></Field>
         </details>
         {canPlace && <div className="row circuit-location">{placeButton}
+          {!item.placement && <label className="check"><input type="checkbox" checked={!!item.offPlan}
+            onChange={e => { tools.cancel(); update(c => { if (e.target.checked) c.offPlan = true; else delete c.offPlan; }); }}/>
+            <span>Poza rzutem</span></label>}
           {item.placement && <button type="button" className="quiet" onClick={() => { tools.cancel(); update(c => { delete c.placement; }); }}><Icon name="MapPinOff" size={15}/>Zdejmij z rzutu</button>}
         </div>}
       </div>

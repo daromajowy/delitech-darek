@@ -65,7 +65,7 @@ function functionTasks(p: Project) {
     check('Dodaj obwód lub urządzenie', !!configured.length),
     task('Ustal nazwy i funkcje', configured),
     ...placements(p, [
-      ...circuits,
+      ...circuits.filter(c => !c.circuit.offPlan),
       ...detectors.map(pt => ({ room: p.rooms.find(r => r.id === pt.roomId), placement: pt.placement })),
       ...devices.filter(d => isRoomSensor(d.kind)).map(d => ({ room: mountingRoom(p, d), placement: d.placement })),
     ]),
@@ -87,11 +87,10 @@ function assignments(p: Project, point: Point) {
     return { target, ready: target && rules.every(rule => rule.actions.length && rule.actions.every(valid)) &&
       readings.every(cmd => cmd && valid(cmd)) };
   }
-  // Unused keys are optional. Check simultaneous commands together, but keep
-  // distinct gestures separate (a press and a hold can have opposite effects).
-  const groups = point.bindings.flatMap(b => [commandsOf(b), commandsOf(b.hold)])
-    .filter(group => group.some(cmd => cmd.target));
-  return { target: !!groups.length, ready: !!groups.length && groups.every(group => validCommands(p, group)) };
+  const groups = point.bindings.filter(b => !b.reserved)
+    .flatMap(b => b.hold ? [commandsOf(b), commandsOf(b.hold)] : [commandsOf(b)]);
+  const target = !!point.bindings.length && groups.every(group => group.every(cmd => cmd.target));
+  return { target, ready: target && groups.every(group => validCommands(p, group)) };
 }
 
 export function guideTasks(p: Project, step: number, activity: GuideActivity = {}, withoutPdf = false): GuideTask[] {

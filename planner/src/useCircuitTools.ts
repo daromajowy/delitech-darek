@@ -102,6 +102,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       const circuit = r.circuits.find(c => c.id === circuitId);
       if (circuit && position) {
         circuit.placement = position;
+        delete circuit.offPlan;
         if (!circuit.planNumber) numberPlacedCircuits(p);
       }
     });

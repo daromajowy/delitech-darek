@@ -1,4 +1,4 @@
-import { reviewItems, type ReviewItem } from './behavior';
+import { hasRoomFunction, reviewItems, type ReviewItem } from './behavior';
 import { namedRoom, roomChecks, roomFloor, samePlan } from './floors';
 import { canWrite, homePorts } from './home-devices';
 import type { Project } from './model';
@@ -92,7 +92,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   }
   if (step === 1 && p.homeDevices?.length && homePorts(p).some(canWrite) && !p.scenes.length)
     return { short: 'Ułóż scenę', title: 'Przygotuj scenę integracji', text: 'Wybierz funkcję sterowania w sekcji urządzeń domu. Pokoje możesz dodać później.', to: 'scenes' };
-  if (step === 1 && room && !room.circuits.length && !p.homeDevices?.some(d => d.roomIds.includes(room.id)))
+  if (step === 1 && room && !hasRoomFunction(p,room))
     return { short: 'Dodaj obwód', title: `Pierwszy obwód · ${room.name}`,
       text: hasPlan ? 'Przeciągnij kafelek „Światło” na rzut. Nadaj obwodowi nazwę, po której rozpoznasz go przy układaniu scen.'
         : 'Wybierz kafelek „Światło” i dodaj pierwszy obwód. Nadaj mu nazwę, po której rozpoznasz go przy układaniu scen.', to: 'circuits' };

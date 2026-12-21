@@ -1,6 +1,7 @@
+import { roomFloor, roomLabels, samePlan } from './floors';
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
-import { readingPorts, readingCommand, climateCommands, ventilationLevels, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
+import { isRoomSensor, mountingRoom, readingPorts, readingCommand, climateCommands, ventilationLevels, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
@@ -286,9 +287,16 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
   return result;
 }
 
+export function hasRoomFunction(p:Project,room:Room) {
+  return !!room.circuits.length || p.points.some(pt=>pt.roomId===room.id && pt.detector)
+    || !!p.homeDevices?.some(d=>d.roomIds.includes(room.id) || (isRoomSensor(d.kind) && mountingRoom(p,d)?.id===room.id));
+}
+
 export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; homeId?: string; openScenes?: boolean }
 export function reviewItems(p: Project): ReviewItem[] {
   const rows: ReviewItem[] = [];
+  const labels = roomLabels(p);
+  const roomLabel = (room: Room) => labels.get(room.id) || room.name;
   const add = (label: string, step: number, context: Partial<ReviewItem> = {}) => rows.push({ label, step, ...context });
   if (!p.rooms.length) add('Dodaj pomieszczenie', 0);
   if (!p.date) add('Termin uruchomienia', 0);
@@ -296,27 +304,35 @@ export function reviewItems(p: Project): ReviewItem[] {
   const ports = homePorts(p);
   const readings = readingPorts(p);
   for (const device of p.homeDevices ?? []) {
+    const plan = isRoomSensor(device.kind) && roomFloor(p,mountingRoom(p,device))?.plan;
+    if (plan && !samePlan(device.placement,plan)) add(homeName(device) + ' · wskaż na rzucie', 1, {homeId:device.id});
     for (const question of homeQuestions(p, device)) add(homeName(device) + ': ' + question, 1, { homeId: device.id });
   }
   p.rooms.forEach(r => {
-    if (r.area === null) add(`${r.name}: powierzchnia`, 0, { roomId: r.id });
-    if (!r.circuits.length && !p.homeDevices?.some(d => d.roomIds.includes(r.id))) add(`${r.name}: zakres funkcji`, 1, { roomId: r.id });
+    if (r.area === null) add(`${roomLabel(r)}: powierzchnia`, 0, { roomId: r.id });
+    if (!hasRoomFunction(p,r)) add(`${roomLabel(r)}: zakres funkcji`, 1, { roomId: r.id });
     const names = new Set<string>();
     r.circuits.forEach(c => {
       const name = c.name.trim().toLocaleLowerCase('pl');
       const link = { roomId: r.id, circuitId: c.id };
-      if (!name || names.has(name)) add(`${r.name}: ${c.name || c.kind} — nadaj unikalną nazwę`, 1, link);
+      if (!name || names.has(name)) add(`${roomLabel(r)}: ${c.name || c.kind} — nadaj unikalną nazwę`, 1, link);
       names.add(name);
-      if (!c.spec.trim() || c.control === 'Do ustalenia') add(`${r.name}: ${c.name} — parametry / model`, 1, link);
+      const plan = roomFloor(p, r)?.plan;
+      if (plan && !c.offPlan && !samePlan(c.placement, plan))
+        add(`${roomLabel(r)}: ${c.name} — wskaż na rzucie lub wybierz „Poza rzutem”`, 1, link);
+      if (!c.spec.trim() || c.control === 'Do ustalenia') add(`${roomLabel(r)}: ${c.name} — parametry / model`, 1, link);
     });
   });
   p.points.forEach(pt => {
     if (frameConflicts(pt.frame).length) add(`${pt.code} · ujednolić serię sensorów w ramce ${pt.sensor}`, 2, { pointId: pt.id });
     if (pt.height === null) add(`${pt.code}: wysokość montażu`, 2, { pointId: pt.id });
+    const plan = roomFloor(p, p.rooms.find(r => r.id === pt.roomId))?.plan;
+    if (plan && !samePlan(pt.placement, plan)) add(`${pt.code}: wskaż na rzucie`, 2, { pointId: pt.id });
     pt.bindings.forEach((b, i) => {
+      if (b.reserved) return;
       for (const [press, label] of [[b,'klawisz'],[b.hold,'przytrzymanie']] as const) {
         const commands = commandsOf(press);
-        const problems = commands.length > 1 ? resolveKeyCommands(p, commands).warnings : commands.map(c => actionProblem(p, c));
+        const problems = commands.length ? resolveKeyCommands(p, commands).warnings : [];
         for (const problem of problems) if (problem) add(`${pt.code}, ${label} ${i + 1}: ${problem}`, 2, { pointId: pt.id });
       }
     });
@@ -351,7 +367,7 @@ export function reviewItems(p: Project): ReviewItem[] {
     const actionTargets = new Set(s.actions.map(a => a.target));
     p.rooms.filter(r => s.roomIds?.includes(r.id) && !r.circuits.some(c => actionTargets.has(c.id))
       && !ports.some(port => actionTargets.has(port.id) && port.device.roomIds.includes(r.id)))
-      .forEach(r => add(`${s.name}: ${r.name} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
+      .forEach(r => add(`${s.name}: ${roomLabel(r)} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
     const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
     const assigned = p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(launches))
       || pt.detector?.rules.some(rule => rule.actions.some(launches)));

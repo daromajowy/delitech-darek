@@ -1,3 +1,4 @@
+import { roomLabels } from './floors';
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { actionDescription } from './scene-timing';
 import { commandsOf } from './key-commands';
@@ -182,6 +183,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   y += 3;
   const s = summary(p);
   const codes = circuitCodes(p);
+  const labels = roomLabels(p);
   table(
     ["Pomieszczenia", "Obwody", "Punkty sterowania", "Sceny"],
     [[s.rooms, s.circuits, s.points, s.scenes]],
@@ -222,7 +224,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
   for (const pt of p.points) {
     const rows = pt.bindings.reduce((n, b) => n + commandsOf(b).length + commandsOf(b.hold).length + Math.ceil((b.notes?.length ?? 0) / 95), 0);
     ensure(Math.min(230, 63 + rows * 9));
-    title(`${pt.code} · ${p.rooms.find(r => r.id === pt.roomId)?.name} · ${pt.name}`);
+    title(`${pt.code} · ${labels.get(pt.roomId)} · ${pt.name}`);
     const top = y;
     const photo = pt.detector ? undefined : await pointPhoto(p, pt);
     if (pt.detector) doc.addImage(await sceneIcon(pointIcon(pt)), "PNG", 24, top + 4, 22, 22);
@@ -262,6 +264,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     }
     table([`${pt.code} · ${isScreen(pt) ? 'Funkcja' : 'Klawisz'} / opis`, "Naciśnięcie", "Obwód / scena i działanie"], pt.bindings.flatMap((binding, index) => {
       const name = `${keyLabel(pt,index)}${binding.label ? ` · ${binding.label}` : ""}`;
+      if (binding.reserved) return [[name, '—', 'Rezerwa']];
       return [binding, binding.hold].flatMap((press, gesture) => {
         const commands = commandsOf(press);
         return commands.map((cmd, i) => [
@@ -284,7 +287,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
         codes.has(c.id) ? `${codes.get(c.id)} · ${c.name}` : c.name,
         `${c.kind}\n${c.control}`,
         c.priority,
-        c.spec || "Do ustalenia",
+        [c.spec || 'Do ustalenia', c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
       ]),
     );
     if (r.notes) text(r.notes, 8);
@@ -397,6 +400,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
 }
 export async function buildXlsx(p: Project): Promise<Blob> {
   const codes = circuitCodes(p);
+  const labels = roomLabels(p);
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "Pracownia KNX | Delitech Automatyka";
@@ -483,12 +487,12 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     ],
     p.rooms.flatMap((r) =>
       r.circuits.map((c) => [
-        r.name,
+        labels.get(r.id) ?? r.name,
         c.name,
         c.kind,
         c.control,
         c.priority,
-        c.spec || "Do ustalenia",
+        [c.spec || 'Do ustalenia', c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
         ...(codes.size ? [codes.get(c.id) ?? '', p.attachments.find(a => a.id === c.placement?.documentId)?.name ?? '', c.placement?.page ?? ''] : []),
       ]),
     ),
@@ -514,10 +518,10 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         const label = commands.length === 1 ? (gesture ? title : b.label || title)
           : [b.label, title].filter(Boolean).join(' · ');
         return commands.map((cmd, j) => [
-          p.rooms.find(r => r.id === pt.roomId)?.name ?? '', pt.code + ' · ' + pt.name,
+          labels.get(pt.roomId) ?? '', pt.code + ' · ' + pt.name,
           sensorLabel(pt), pt.finish, pt.height, pt.status,
           keyLabel(pt,i) + ' · ' + label + (commands.length > 1 ? ' · ' + (j + 1) + '/' + commands.length : ''),
-          lookup.get(cmd.target) ?? 'Do ustalenia', cmd.action,
+          b.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', b.reserved ? '' : cmd.action,
           gesture || j ? b.notes || '' : [pt.notes, b.notes || "", pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name}, str. ${pt.placement.page}, x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : "Bez pozycji na rzucie"].join("\n"),
         ]);
       })),
@@ -531,7 +535,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action]));
       for (const port of pointReadings(p, pt)) reactions.push([port.field.name, '', measurementText(p, port)]);
       return (reactions.length ? reactions : [['Do ustalenia', '', '']]).map(row => [
-        p.rooms.find(r => r.id === pt.roomId)?.name ?? '', `${pt.code} · ${pt.name}`, pt.sensor, pt.model ?? '',
+        labels.get(pt.roomId) ?? '', `${pt.code} · ${pt.name}`, pt.sensor, pt.model ?? '',
         detectorConnections[detector.connection], pt.height, pt.status, ...row, detector.manualOverride ? 'Tak' : 'Nie',
         [pt.placement ? `${p.attachments.find(a => a.id === pt.placement!.documentId)?.name} · str. ${pt.placement.page} · x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : 'Bez pozycji na rzucie', pt.notes].join('\n'),
       ]);
@@ -539,7 +543,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   if (p.points.some(isLsTouch)) sheet('Podstrony LS TOUCH', ['Punkt', 'Podstrona', 'Pole na ekranie', 'Numer funkcji', 'Opis', 'Obwód / scena', 'Działanie'],
     p.points.filter(isLsTouch).flatMap(pt => touchPages(pt).flatMap((page, pageIndex) => page.bindingIds.flatMap((id, slot) => {
       const binding = pt.bindings.find(b => b.id === id)!;
-      return commandsOf(binding).map(cmd => [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), lookup.get(cmd.target) ?? 'Do ustalenia', cmd.action]);
+      return commandsOf(binding).map(cmd => [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), binding.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', binding.reserved ? '' : cmd.action]);
     }))));
   sheet(
     "Sceny",

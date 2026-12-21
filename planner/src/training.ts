@@ -1,3 +1,4 @@
+import { hasRoomFunction } from './behavior';
 import type { Project } from './model';
 import { namedRoom, roomChecks, roomFloor, samePlan } from './floors';
 import { temperatureControl } from './circuit-catalog';
@@ -127,7 +128,7 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       if (!find('.function-overview')) return cue(3,'[data-guide="functions"]','Pokaż obwody','Wybierz zakładkę „Obwody”, żeby pracować na rzucie.');
       if (find('.circuit-add .circuit-preset')) return cue(4,'.circuit-add .circuit-preset','Dodaj wybraną funkcję',
         'Kliknij kafelek urządzenia lub przeciągnij go na rzut.');
-      if (!room.circuits.length) return cue(3,'.function-summary','Dodaj obwody','Wybierz funkcję, np. „Światło”. Następnie wybierz rodzaj sterowania.');
+      if (!hasRoomFunction(project,room)) return cue(3,'.function-summary','Dodaj obwody','Wybierz funkcję, np. „Światło”. Następnie wybierz rodzaj sterowania.');
       const control=find('.circuit-row .circuit-preset[aria-pressed=true]');
       const invalidName=!!find('.circuit-heading + .field-warning');
       if (control && (invalidName || editing?.matches('.circuit-heading input') ||
@@ -175,8 +176,10 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       cue(17,'.detector-editor .detector-add button','Dodaj reakcję','Wybierz zdarzenie, na które czujnik ma reagować.') ??
       cue(17,'.detector-editor summary','Ustawienia czujnika','Rozwiń ustawienia wybranego pomiaru lub montażu.');
     const keys='.sensor-key-map button,.touch-tiles button,.key-list button';
-    if (skipped!=='key' && find(keys) && !point.bindings.some(b=>b.target))
+    if (skipped!=='key' && find(keys) && !point.bindings.some(b=>b.target || b.reserved))
       return cue(13,keys,'Wybierz klawisz','Kliknij klawisz lub pole na urządzeniu. Możesz też wybrać je z listy.',find('.key-editor')?'key':undefined);
+    if (find('.key-editor .reserve-key input:checked')) return cue(13,keys,'Klawisz rezerwowy',
+      'Ten klawisz zostanie wolny. Wybierz inny klawisz lub odznacz rezerwę, żeby przypisać działanie.');
     const target = find('.key-actions .action-fields select') as HTMLSelectElement;
     if (!target?.value) return cue(14,'.key-actions-add','Wybierz obwody lub sceny','Użyj plusa, aby dodać kilka celów do krótkiego naciśnięcia.') ??
       cue(13,'.touch-functions summary,.sensor-key-map button','Wybierz funkcję','Otwórz funkcję, której chcesz przypisać sterowanie.');

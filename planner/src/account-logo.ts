@@ -41,3 +41,28 @@ function bindLogoSettings(root: HTMLElement) {
 
 const settings = document.getElementById('logo-pracowni');
 if (settings) bindLogoSettings(settings);
+
+const studio = document.querySelector<HTMLFormElement>('#dane-pracowni');
+if (studio) {
+  const button = studio.querySelector('button')!;
+  const status = studio.querySelector<HTMLElement>('[role=status]')!;
+  button.disabled = false;
+  studio.oninput = () => { status.textContent = 'Niezapisane zmiany'; };
+  studio.onsubmit = async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const data = new FormData(studio);
+    button.disabled = true;
+    status.textContent = 'Zapisywanie…';
+    try {
+      const result = await request<{saved:boolean}>('account-studio', 'PUT', {
+        studio: String(data.get('studio')).trim(), contact: String(data.get('contact')).trim(),
+        email: String(data.get('email')).trim(), copy: data.getAll('copy')
+      });
+      if (status.textContent === 'Zapisywanie…') status.textContent = result.saved
+        ? 'Zapisano dane dla nowych projektów.' : 'Nie udało się potwierdzić zapisu.';
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : 'Nie udało się zapisać danych.';
+    } finally { button.disabled = false; }
+  };
+}

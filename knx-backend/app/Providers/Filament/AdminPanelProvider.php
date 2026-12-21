@@ -52,6 +52,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('planner-account-logo', [
                 'logo' => auth()->user()->planner_studio_logo,
+                'studio' => auth()->user()->planner_studio ?? [],
             ]), [EditProfile::class])
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->navigationItems([

@@ -121,3 +121,24 @@ export function moveRoomToFloor(p: Project, roomId: string, floorId: string) {
 export function planChangeMessage(count: number) {
   return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów, czujników, punktów sterowania, AP i kamer z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
 }
+
+export function roomLabels(p:Project) {
+  const groups = new Map<string,Room[]>();
+  for (const room of p.rooms) {
+    const key = room.name.trim().toLocaleLowerCase('pl');
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key)!.push(room);
+  }
+  const labels = new Map<string,string>();
+  for (const group of groups.values()) {
+    const byFloor = new Map<string,Room[]>();
+    for (const room of group) {
+      const floor = roomFloor(p,room)?.name || room.floor;
+      if (!byFloor.has(floor)) byFloor.set(floor,[]);
+      byFloor.get(floor)!.push(room);
+    }
+    for (const [floor,rooms] of byFloor) rooms.forEach((room,i) =>
+      labels.set(room.id,[room.name, group.length > 1 && floor, rooms.length > 1 && '#' + (i+1)].filter(Boolean).join(' · ')));
+  }
+  return labels;
+}

@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { SceneTrials } from './SceneTrials';
+import { recordTrial, sceneTrial, type TrialLog } from './scene-trials';
 import { Play } from 'lucide-react';
 import { Icon } from './components';
 import { ruleText } from './home-devices';
@@ -27,6 +29,7 @@ export interface OrbitPlanSelection {
 }
 
 interface Props {
+  trialLog: TrialLog;
   markActivity: MarkActivity;
   project: Project;
   sceneId: string;
@@ -81,7 +84,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, advance, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
+export function OrbitReview({ trialLog, project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, advance, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
 
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
@@ -154,6 +157,10 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
       if (!point?.detector) return;
       runDetector(point, option.event, context);
     } else {
+      if (option.kind === 'scene') {
+        const scene = project.scenes.find(s => s.id === option.id);
+        if (scene) recordTrial(trialLog,project,scene,sceneTrial(project,scene,simulation.values).ok);
+      }
       run(option.kind === 'key' && option.commands ? option.commands : option.command);
     }
     setTrial({ option: selectionId, source: option.source?.id ?? null, sequence: ++playNumber.current, before: simulation.values });
@@ -203,6 +210,10 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     <div className="stage-toolbar">
       <button className="quiet" aria-expanded={devicesOpen} onClick={() => setDevicesOpen(!devicesOpen)}><Icon name="PanelTop" size={16}/>Urządzenia</button>
       <button className="quiet" data-guide="simulation-results" aria-expanded={resultsOpen} onClick={() => setResultsOpen(!resultsOpen)}><Icon name="ListTree" size={16}/>Wynik{played && simulation.warnings.length > 0 && ` (${simulation.warnings.length})`}</button>
+      <SceneTrials project={project} selected={selected?.id} log={trialLog} openDiagram={id => {
+        const option = scenes.find(s => s.id === id);
+        if (option) { setPlan(false); choose(option); }
+      }}/>
       <div className="view-switch">
         <button aria-pressed={!plan} onClick={() => setPlan(false)}><Icon name="Network" size={16}/>Przepływ</button>
         <button aria-pressed={plan} onClick={() => setPlan(true)}><Icon name="Map" size={16}/>Rzut</button>

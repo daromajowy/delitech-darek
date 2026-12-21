@@ -3,7 +3,7 @@ import { detachCommands, type KeyPress } from './key-commands';
 import { reviewItems } from './behavior';
 import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
 import { assignRoomColors } from './room-colors';
-import { normalizeFloors } from './floors';
+import { normalizeFloors, roomLabels } from './floors';
 import { sceneChoiceLabels } from './scene-rooms';
 import type { LightTiming } from './scene-timing';
 import { detectorKinds } from './detector-config';
@@ -23,6 +23,7 @@ export interface Circuit {
   spec: string;
   placement?: Placement;
   planNumber?: number;
+  offPlan?: boolean;
 }
 export interface Room {
   id: string;
@@ -40,6 +41,7 @@ export interface Binding extends KeyPress {
   label?: string;
   notes?: string;
   hold?: KeyPress;
+  reserved?: boolean;
 }
 export interface Placement {
   documentId: string;
@@ -514,9 +516,10 @@ export function removeTargets(p: Project, ids: string[]): Project {
   return n;
 }
 export function targets(p: Project) {
+  const labels = roomLabels(p);
   return [
     ...p.rooms.flatMap((r) =>
-      r.circuits.map((c) => ({ id: c.id, label: `${r.name} · ${c.name}` })),
+      r.circuits.map((c) => ({ id: c.id, label: `${labels.get(r.id)} · ${c.name}` })),
     ),
     ...homePorts(p).filter(canWrite).map(port => ({ id: port.id, label: port.label })),
     ...Array.from(sceneChoiceLabels(p), ([id, name]) => ({ id, label: `Scena · ${name}` })),
@@ -537,7 +540,7 @@ export function summary(p: Project) {
   };
 }
 export function issues(p: Project): string[] {
-  return [...new Set(reviewItems(p).map(item => item.label))];
+  return reviewItems(p).map(item => item.label);
 }
 export const attachmentUrl = (project: string, id: string) =>
   `index.php?api=file&project=${encodeURIComponent(project)}&id=${encodeURIComponent(id)}`;

@@ -20,6 +20,8 @@ import type { GuideActivity, MarkActivity } from './guide-progress';
 import { useTraining } from './useTraining';
 import { steps, type Destination } from './assistant';
 import { ProjectAccess, useBackofficeAccess } from './ProjectAccess';
+import { ProjectHistory } from './ProjectHistory';
+import './improvements.css';
 import { ProjectDetails } from './ProjectDetails';
 import { Handoff } from './Handoff';
 import { StudioLogo } from './StudioLogo';
@@ -30,8 +32,8 @@ import { PlanAppearanceProvider } from './PlanAppearance';
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 type ProjectRow = Pick<
   Project,
-  "id" | "name" | "studio" | "revision" | "updatedAt" | "submissions"
->;
+  "id" | "name" | "studio" | "revision" | "updatedAt"
+> & { submissionCount?: number; submissions?: Project["submissions"] };
 const downloadJson = (p: Project) =>
   download(
     new Blob([JSON.stringify(p, null, 2)], { type: "application/json" }),
@@ -71,6 +73,7 @@ export function App() {
     [pointId, setPointId] = useState(""),
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
     [showProjectDetails, setShowProjectDetails] = useState(false),
@@ -87,8 +90,11 @@ export function App() {
     setError(
       e instanceof Error ? e.message : "Nie udało się wykonać operacji.",
     );
-    setPaused(true);
-    if (e instanceof ApiError && [401, 419, 428].includes(e.status)) setAuthExpired(true);
+    if (e instanceof ApiError && [401, 419, 428].includes(e.status)) {
+      setPaused(true);
+      setAuthExpired(true);
+    }
+    if (e instanceof ApiError && e.status === 409) setPaused(true);
   };
   const adopt = (p: Project) => {
     p = normalizeProject(p);
@@ -107,31 +113,60 @@ export function App() {
     setPendingSubmit(false);
     setShowHandoff(false);
   };
-  const refreshProjects = async () => {
-    const r = await request<{ projects: ProjectRow[] }>("projects");
-    setProjects(r.projects);
-    return r.projects;
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [listError, setListError] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingList, setLoadingList] = useState(false);
+  const listSequence = useRef(0);
+  const refreshProjects = async (term = '', next = 1) => {
+    const sequence = ++listSequence.current;
+    setListError('');
+    setLoadingList(true);
+    try {
+      const suffix = term || next > 1 ? '&page=' + next + '&q=' + encodeURIComponent(term) : '';
+      const r = await request<{ projects: ProjectRow[]; hasMore?: boolean }>('projects&summary=1' + suffix);
+      if (sequence !== listSequence.current) return;
+      setFilter(term);
+      setPage(next);
+      setHasMore(!!r.hasMore);
+      setProjects(r.projects);
+      setShowProjects(true);
+    } catch (e) {
+      if (sequence !== listSequence.current) return;
+      if (!showProjects || (e instanceof ApiError && [401,419,428].includes(e.status))) {
+        setShowProjects(false);
+        throw e;
+      }
+      setListError('Nie udało się odświeżyć listy. Spróbuj ponownie.');
+    } finally {
+      if (sequence === listSequence.current) setLoadingList(false);
+    }
   };
   useEffect(() => {
     let mounted = true;
-    session()
-      .then(info => { if (mounted) {
-        setIsAdmin(info.user?.role === 'admin');
-        setTrainingStep(info.trainingStep);
-      } return refreshProjects(); })
-      .then(async (rows) => {
-        if (!mounted) return;
-        setReady(true);
-        const params = new URLSearchParams(location.search);
-        const last = params.has('new') ? null : params.get('project') || sessionStorage.getItem("knx-last-project");
-        if (last && rows.some((r) => r.id === last)) {
+    session().then(async info => {
+      if (!mounted) return;
+      setIsAdmin(info.user?.role === 'admin');
+      setTrainingStep(info.trainingStep);
+      const params = new URLSearchParams(location.search);
+      const last = params.has('new') ? null : params.get('project') || sessionStorage.getItem('knx-last-project');
+      if (last) {
+        try {
           const r = await loadProject(last);
           if (mounted) adopt(r.project);
-        } else setShowProjects(true);
-      })
-      .catch((e) => {
-        if (mounted) report(e);
-      });
+          return;
+        } catch (e) {
+          if (!(e instanceof ApiError && [404, 422].includes(e.status))) throw e;
+          sessionStorage.removeItem('knx-last-project');
+          if (params.has('project')) setNotice('Projekt jest niedostępny. Sprawdź dostęp lub wybierz projekt z listy.');
+        }
+      }
+      if (mounted) await refreshProjects();
+    }).catch(e => {
+      if (mounted) report(e);
+    }).finally(() => { if (mounted) setReady(true); });
     return () => {
       mounted = false;
     };
@@ -182,6 +217,9 @@ export function App() {
     saving.current = task;
     try {
       return await task;
+    } catch (e) {
+      setPaused(true);
+      throw e;
     } finally {
       saving.current = null;
       setBusy(false);
@@ -230,9 +268,19 @@ export function App() {
       report(e);
     }
   }
-  const startProject = () => {
-    setCreateError("");
-    setNewProjectDraft({ ...newProject(), name: "" });
+  const startProject = async () => {
+    if (busy) return;
+    setCreateError('');
+    setBusy(true);
+    try {
+      const defaults = (await session()).studioDefaults;
+      const draft = { ...newProject(), name: '' };
+      for (const field of defaults?.copy ?? []) draft[field] = defaults?.[field] ?? '';
+      setNewProjectDraft(draft);
+    } catch (e) {
+      setShowProjects(false);
+      report(e);
+    } finally { setBusy(false); }
   };
   async function create(draft: Project) {
     if (creating.current) return;
@@ -443,14 +491,15 @@ export function App() {
                 />
                 <span>{busy ? "Zapisywanie…" : dirty ? "Zapisz zmiany" : "Zapisano"}</span>
               </button>
-              <div className="version">
+              <button className="version" disabled={busy || dirty || isDemo} title={dirty ? "Zapisz zmiany przed porównaniem" : "Historia projektu"}
+                aria-label="Historia projektu" onClick={() => setHistoryOpen(true)}>
                 <strong>Wersja {String(project.revision).padStart(2, "0")}</strong>
                 <span>
                   {project.updatedAt
                     ? new Date(project.updatedAt).toLocaleDateString("pl-PL")
                     : ""}
                 </span>
-              </div>
+              </button>
             </div>
           </>
         )}
@@ -464,8 +513,8 @@ export function App() {
             aria-label="Projekty zespołu"
             title="Projekty zespołu"
             onClick={() => {
+              setQuery('');
               refreshProjects()
-                .then(() => setShowProjects(true))
                 .catch(report);
             }}
             disabled={!ready || busy}
@@ -499,10 +548,11 @@ export function App() {
           </div>
         )}
       </header>
-      {error && (
+      {(error || (paused && dirty)) && (
         <div className="alert" role="alert">
           <Icon name="TriangleAlert" />
-          <span>{error}</span>
+          <span>{error} {paused && dirty && 'Autozapis wstrzymany.'}</span>
+          {paused && dirty && !authExpired && <button disabled={busy} onClick={() => persist().catch(report)}>Ponów zapis</button>}
           {project && (
             <button onClick={() => downloadJson(project)}>
               Pobierz kopię JSON
@@ -528,11 +578,11 @@ export function App() {
               Odśwież sesję
             </button>
           )}
-          <Tool
+          {!paused && <Tool
             icon="X"
             label="Zamknij komunikat"
             onClick={() => setError("")}
-          />
+          />}
         </div>
       )}
       {notice && (
@@ -553,7 +603,7 @@ export function App() {
             {ready ? "Twoja przestrzeń projektowa" : "Otwieranie Pracowni KNX…"}
           </h1>
           {ready && (
-            <button className="primary" onClick={startProject}>
+            <button className="primary" disabled={busy} onClick={startProject}>
               <Icon name="Plus" />
               Nowy projekt
             </button>
@@ -592,6 +642,8 @@ export function App() {
         </>
       )}
       {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
+      {historyOpen && project && <ProjectHistory project={project} close={() => setHistoryOpen(false)} download={downloadJson}
+        restored={p => { adopt(p); setHistoryOpen(false); setStep(0); setNotice('Przywrócono projekt jako wersję ' + p.revision + '.'); }}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
@@ -611,13 +663,15 @@ export function App() {
       </Modal>}
       {showProjectDetails && project && <Modal title="Ustawienia projektu" onClose={() => setShowProjectDetails(false)}>
         <div className="project-setup">
+          {!isDemo && <button type="button" className="outline" disabled={busy || dirty} onClick={() => { setShowProjectDetails(false); setHistoryOpen(true); }}>
+            Historia projektu · wersja {project.revision}{dirty && ' · oczekuje na zapis'}</button>}
           <ProjectAccess key={project.id} id={project.id} name={project.name}/>
           <ProjectDetails project={project} edit={edit}/>
           <div className="row end project-setup-actions"><button className="primary" onClick={() => setShowProjectDetails(false)}>Gotowe</button></div>
         </div>
       </Modal>}
       {showProjects && ready && !newProjectDraft && (
-        <Modal title="Projekty zespołu" onClose={() => setShowProjects(false)}>
+        <Modal title="Projekty zespołu" onClose={() => { listSequence.current++; setLoadingList(false); setShowProjects(false); }}>
           <div className="row project-actions">
             <ThemeSwitch {...appearance}/>
             <button
@@ -640,9 +694,16 @@ export function App() {
             {!isDemo && <a className="outline" target="_blank" rel="noreferrer" href={panelUrl + '/profile#logo-pracowni'}
               title="Ustawienia konta · logo dla nowych projektów (nowa karta)"><Icon name="Image" size={18}/>Logo konta</a>}
           </div>
-          <div className="project-list">
+          <form className="row search-projects" onSubmit={e => { e.preventDefault(); refreshProjects(query.trim()).catch(report); }}>
+            <input type="search" maxLength={180} value={query} aria-label="Szukaj projektu lub pracowni" placeholder="Nazwa projektu lub pracowni"
+              onChange={e => setQuery(e.target.value)}/>
+            <button type="submit" className="outline" disabled={loadingList}>Szukaj</button>
+            {(query || filter) && <button className="quiet" type="button" onClick={() => { setQuery(''); refreshProjects().catch(report); }}>Wyczyść</button>}
+          </form>
+          {listError && <p className="field-warning" role="alert">{listError}</p>}
+          <div className="project-list" aria-busy={loadingList}>
             {projects.map((p) => (
-              <button key={p.id} onClick={() => choose(p.id)}>
+              <button key={p.id} disabled={loadingList || busy} onClick={() => choose(p.id)}>
                 <Icon name="Folder" />
                 <span>
                   <strong>{p.name}</strong>
@@ -651,16 +712,21 @@ export function App() {
                     {new Date(p.updatedAt).toLocaleDateString("pl-PL")}
                   </small>
                 </span>
-                {p.submissions.length > 0 && (
+                {(p.submissionCount ?? p.submissions?.length ?? 0) > 0 && (
                   <span className="badge">Brief przekazany</span>
                 )}
                 <Icon name="ArrowRight" />
               </button>
             ))}
             {!projects.length && (
-              <p className="empty-inline">Nie ma jeszcze projektów.</p>
+              <p className="empty-inline">{filter ? 'Brak pasujących projektów.' : 'Nie ma jeszcze projektów.'}</p>
             )}
           </div>
+          {(page > 1 || hasMore) && <div className="row spread">
+            <button className="outline" disabled={loadingList || page === 1} onClick={() => refreshProjects(filter,page-1).catch(report)}>Poprzednia</button>
+            <span>Strona {page}</span>
+            <button className="outline" disabled={loadingList || !hasMore} onClick={() => refreshProjects(filter,page+1).catch(report)}>Następna</button>
+          </div>}
           <p className="small muted">
             Widzisz swoje projekty oraz projekty udostępnione Twojemu kontu.
             Współpracowników dodasz w panelu. Dostęp administratorom Delitech nadaje właściciel w ustawieniach danego projektu.

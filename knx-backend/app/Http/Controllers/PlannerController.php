@@ -23,7 +23,7 @@ class PlannerController extends Controller
     {
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
-            'account-logo' => 'PUT',
+            'account-logo' => 'PUT', 'account-studio' => 'PUT', 'restore' => 'POST',
             'project-access' => 'GET', 'set-project-access' => 'PUT',
             'training' => 'POST', 'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
@@ -32,20 +32,94 @@ class PlannerController extends Controller
 
         return match ($action) {
             'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role'),
-                'trainingStep' => $r->user()->planner_training_step],
+                'trainingStep' => $r->user()->planner_training_step, 'studioDefaults' => $r->user()->planner_studio ?? []],
             'training' => $this->training($r),
             'account-logo' => $this->updateAccountLogo($r),
-            'projects' => ['projects' => Project::accessibleTo($r->user())->latest('updated_at')->limit(200)->get()->map(fn ($p) => collect($p->toPlanner())->only(['id', 'name', 'studio', 'revision', 'updatedAt', 'submissions']))],
+            'projects' => $this->projects($r),
+            'account-studio' => $this->updateStudio($r),
+            'restore' => $this->restore($r),
             'project' => ['project' => $this->project($r, $r->query('id'))->toPlanner()],
             'project-access' => $this->project($r, $r->query('id'))->plannerAccess($r->user()),
             'set-project-access' => $this->setProjectAccess($r),
             'save' => $this->save($r), 'upload' => $this->upload($r), 'file' => $this->file($r),
             'remove-file' => $this->detach($r), 'submit' => $this->submit($r),
             'submission' => $this->submission($r), 'logout' => $this->logout($r),
-            'revisions' => ['revisions' => $this->project($r, $r->query('project'))->revisions()->latest('revision')->get(['revision', 'created_at', 'author_id'])],
+            'revisions' => ['revisions' => $this->project($r, $r->query('project'))->revisions()->leftJoin('users', 'users.id', '=', 'project_revisions.author_id')
+                ->latest('revision')->get(['revision', 'project_revisions.created_at', 'author_id', 'users.name as author'])],
             'revision' => $this->revision($r),
             'feedback' => $this->feedback($r),
         };
+    }
+
+    private function projects(Request $request): array
+    {
+        $params = $request->validate(['q' => ['nullable', 'string', 'max:180'], 'page' => ['sometimes', 'integer', 'between:1,100000']]);
+        $query = Project::accessibleTo($request->user())
+            ->select(['id', 'name', 'studio', 'revision', 'updated_at'])->withCount('submissions');
+        $term = trim($params['q'] ?? '');
+        if ($term !== '') {
+            $like = '%'.strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn ($q) => $q->whereRaw("name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("studio LIKE ? ESCAPE '!'", [$like]));
+        }
+        // Older open editor tabs use the submission list instead of the count.
+        if (! $request->boolean('summary')) {
+            $query->with(['submissions' => fn ($q) => $q->select(['project_id', 'id', 'revision', 'created_at'])->oldest()]);
+        }
+        $page = $query->latest('updated_at')->orderBy('id')->simplePaginate(24);
+
+        return ['projects' => $page->getCollection()->map(fn ($p) => [
+            'id' => $p->id, 'name' => $p->name, 'studio' => $p->studio, 'revision' => $p->revision,
+            'updatedAt' => $p->updated_at->toIso8601String(), 'submissionCount' => (int) $p->submissions_count,
+            ...($p->relationLoaded('submissions') ? ['submissions' => $p->submissions->map(fn ($s) => [
+                'id' => $s->id, 'revision' => $s->revision, 'createdAt' => $s->created_at->toIso8601String(),
+            ])] : []),
+        ]), 'hasMore' => $page->hasMorePages(), 'page' => $page->currentPage()];
+    }
+
+    private function updateStudio(Request $request): array
+    {
+        abort_unless($request->isJson() && strlen($request->getContent()) <= 5000, 422);
+        $fields = $request->validate([
+            'studio' => ['present', 'nullable', 'string', 'max:180'],
+            'contact' => ['present', 'nullable', 'string', 'max:180'],
+            'email' => ['present', 'nullable', 'email', 'max:180'],
+            'copy' => ['present', 'array', 'list', 'max:3'],
+            'copy.*' => ['string', 'distinct', Rule::in(['studio', 'contact', 'email'])],
+        ]);
+        $user = $request->user();
+        $user->planner_studio = $fields;
+        $user->saveOrFail();
+
+        return ['saved' => true];
+    }
+
+    private function restore(Request $request): array
+    {
+        $input = $request->validate(['version' => ['required', 'integer', 'min:1'], 'revision' => ['required', 'integer', 'min:1']]);
+
+        return DB::transaction(function () use ($request, $input) {
+            $project = $this->project($request, $request->input('project'), true);
+            $this->assertRevision($project, $input['revision']);
+            abort_unless($input['version'] < $project->revision, 422);
+            $snapshot = $project->revisions()->where('revision', $input['version'])->firstOrFail()->payload;
+            $files = $project->documents()->where('active', true)->get()->keyBy('id');
+            foreach ($snapshot['attachments'] ?? [] as $attachment) {
+                $file = $files->get($attachment['id']);
+                abort_unless($file && Storage::disk('local')->exists($file->path), 422, 'Brakuje załącznika z tej wersji. Projekt pozostał bez zmian.');
+            }
+            $snapshot['attachments'] = $project->documentList();
+            $snapshot['submissions'] = [];
+            $snapshot['revision'] = $project->revision;
+            foreach (['nextHomeNumber', 'nextAccessPointNumber', 'nextCameraNumber', 'nextPointNumber', 'nextCircuitNumber'] as $field) {
+                if (isset($project->payload[$field]) && ($field !== 'nextHomeNumber' || isset($snapshot['homeDevices']))) {
+                    $snapshot[$field] = max($snapshot[$field] ?? 0, $project->payload[$field]);
+                }
+            }
+            abort_if(strlen(json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) > 999900, 413);
+            $this->applyPayload($project, $snapshot);
+
+            return $this->record($project, $request->user());
+        });
     }
 
     /** @return array{saved: bool} */
@@ -195,14 +269,19 @@ class PlannerController extends Controller
             // Attachment identities and immutable submissions are always server-owned.
             $data['attachments'] = $p->exists ? $p->documentList() : [];
             $data['submissions'] = [];
-            ProjectPayload::validate($data, $p->payload['points'] ?? []);
-            $p->name = trim($data['name']);
-            $p->studio = $data['studio'];
-            $p->payload = collect($data)->except(['attachments', 'submissions', 'owner_id', 'revision', 'updatedAt',
-                'backoffice_shared_at', 'backoffice_access_version', 'backofficeAccess', 'projectAccess', 'members', 'ownerId'])->all();
+            $this->applyPayload($p, $data);
 
             return $this->record($p, $r->user());
         });
+    }
+
+    private function applyPayload(Project $p, array $data): void
+    {
+        ProjectPayload::validate($data, $p->payload['points'] ?? []);
+        $p->name = trim($data['name']);
+        $p->studio = $data['studio'];
+        $p->payload = collect($data)->except(['attachments', 'submissions', 'owner_id', 'revision', 'updatedAt',
+            'backoffice_shared_at', 'backoffice_access_version', 'backofficeAccess', 'projectAccess', 'members', 'ownerId'])->all();
     }
 
     private function upload(Request $r): array

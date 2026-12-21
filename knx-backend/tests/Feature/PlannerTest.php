@@ -1239,4 +1239,80 @@ class PlannerTest extends TestCase
             'scene room is an array' => ['scenes.0.roomId', []],
         ];
     }
+
+    public function test_studio_profile_is_private_and_applies_only_to_selected_draft_fields(): void
+    {
+        $p = $this->createProject();
+        $headers = ['X-CSRF-Token' => $this->token];
+        $profile = ['studio' => 'Projekt', 'contact' => 'Anna', 'email' => 'test@example.org', 'copy' => ['studio', 'email']];
+        $this->putJson('/api?api=account-studio', $profile, $headers)->assertOk()->assertJsonPath('saved', true);
+        $this->putJson('/api?api=account-studio', [...$profile, 'email' => 'niepoprawny', 'copy' => ['role']], $headers)->assertUnprocessable();
+        $this->getJson('/api?api=session')->assertOk()->assertJsonPath('studioDefaults.copy', ['studio', 'email']);
+        $this->assertSame('Projekt', $this->owner->fresh()->planner_studio['studio']);
+        $this->getJson('/api?api=project&id='.$p['id'])->assertJsonPath('project.studio', $p['studio']);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
+        $this->actingAs($other)->getJson('/api?api=session')->assertJsonPath('studioDefaults', []);
+    }
+
+    public function test_paginated_search_returns_only_authorized_metadata_and_handles_literal_wildcards(): void
+    {
+        $p = $this->createProject();
+        $project = Project::findOrFail($p['id']);
+        for ($i = 1; $i <= 24; $i++) {
+            $copy = $project->replicate();
+            $copy->id = (string) Str::uuid();
+            $copy->studio = 'Pokój '.$i.'%';
+            $copy->save();
+        }
+        $this->getJson('/api?api=projects&summary=1')->assertOk()->assertJsonMissingPath('projects.0.submissions')->assertJsonCount(24, 'projects')->assertJsonPath('hasMore', true)
+            ->assertJsonMissingPath('projects.0.payload')->assertJsonMissingPath('projects.0.attachments')->assertJsonPath('projects.0.submissionCount', 0);
+        $this->getJson('/api?api=projects&page=2')->assertJsonCount(1, 'projects')->assertJsonPath('hasMore', false);
+        $this->getJson('/api?api=projects&q=Pok%C3%B3j%201%25')->assertJsonCount(1, 'projects')->assertJsonPath('projects.0.studio', 'Pokój 1%');
+        $this->actingAs(User::factory()->create(['active' => true, 'role' => 'admin']))
+            ->getJson('/api?api=projects&q=Pok%C3%B3j')->assertJsonCount(0, 'projects');
+    }
+
+    public function test_restore_is_an_authorized_new_revision_and_never_replaces_sent_briefs(): void
+    {
+        $p = $this->createProject();
+        $original = $p['name'];
+        $headers = ['X-CSRF-Token' => $this->token];
+        $p['name'] = 'Zmiana';
+        $p = $this->save($p)->assertOk()->json('project');
+        $id = (string) Str::uuid();
+        $this->postJson('/api?api=submit', ['id' => $p['id'], 'revision' => 2, 'submissionId' => $id, 'consent' => true], $headers)->assertOk();
+        $this->getJson('/api?api=revisions&project='.$p['id'])->assertOk()->assertJsonPath('revisions.0.author', $this->owner->name);
+        $body = ['project' => $p['id'], 'version' => 1, 'revision' => 3];
+        $this->postJson('/api?api=restore', [...$body, 'revision' => 2], $headers)->assertConflict();
+        $this->actingAs(User::factory()->create(['active' => true, 'role' => 'admin']))
+            ->postJson('/api?api=restore', $body, $headers)->assertNotFound();
+        $this->actingAs($this->owner)->postJson('/api?api=restore', $body, $headers)->assertOk()
+            ->assertJsonPath('project.name', $original)->assertJsonPath('project.revision', 4)->assertJsonPath('project.submissions.0.id', $id);
+        $this->getJson('/api?api=submission&project='.$p['id'].'&id='.$id)->assertJsonPath('project.name', 'Zmiana');
+        $this->assertDatabaseCount('project_revisions', 4);
+    }
+
+    public function test_restoring_a_missing_pdf_is_blocked_without_a_new_revision(): void
+    {
+        $p = $this->createProject();
+        Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'rzut.pdf', 'mime' => 'application/pdf', 'size' => 12, 'path' => 'missing.pdf']);
+        $p = $this->save($p)->assertOk()->json('project');
+        $p['name'] = 'Wersja 3';
+        $this->save($p)->assertOk();
+        $this->postJson('/api?api=restore', ['project' => $p['id'], 'version' => 2, 'revision' => 3], ['X-CSRF-Token' => $this->token])->assertUnprocessable();
+        $this->assertDatabaseHas('projects', ['id' => $p['id'], 'name' => 'Wersja 3', 'revision' => 3]);
+    }
+
+    public function test_spare_keys_and_explicit_exceptions_cannot_contradict_assignments(): void
+    {
+        $p = $this->payload();
+        $p['points'][0]['bindings'][0]['reserved'] = true;
+        $p['points'][0]['bindings'][0]['target'] = $p['rooms'][0]['circuits'][0]['id'];
+        $this->save($p)->assertUnprocessable();
+        $p['points'][0]['bindings'][0]['target'] = '';
+        unset($p['points'][0]['bindings'][0]['hold']);
+        $p['rooms'][0]['circuits'][0]['offPlan'] = true;
+        $this->save($p)->assertOk()->assertJsonPath('project.points.0.bindings.0.reserved', true)
+            ->assertJsonPath('project.rooms.0.circuits.0.offPlan', true);
+    }
 }

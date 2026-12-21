@@ -83,15 +83,19 @@ test('a detector or read-only integration counts without a writable circuit, sce
   assert.deepEqual(progress(home, 1), [[1, 1], [1, 1]]);
 });
 
-test('controls count each point once and recognise holds and extra commands without counting unused keys', () => {
+test('controls count a point only when every key has assignments or is explicitly reserved', () => {
   const { p, room, light } = fixture();
   const first = newPoint(room.id), second = newPoint(room.id);
   p.points.push(first, second);
   assert.deepEqual(progress(p, 2).slice(-2), [[0, 2], [0, 2]]);
   first.bindings[0].hold = { target: light.id, action: 'Do ustalenia' };
+  assert.deepEqual(progress(p, 2).slice(-2), [[0, 2], [0, 2]]);
+  first.bindings[0].target = light.id;
+  first.bindings[1].target = light.id;
+  first.bindings.slice(2).forEach(b=>b.reserved=true);
+  second.bindings.slice(1).forEach(b=>b.reserved=true);
   assert.deepEqual(progress(p, 2).slice(-2), [[1, 2], [0, 2]]);
   first.bindings[0].hold.action = 'Włącz';
-  first.bindings[1].target = light.id;
   assert.deepEqual(progress(p, 2).slice(-2), [[1, 2], [1, 2]]);
   const lamp = { ...newCircuit('Oświetlenie'), name: 'Kinkiet' };
   room.circuits.push(lamp);
@@ -113,6 +117,7 @@ test('a scene target needs a working action and cannot complete itself by recurs
   p.points.push(point);
   const launch = { target: scene.id, action: 'Uruchom scenę' };
   Object.assign(point.bindings[0], launch);
+  point.bindings.slice(1).forEach(b=>b.reserved=true);
   assert.deepEqual(progress(p, 2).slice(-2), [[1, 1], [0, 1]]);
   scene.actions.push({ id: 'loop', ...launch });
   assert.deepEqual(progress(p, 1).at(-1), [0, 1]);

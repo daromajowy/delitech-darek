@@ -42,8 +42,10 @@ export async function request<T>(
     throw new ApiError(data.error || data.message || "Błąd połączenia.", response.status);
   return data as T;
 }
+export type StudioField = 'studio' | 'contact' | 'email';
+export type StudioDefaults = Partial<Record<StudioField, string>> & { copy?: StudioField[] };
 export async function session() {
-  const result = await request<{ csrf: string; workspace: string; user?: {role: string}; trainingStep?: number | null }>("session");
+  const result = await request<{ csrf: string; workspace: string; studioDefaults?: StudioDefaults; user?: {role: string}; trainingStep?: number | null }>("session");
   csrf = result.csrf;
   return result;
 }

@@ -111,9 +111,15 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
               <Icon name="Network" size={16}/>Sprawdź scenę · {project.scenes.find(s => s.id === key.target)?.name}
             </button>}
           <details className="flow-details touch-functions" open={!key && !touch} key={`functions-${point.id}-${touch}`}><summary>{touch ? `Wszystkie funkcje (${point.bindings.length}/32)` : 'Lista klawiszy'}<Icon name="ChevronDown" size={16}/></summary>
-            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
+            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.reserved ? 'Rezerwa' : b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
           </details>
           {key && <div className="key-editor" key={`${point.id}-${key.id}`}><h3>{isScreen(point) ? 'Funkcja' : point.sensor===ff ? 'Pole' : 'Klawisz'} {keyLabel(point, point.bindings.indexOf(key))}</h3>
+            {!key.target && !key.extra?.length && !key.hold && <label className="check long-press reserve-key">
+              <input type="checkbox" checked={!!key.reserved} onChange={e => updateKey(b => {
+                if (e.target.checked) b.reserved = true;
+                else delete b.reserved;
+              })}/><span>Rezerwa · celowo bez funkcji</span></label>}
+            {!key.reserved && <>
             {touch && <Field label="Opis na ekranie"><input value={key.label ?? ""} placeholder="Nazwa obwodu lub sceny" maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
             <KeyActions project={project} roomId={point.roomId} press={key} label="Krótkie naciśnięcie"
               preview={() => tryScene(keyPressId(point.id,key.id,false))} change={commands => updateKey(b => assignCommands(b,commands))}/>
@@ -124,7 +130,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
                 preview={() => tryScene(keyPressId(point.id,key.id,true))} change={commands => updateKey(b => { if (b.hold) assignCommands(b.hold,commands); })}/>}
               {!touch && <Field label="Nazwa / opis klawisza"><input value={key.label ?? ""} maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
               <Field label="Szczegóły działania"><textarea rows={3} value={key.notes ?? ""} maxLength={3000} onChange={e => updateKey(b => { b.notes = e.target.value; })}/></Field>
-            </details>
+            </details></>}
           </div>}
           <details className="flow-details"><summary>Dane montażowe · {point.height ?? '—'} cm<Icon name="ChevronDown" size={16}/></summary><Field label="Wysokość montażu (cm)"><NumberInput value={point.height} max={500} onChange={v => update(p => { p.height = v; })}/></Field><Field label="Status uzgodnienia"><Select value={point.status} options={["Propozycja", "Do uzgodnienia", "Zatwierdzony"]} onChange={v => update(p => { p.status = v; })}/></Field></details>
           <Field label="Uwagi do punktu"><textarea rows={2} maxLength={3000} value={point.notes} onChange={e => update(p => { p.notes = e.target.value; })}/></Field>
