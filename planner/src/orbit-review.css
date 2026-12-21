@@ -83,7 +83,7 @@
 .orbit-feedback p { font-size: 12px; }
 .orbit-feedback { justify-content: space-between; padding: 6px 0; }
 .orbit-feedback p { color: var(--muted); margin: 0; }
-.results-panel .key-initials { margin:6px 0 12px; padding-top:6px; border-top:1px solid var(--line); }
+.simulation-details .key-initials { margin:6px 0 12px; padding-top:6px; border-top:1px solid var(--line); }
 .key-initials > summary { color:var(--accent); min-height:40px; }
 .key-initials .orbit-initial { display:grid; gap:4px; margin:10px 0; font-size:12px; overflow-wrap:anywhere; }
 .key-initials select { width:100%; min-width:0; font-size:13px; }

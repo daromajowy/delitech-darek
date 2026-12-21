@@ -187,7 +187,6 @@
   .app .plan-stage > .stage-toolbar .view-switch button { padding-inline:6px; gap:4px; flex:auto; white-space:nowrap; }
   .app .plan-stage:has(> .flow-rooms), .app .orbit-workspace:has(.summary-devices:not([hidden])) { --left: clamp(235px,20vw,310px); }
   .app .plan-stage:has(> :is(.right-panel,.function-panel):not([hidden])) { --right: clamp(368px,31vw,480px); }
-  .app .orbit-workspace:has(.results-panel:not([hidden])) { --right: clamp(300px,24vw,390px); }
   .app .plan-stage > [hidden], .app .orbit-workspace > [hidden] { display:none; }
   .app .plan-stage > :is(aside,.function-panel),.app .orbit-workspace > aside {
     position:static; align-self:stretch; grid-area:right; padding:19px; margin:0 0 0 var(--gap); min-height:0; max-height:none;
@@ -486,7 +485,12 @@
   .app .simulation-strip .orbit-selection.selected { background:var(--lime); border-color:var(--lime); color:#171c0d; }
   .app .simulation-strip .orbit-selection:focus-visible { outline-offset:-3px; }
   .app .trial-actions { display:flex; align-items:center; flex-shrink:0; gap:14px; font-size:13px; color:var(--muted); }
-  .app .results-panel .orbit-actions { display:grid; gap:6px; }
+  .app .summary-devices .simulation-details {
+    flex:none; grid-column:1/-1; min-width:0; overflow-wrap:anywhere;
+    border-bottom:1px solid var(--line); margin-bottom:12px; padding-bottom:12px;
+  }
+  .app .simulation-details .orbit-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
+  .app .simulation-details .orbit-actions button { white-space:normal; font-size:12px; }
   .app .summary-devices .summary-choice-group { flex:none; min-height:auto; }
   .app .summary-devices .orbit-choices { overflow:visible; }
   .app .summary-devices .orbit-room + .orbit-room { margin-top:12px; }

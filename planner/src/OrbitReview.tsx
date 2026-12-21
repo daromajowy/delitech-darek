@@ -116,6 +116,9 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
   const sceneRow = useRef<HTMLDivElement>(null);
   useHorizontalWheel(sceneRow);
   useLayoutEffect(() => {
+    if (resultsOpen && deviceSidebar.current) deviceSidebar.current.scrollTop = 0;
+  }, [resultsOpen, deviceSidebar]);
+  useLayoutEffect(() => {
     const row = sceneRow.current;
     const tile = row?.querySelector<HTMLElement>('[aria-pressed=true]');
     if (!row || !tile) return;
@@ -214,8 +217,8 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
   const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
   return <section className="orbit-workspace" data-played={played} data-needs-initial={needsInitial} aria-label="Symulacja działania domu">
     <div className="stage-toolbar">
-      <button className="quiet" aria-expanded={devicesOpen} onClick={() => setDevicesOpen(!devicesOpen)}><Icon name="PanelTop" size={16}/>Urządzenia</button>
-      <button className="quiet" data-guide="simulation-results" aria-expanded={resultsOpen} onClick={() => setResultsOpen(!resultsOpen)}><Icon name="ListTree" size={16}/>Wynik{played && simulation.warnings.length > 0 && ` (${simulation.warnings.length})`}</button>
+      <button className="quiet" aria-expanded={devicesOpen} onClick={() => { setResultsOpen(false); setDevicesOpen(!devicesOpen); }}><Icon name="PanelTop" size={16}/>Urządzenia</button>
+      <button className="quiet" data-guide="simulation-results" aria-expanded={resultsOpen} onClick={() => { setDevicesOpen(true); setResultsOpen(!resultsOpen); }}><Icon name="ListTree" size={16}/>Wynik{played && simulation.warnings.length > 0 && ` (${simulation.warnings.length})`}</button>
       <SceneTrials project={project} selected={selected?.id} runTrials={runTrials} openDiagram={id => {
         const option = scenes.find(s => s.id === id);
         if (option) {
@@ -232,6 +235,33 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
       </div>
     </div>
     <aside hidden={!devicesOpen} ref={deviceSidebar} tabIndex={-1} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
+        {resultsOpen && <section className="simulation-details" aria-label="Szczegóły symulacji">
+          {selected && model && <>
+            <div className="orbit-feedback"><p role="status">{played
+              ? `Wypróbowano: ${selected.kind === 'sensor' ? selected.eventLabel : selected.title}.`
+              : selected.kind === 'reading' ? 'Wybierz pomiar i sprawdź odczyt.' : selected.kind === 'sensor' ? 'Wybierz zdarzenie, aby wypróbować reakcję.' : selected.kind === 'scene' ? 'Kliknij scenę na pasku, aby ją wypróbować.' : 'Kliknij klawisz na liście lub na schemacie.'}</p>
+              <button className="quiet" type="button" onClick={() => { reset(); setTrial(null); }}><Icon name="RotateCcw" size={14}/>Resetuj podgląd</button>
+            </div>
+            {!!initials.length && <details className="flow-details key-initials">
+              <summary><span>Stany początkowe ({initials.length})</span><Icon name="ChevronDown" size={15}/></summary>
+              <p className="small muted">Ustaw wartości do symulacji i ponownie naciśnij klawisz na schemacie.</p>
+              {initials.map(({direct, initialValues, temperature, value}) =>
+                <label className="orbit-initial" key={direct.id}>
+                  {direct.name}
+                  <select value={value} data-unset={!value} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
+                    <option value="">{temperature ? 'Wybierz °C' : 'Wybierz stan'}</option>
+                    {[...new Set(value ? [...initialValues, value] : initialValues)].map(option => <option key={option}>{option}</option>)}
+                  </select>
+                </label>)}
+            </details>}
+            {played && <Outcome model={model} warnings={simulation.warnings}/>}
+          </>}
+          {!selected && <p className="muted">Dodaj scenę albo urządzenie, żeby sprawdzić wynik symulacji.</p>}
+          <div className="orbit-actions">
+            <button type="button" className="quiet" onClick={openAgreements}><Icon name="FileText" size={16}/>Otwórz spis ustaleń</button>
+            <button type="button" className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i przekazanie</button>
+          </div>
+        </section>}
         {unassignedPoint && <p className="summary-point-notice" role="status">{unassignedPoint.name || unassignedPoint.code} · brak przypisanych działań.</p>}
         {!!readings.length && <ChoiceList project={project} label="Pomiary domu" items={readings} selected={selected} choose={choose} empty=""/>}
         {selected?.kind === 'reading' && <div className="home-trial" role="group" aria-label="Symulacja odczytu">
@@ -277,40 +307,12 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
           <button type="button" className="quiet" onClick={() => launch(selected)}><Play size={13}/>Sprawdź w tych warunkach</button>
         </details>}
       </div>
-      <aside className="results-panel" hidden={!resultsOpen}>
-        {selected && model && <>
-          <div className="orbit-feedback"><p role="status">{played
-            ? `Wypróbowano: ${selected.kind === 'sensor' ? selected.eventLabel : selected.title}.`
-            : selected.kind === 'reading' ? 'Wybierz pomiar i sprawdź odczyt.' : selected.kind === 'sensor' ? 'Wybierz zdarzenie, aby wypróbować reakcję.' : selected.kind === 'scene' ? 'Kliknij scenę na pasku, aby ją wypróbować.' : 'Kliknij klawisz na liście lub na schemacie.'}</p>
-            <button className="quiet" type="button" onClick={() => { reset(); setTrial(null); }}><Icon name="RotateCcw" size={14}/>Resetuj podgląd</button>
-          </div>
-          {!!initials.length && <details className="flow-details key-initials">
-            <summary><span>Stany początkowe ({initials.length})</span><Icon name="ChevronDown" size={15}/></summary>
-            <p className="small muted">Ustaw wartości do symulacji i ponownie naciśnij klawisz na schemacie.</p>
-            {initials.map(({direct, initialValues, temperature, value}) =>
-              <label className="orbit-initial" key={direct.id}>
-                {direct.name}
-                <select value={value} data-unset={!value} onChange={e => { setInitial(direct.id, e.target.value); setTrial(null); }}>
-                  <option value="">{temperature ? 'Wybierz °C' : 'Wybierz stan'}</option>
-                  {[...new Set(value ? [...initialValues, value] : initialValues)].map(option => <option key={option}>{option}</option>)}
-                </select>
-              </label>)}
-          </details>}
-          {played && <Outcome model={model} warnings={simulation.warnings}/>}
-        </>}
-        {!selected && <p className="muted">Dodaj scenę albo urządzenie, żeby sprawdzić wynik symulacji.</p>}
-        <div className="orbit-actions">
-          <button type="button" className="quiet" onClick={openAgreements}><Icon name="FileText" size={16}/>Otwórz spis ustaleń</button>
-          <button type="button" className="quiet" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Dokumentacja i przekazanie</button>
-        </div>
-      </aside>
       <footer className="simulation-strip work-strip">
         <ChoiceList tested={project.scenes} label="Sceny" items={scenes} selected={selected} choose={choose} rowRef={sceneRow} empty="Brak scen w projekcie."/>
         {selected && model && <div className="trial-actions">
           {!!simulation.scheduled?.length && <button className="outline" type="button" onClick={advance}
             title="Przewiń symulację do kolejnej zmiany światła">Przewiń +{simulation.scheduled[0].seconds} s</button>}
           <span role="status">{source?.source?.code && source.source.code + ' · '}Pomieszczenia {new Set(model.rooms.flatMap(r => r.zones ?? [r.id])).size}{model.rooms.some(r => r.zones) && ' · Urządzenia ' + model.rooms.filter(r => r.zones).length} · Działania {model.rooms.reduce((n, r) => n + r.effects.length, 0)}</span>
-          {played && !!simulation.warnings.length && <button className="quiet warning" onClick={() => setResultsOpen(true)}><Icon name="TriangleAlert" size={16}/>Uwagi ({simulation.warnings.length})</button>}
           {!played && selected.kind !== 'scene' && <button type="button" className="primary" onClick={() => launch(selected)}><Play size={16}/>Wypróbuj</button>}
         </div>}
       </footer>
