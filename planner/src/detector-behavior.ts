@@ -1,7 +1,7 @@
 import { readingPorts, homePort, readingCommand, zoneStateId, deviceAction } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
-import { blindPosition, cancelLight } from './scene-timing';
+import { awningPosition, blindPosition, cancelLight } from './scene-timing';
 import { detectorEvents, detectorKinds, lockShades, pauseClimate, restoreClimate, unlockShades } from './detector-config';
 
 export interface DetectorContext { period: 'day' | 'night'; lux: number; elapsedSeconds: number; manual: boolean }
@@ -99,7 +99,8 @@ function automationCommands(project: Project, owner: string, manual: boolean, re
       (result.controlEffects ??= {})[target] = memory.shadeLocks[target].length ? 'Pozostała blokada innego czujnika' : 'Automatyczne zamykanie odblokowane';
       result.warnings.push(`${circuit.name}: ${memory.shadeLocks[target].length ? 'pozostała blokada innego czujnika' : 'automatyczne zamykanie odblokowane'}`); return;
     }
-    if ((command.action === 'Zamknij' || Number(blindPosition(command.action)) > 0) && memory.shadeLocks[target]?.length) {
+    const partialExtension = Number(awningPosition(command.action)) > 0;
+    if ((command.action === 'Zamknij' || Number(blindPosition(command.action)) > 0 || partialExtension) && memory.shadeLocks[target]?.length) {
       result.warnings.push(`${circuit.name}: pominięto zamykanie — otwarte drzwi / okno`); return;
     }
     if (memory.paused[target]?.owners.length) { result.warnings.push(`${circuit.name}: pominięto automatykę — sterowanie wstrzymane`); return; }

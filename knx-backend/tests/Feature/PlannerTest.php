@@ -706,6 +706,37 @@ class PlannerTest extends TestCase
         $this->assertSame($p['scenes'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.scenes'));
     }
 
+    public function test_scene_slat_angle_and_position_are_independent_and_survive_reload(): void
+    {
+        $p = $this->createProject();
+        $p['rooms'][0]['circuits'][5]['kind'] = 'Osłony';
+        $p['rooms'][0]['circuits'][5]['control'] = 'Żaluzje z lamelami';
+        $p['rooms'][0]['circuits'][4]['kind'] = 'Osłony';
+        $p['rooms'][0]['circuits'][4]['control'] = 'Markiza';
+        $circuits = $p['rooms'][0]['circuits'];
+        $p['scenes'][0]['actions'] = [
+            ['id' => (string) Str::uuid(), 'target' => $circuits[5]['id'], 'action' => 'Zamknij na 63%', 'slatAngle' => 0],
+            ['id' => (string) Str::uuid(), 'target' => $circuits[4]['id'], 'action' => 'Wysuń na 75%'],
+        ];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->assertSame($p['scenes'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.scenes'));
+        $saved['scenes'][0]['actions'][0]['action'] = 'Tylko lamele';
+        $saved['scenes'][0]['actions'][0]['slatAngle'] = 90;
+        $saved = $this->save($saved)->assertOk()->json('project');
+        foreach ([-1, 91, 1.5, '30', null] as $angle) {
+            $bad = $saved;
+            $bad['scenes'][0]['actions'][0]['slatAngle'] = $angle;
+            $this->save($bad)->assertUnprocessable();
+        }
+        foreach ([[0, 'target', $circuits[0]['id']], [0, 'action', 'Stop'], [0, 'action', 'Otwórz'],
+            [0, 'action', 'Zamknij na 0%'], [1, 'action', 'Wysuń na 110%'], [1, 'slatAngle', 45]] as [$index, $key, $value]) {
+            $bad = $saved;
+            $bad['scenes'][0]['actions'][$index][$key] = $value;
+            $this->save($bad)->assertUnprocessable();
+        }
+        $this->assertSame($saved['scenes'], $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project.scenes'));
+    }
+
     public function test_multi_room_scenes_keep_rooms_actions_and_bindings_in_projects_and_revisions(): void
     {
         $p = $this->createProject();

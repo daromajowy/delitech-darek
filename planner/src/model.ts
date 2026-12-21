@@ -5,7 +5,7 @@ import { clonePointControls, ensureTouchPages, isLsTouch } from './touch-pages';
 import { assignRoomColors } from './room-colors';
 import { normalizeFloors, roomLabels } from './floors';
 import { sceneChoiceLabels } from './scene-rooms';
-import type { LightTiming } from './scene-timing';
+import { tiltOnly, type SceneSettings } from './scene-timing';
 import { detectorKinds } from './detector-config';
 import { panelFinishes } from './panel-finishes';
 import { f50Display, type JungModule, type Rockers } from './sensor-layout';
@@ -124,7 +124,7 @@ export interface Scene {
   triggers: string[];
   exception: boolean;
   notes: string;
-  actions: (Binding & LightTiming)[];
+  actions: (Binding & SceneSettings)[];
   roomId?: string;
   roomIds?: string[];
 }
@@ -515,6 +515,8 @@ export function removeTargets(p: Project, ids: string[]): Project {
     s.actions.forEach((b) => {
       if (invalid.has(b.target)) {
         b.target = "";
+        if (b.action === tiltOnly) b.action = "Do ustalenia";
+        delete b.slatAngle;
         delete b.delaySeconds;
         delete b.offAfterSeconds;
       }

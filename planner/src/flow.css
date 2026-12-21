@@ -320,6 +320,13 @@
 .level-control output { min-width: 34px; text-align: right; }
 .scene-action .level-control { margin: 0; gap: 7px; }
 .scene-action .level-control input { min-width: 0; }
+.shade-settings { grid-column:1/-1; display:grid; gap:4px; min-width:0; }
+.shade-setting { display:grid; grid-template-columns:70px minmax(0,1fr) 56px 13px; align-items:center; gap:5px; font-size:11px; }
+.app .shade-setting input { min-width:0; width:100%; min-height:30px; padding:3px; font-size:12px; }
+.app .shade-setting input[type=range] { border:none; accent-color:var(--accent); padding:0; cursor:pointer; }
+.shade-setting input[data-unset=true] { opacity:.55; }
+.shade-settings small { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; font-size:10px; min-height:24px; }
+.app .shade-settings .quiet { min-height:24px; font-size:11px; color:var(--accent); padding:2px 4px; }
 .scene-times { grid-column: 1/-1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .scene-times label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); min-width: 0; }
 .scene-times input { width: 100%; min-width: 0; min-height: 34px; font-size: 12px; padding: 6px 8px; }

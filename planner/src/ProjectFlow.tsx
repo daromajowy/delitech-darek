@@ -360,6 +360,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
     return <div className="scene-action" key={action.id}><div className="row spread"><strong>Działanie {number}</strong><Tool icon="X" label={`Usuń działanie ${number}`} onClick={() => update(s => { s.actions = s.actions.filter(a => a.id !== action.id); })}/></div><ActionField usedTargets={usedTargets} project={project} value={action} label={`Działanie ${number}`} scene roomId={roomId} change={v => update(s => {
       const current = s.actions.find(a => a.id === action.id)!;
       if (current.target !== v.target) {
+        delete current.slatAngle;
         delete current.delaySeconds;
         delete current.offAfterSeconds;
       }

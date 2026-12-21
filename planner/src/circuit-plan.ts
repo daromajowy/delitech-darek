@@ -1,5 +1,6 @@
 import { controls, newCircuit, type Category, type Circuit, type DetectorKind, type Placement, type Project, type Room } from './model';
 import { isContact } from './detector-config';
+import { isBlind, tiltOnly } from './scene-timing';
 import { roomFloor, samePlan } from './floors';
 import { roofWindow, temperatureControl } from './circuit-catalog';
 import { isRoomSensor, mountingRoom, type RoomSensor } from './home-devices';
@@ -44,11 +45,19 @@ export function createRoomCircuit(room: Room, kind: Category, control?: string):
   return item;
 }
 
-export function changeCircuitControl(room: Room, item: Circuit, control: string) {
+export function changeCircuitControl(room: Room, item: Circuit, control: string, scenes: Project['scenes'] = []) {
   const updateName = (item.kind === 'Zewnętrzne' || isIntegration(item.kind) || (item.kind === 'Osłony' && [item.control, control].includes(roofWindow))
     || (item.kind === 'Klimat' && [item.control, control].includes(temperatureControl)))
     && item.name === circuitName(room, item);
+  const hadSlats = isBlind(item);
   item.control = control;
+  if (hadSlats && !isBlind(item)) {
+    for (const scene of scenes) for (const action of scene.actions) {
+      if (action.target !== item.id) continue;
+      delete action.slatAngle;
+      if (action.action === tiltOnly) action.action = 'Do ustalenia';
+    }
+  }
   if (updateName) item.name = circuitName(room, item);
 }
 

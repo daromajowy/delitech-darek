@@ -113,6 +113,7 @@ final class ProjectPayload
         $ids = [];
         $roomIds = [];
         $targets = [];
+        $blinds = [];
         $addId = function ($id) use (&$ids) {
             self::identifier($id);
             if (isset($ids[$id])) {
@@ -163,6 +164,9 @@ final class ProjectPayload
                 $addId($c['id'] ?? null);
                 $targets[$c['id']] = true;
                 $text($c, ['name', 'kind', 'control', 'priority', 'spec']);
+                if ($c['kind'] === 'Osłony' && $c['control'] === 'Żaluzje z lamelami') {
+                    $blinds[$c['id']] = true;
+                }
             }
         }
         $circuits = $targets;
@@ -545,8 +549,15 @@ final class ProjectPayload
                         self::fail('Czas działania oświetlenia musi wynosić od 0 do 86400 sekund.');
                     }
                 }
-                if (str_starts_with($b['action'], 'Zamknij na ') && ! preg_match('/^Zamknij na (100|[1-9]?[0-9])%$/D', $b['action'])) {
-                    self::fail('Nieprawidłowa pozycja żaluzji.');
+                if (preg_match('/^(Zamknij|Wysuń) na /', $b['action']) && ! preg_match('/^(Zamknij|Wysuń) na (100|[1-9]?[0-9])%$/D', $b['action'])) {
+                    self::fail('Nieprawidłowa pozycja osłony.');
+                }
+                if (array_key_exists('slatAngle', $b) || $b['action'] === 'Tylko lamele') {
+                    $angle = $b['slatAngle'] ?? null;
+                    if (! isset($blinds[$b['target']]) || ! is_int($angle) || $angle < 0 || $angle > 90
+                        || ! preg_match('/^(Tylko lamele|Zamknij( na (100|[1-9][0-9]?)%)?)$/D', $b['action'])) {
+                        self::fail('Kąt lameli od 0° do 90° wymaga opuszczonej żaluzji.');
+                    }
                 }
                 if ($b['target'] === $s['id']) {
                     self::fail('Scena nie może uruchamiać samej siebie.');

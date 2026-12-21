@@ -4,7 +4,25 @@ import { Field, Select } from './components';
 import { type Command } from './behavior';
 import { targets, type Project } from './model';
 import { temperatureDown, temperatureUp } from './circuit-catalog';
-import { blindPosition, isBlind, lightsOff, lightsOn, maxSeconds } from './scene-timing';
+import { allowsSlats, hasShadePosition, isBlind, positionCommand, shadePosition, tiltOnly, lightsOff, lightsOn, maxSeconds } from './scene-timing';
+
+function ShadeSetting({ title, label, value, max, unit, change }: {
+  title: string; label: string; value?: number; max: number; unit: string; change: (n?: number) => void;
+}) {
+  return <div className="shade-setting" role="group" aria-label={label}>
+    <span>{title}</span>
+    <input type="range" min={0} max={max} step={1} aria-label={label}
+      aria-valuetext={value === undefined ? 'Bez ustawienia' : value + unit} data-unset={value === undefined}
+      value={value ?? 0} onChange={e => change(e.currentTarget.valueAsNumber)}/>
+    <input type="number" min={0} max={max} step={1} placeholder="—" aria-label={label + ' (' + unit + ')'}
+      value={value ?? ''} onChange={e => {
+        const input = e.currentTarget;
+        if (!input.validity.valid) return;
+        change(input.value === '' ? undefined : input.valueAsNumber);
+      }}/>
+    <span>{unit}</span>
+  </div>;
+}
 
 export function ActionField({ project, value, change, label, scene = false, detector = false, roomId, usedTargets, compact = false }: {
   usedTargets?: Set<string>;
@@ -18,9 +36,14 @@ export function ActionField({ project, value, change, label, scene = false, dete
   const c = findCircuit(project, value.target);
   const light = scene && c?.kind === 'Oświetlenie';
   const timing = light && (lightsOn(value.action) || lightsOff(value.action));
-  const position = scene && isBlind(c) ? value.action === 'Zamknij' ? '100' :
-    value.action === 'Otwórz' ? '0' : blindPosition(value.action) : undefined;
+  const shade = scene && hasShadePosition(c);
+  const awning = c?.control === 'Markiza';
+  const position = shadePosition(value.action, awning);
   const setAction = (action: string) => {
+    if (shade) {
+      const angle = action === tiltOnly ? value.slatAngle ?? 45 : allowsSlats(action) ? value.slatAngle : undefined;
+      return change({ ...value, action, slatAngle: angle });
+    }
     if (!light) return change({ ...value, action });
     change({ ...value, action,
       delaySeconds: lightsOn(action) || lightsOff(action) ? value.delaySeconds : undefined,
@@ -50,8 +73,11 @@ export function ActionField({ project, value, change, label, scene = false, dete
     }}>{(!room || !value.target) && <option value="">Do ustalenia</option>}{choices.filter(t => t.id === value.target || (allowed ? allowed.has(t.id) : !usedTargets?.has(t.id))).map(t => <option key={t.id} value={t.id}>{room?.circuits.find(c => c.id === t.id)?.name ?? t.label}</option>)}</select></Field>
     {value.target && usedTargets?.has(value.target) && <small className="field-warning">Ten cel ma kilka działań w jednej scenie. Wybierz inny obwód lub usuń powtórzenie.</small>}
     {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie">
-      {scene && isBlind(c) ? <select aria-label={`${label}: działanie`} value={value.action} onChange={e => setAction(e.currentTarget.value)}>
-        {current.map(option => <option key={option} value={option}>{blindPosition(option) !== undefined ? `Na ${blindPosition(option)}%` : option}</option>)}
+      {shade ? <select aria-label={`${label}: działanie`} value={value.action} onChange={e => setAction(e.currentTarget.value)}>
+        {current.map(option => {
+          const n = shadePosition(option, awning);
+          return <option key={option} value={option}>{n !== undefined && option.includes('%') ? n + '%' : option}</option>;
+        })}
       </select> : <Select label={`${label}: działanie`} value={value.action} options={current} onChange={setAction}/>}
     </Field>}
     {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => setAction(`${e.target.value}%`)}/><output>{value.action}</output></label>}
@@ -59,12 +85,18 @@ export function ActionField({ project, value, change, label, scene = false, dete
       {timeField('delaySeconds', lightsOff(value.action) ? 'Wyłącz po (s)' : 'Włącz po (s)')}
       {lightsOn(value.action) && timeField('offAfterSeconds', 'Czas świecenia (s)')}
     </div>}
-    {position !== undefined && <label className="level-control"><span>Zamknięcie</span>
-      <input type="range" aria-label={`${label}: zamknięcie żaluzji`} min="0" max="100" step="1"
-        value={position} aria-valuetext={`${position}% zamknięcia`} onChange={e => {
-          const n = e.currentTarget.value;
-          setAction(n === '0' ? 'Otwórz' : n === '100' ? 'Zamknij' : `Zamknij na ${n}%`);
-        }}/><output>{position}%</output></label>}
+    {shade && <div className="shade-settings">
+      <ShadeSetting title={awning ? 'Wysunięcie' : 'Zamknięcie'} label={label + (awning ? ': wysunięcie markizy' :
+        isBlind(c) ? ': zamknięcie żaluzji' : ': zamknięcie osłony')} unit="%" max={100} value={position}
+        change={n => setAction(n === undefined ? (value.slatAngle !== undefined ? tiltOnly : 'Do ustalenia') : positionCommand(n, awning))}/>
+      {isBlind(c) && <>
+        <ShadeSetting title="Kąt lameli" label={label + ': kąt lameli'} unit="°" max={90} value={value.slatAngle}
+          change={angle => change({ ...value, slatAngle: angle, action: position ? value.action : angle === undefined ? 'Do ustalenia' : tiltOnly })}/>
+        <small className="muted">0° poziomo · 90° pionowo{value.slatAngle !== undefined &&
+          <button type="button" className="quiet" onClick={() => change({ ...value, slatAngle: undefined,
+            action: value.action === tiltOnly ? 'Do ustalenia' : value.action })}>Usuń kąt</button>}</small>
+      </>}
+    </div>}
     {!!speeds.length && <div className="ventilation-actions" role="group" aria-label={`${label}: biegi wentylacji`}>
       {speeds.map(level => <button key={level} type="button" aria-pressed={value.action === level}
         onClick={() => setAction(level)}>{level}</button>)}

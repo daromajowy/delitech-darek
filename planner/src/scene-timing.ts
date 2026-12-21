@@ -1,13 +1,34 @@
 import type { Circuit } from './model';
 
 export type LightTiming = { delaySeconds?: number; offAfterSeconds?: number };
+export type SceneSettings = LightTiming & { slatAngle?: number };
+export const tiltOnly = 'Tylko lamele';
+export const hasShadePosition = (c?: Circuit) => c?.kind === 'Osłony' &&
+  ['Rolety', 'Żaluzje z lamelami', 'Zasłony', 'Markiza'].includes(c.control);
 export const maxSeconds = 86400;
 export const isBlind = (c?: Circuit) => c?.kind === 'Osłony' && c.control === 'Żaluzje z lamelami';
 export const blindPosition = (action: string) => /^Zamknij na (100|[1-9]?\d)%$/.exec(action)?.[1];
+export const awningPosition = (action: string) => /^Wysuń na (100|[1-9]?\d)%$/.exec(action)?.[1];
+export function shadePosition(action: string, awning: boolean) {
+  if (action === 'Zamknij') return awning ? 0 : 100;
+  if (action === 'Otwórz') return awning ? 100 : 0;
+  const percent = awning ? awningPosition(action) : blindPosition(action);
+  return percent === undefined ? undefined : Number(percent);
+}
+export function positionCommand(n: number, awning: boolean) {
+  if (n === 0) return awning ? 'Zamknij' : 'Otwórz';
+  if (n === 100) return awning ? 'Otwórz' : 'Zamknij';
+  return (awning ? 'Wysuń na ' : 'Zamknij na ') + n + '%';
+}
+export const allowsSlats = (action: string) => action === tiltOnly || (shadePosition(action, false) ?? 0) > 0;
 export const lightsOn = (action: string) => action === 'Włącz' || /^(100|[1-9]\d?)%$/.test(action);
 export const lightsOff = (action: string) => action === 'Wyłącz' || action === '0%';
-export function actionDescription(cmd: LightTiming & {action: string}) {
+export function actionDescription(cmd: SceneSettings & {action: string}) {
   const { action, delaySeconds, offAfterSeconds } = cmd;
+  if (cmd.slatAngle !== undefined) {
+    const tilt = 'Lamele ' + cmd.slatAngle + '°';
+    return action === tiltOnly ? tilt + ' · bez zmiany wysokości' : action + ' · ' + tilt;
+  }
   return action + (delaySeconds ? ` po ${delaySeconds} s` : '') +
     (offAfterSeconds ? ` · wyłącz po ${offAfterSeconds} s świecenia` : '');
 }

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { addControlPoint, emptyRoom, newCircuit, newProject, newScene, normalizeProject } from '../src/model';
+import { addControlPoint, emptyRoom, newCircuit, newProject, newScene, normalizeProject, removeTargets } from '../src/model';
 import { actionOptions, actionProblem, resolveKeyCommands, simulate } from '../src/behavior';
 import { simulateDetector, simulateManual } from '../src/detector-behavior';
 import { newDetectorRule, lockShades } from '../src/detector-config';
 import { addSceneRoom, removeSceneRoom, sceneRoomIds } from '../src/scene-rooms';
-import { actionDescription, advanceLights } from '../src/scene-timing';
+import { changeCircuitControl } from '../src/circuit-plan';
+import { updateSceneTrials, recordTrials } from '../src/scene-trials';
+import { actionDescription, advanceLights, tiltOnly } from '../src/scene-timing';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements } from '../src/agreements';
 import { buildXlsx } from '../src/exports';
@@ -73,7 +75,7 @@ test('light times are bounded and non-light outputs do not accept delays', () =>
   assert.equal(advanceLights(run, 4).values[light.id], 'Wyłączone');
 });
 
-test('absolute blind closure is distinct from brightness, tilt, curtains and roof windows', () => {
+test('position is specific to the shade type and independent from light brightness', () => {
   const {p, blind, light} = fixture();
   assert.ok(actionOptions(p, blind.id, true).includes('Zamknij na 50%'));
   assert.ok(!actionOptions(p, blind.id).includes('Zamknij na 50%'));
@@ -82,12 +84,74 @@ test('absolute blind closure is distinct from brightness, tilt, curtains and roo
   for (const [percent, value] of [[0, 'Otwarte'], [1, 'Zamknięcie 1%'], [100, 'Zamknięte']] as const)
     assert.equal(simulate(p, {target: blind.id, action: `Zamknij na ${percent}%`}).values[blind.id], value);
   assert.ok(actionProblem(p, {target: light.id, action:'Zamknij na 30%'}, false, true));
-  blind.control = 'Zasłony';
-  assert.ok(actionProblem(p, {target: blind.id, action:'Zamknij na 30%'}, false, true));
+  for (const control of ['Zasłony', 'Rolety']) {
+    blind.control = control;
+    assert.equal(actionProblem(p, {target: blind.id, action:'Zamknij na 30%'}, false, true), undefined);
+    assert.ok(actionOptions(p, blind.id, true).includes('Zamknij na 50%'));
+    assert.equal(simulate(p, {target:blind.id,action:'Zamknij na 37%'}).values[blind.id], 'Zamknięcie 37%');
+    assert.ok(actionProblem(p, {target: blind.id, action:'Zamknij', slatAngle:0}, false, true));
+  }
+  blind.control = 'Markiza';
+  assert.equal(simulate(p, {target:blind.id,action:'Wysuń na 75%'}).values[blind.id], 'Wysunięcie 75%');
+  for (const control of ['Markiza', 'Siłownik okna dachowego']) {
+    blind.control = control;
+    assert.ok(actionProblem(p, {target: blind.id, action:'Zamknij na 30%'}, false, true));
+    assert.ok(actionProblem(p, {target:blind.id,action:'Wysuń na 101%'}, false, true));
+  }
+});
+
+test('blind slats work independently and in a single position command, including both angle limits', () => {
+  const {p, blind, scene, start} = fixture();
+  const cmd = scene.actions[1];
+  for (const angle of [0, 35, 90]) {
+    cmd.slatAngle = angle;
+    assert.equal(simulate(p,start).values[blind.id], 'Zamknięcie 63% · Lamele ' + angle + '°');
+  }
+  for (const angle of [-1,91,1.5,NaN]) assert.ok(actionProblem(p,{...cmd,slatAngle:angle},false,true));
+  for (const action of ['Otwórz','Zamknij na 0%','Stop']) assert.ok(actionProblem(p,{...cmd,action},false,true));
+  assert.ok(actionOptions(p,blind.id,true).includes(tiltOnly));
+  assert.ok(!actionOptions(p,blind.id).includes(tiltOnly));
+  cmd.action = tiltOnly;
+  const before = {[blind.id]:'Zamknięcie 43% · Lamele 15°'};
+  assert.equal(simulate(p,start,before).values[blind.id], 'Zamknięcie 43% · Lamele 90°');
+  assert.equal(simulate(p,start).values[blind.id], 'Wysokość bez zmian · Lamele 90°');
+  const raised = simulate(p,start,{[blind.id]:'Otwarte'});
+  assert.equal(raised.values[blind.id], 'Otwarte');
+  assert.ok(raised.warnings.some(w=>w.includes('opuszczenia')));
+  assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).scenes, p.scenes);
+});
+
+test('only the edited scene needs a retest after changing the angle', () => {
+  const {p, scene} = fixture();
+  const second = {...newScene(), actions:[{...scene.actions[1],id:'second-blind'}]};
+  p.scenes.push(second);
+  recordTrials(p,[scene.id,second.id],{},100);
+  const old = structuredClone(p);
+  scene.actions[1].slatAngle=0;
+  updateSceneTrials(old,p);
+  assert.equal(scene.trial?.stale,true);
+  assert.deepEqual(p.scenes[1].trial,old.scenes[1].trial);
+});
+
+test('changing or removing a blind detaches tilt without affecting other scene settings', () => {
+  const {p, blind, scene, room} = fixture();
+  scene.actions[1].slatAngle=35;
+  const only = newScene();
+  only.actions = [{id:'only', target:blind.id, action:tiltOnly,slatAngle:30}];
+  p.scenes.push(only);
+  const removed = removeTargets(p,[blind.id]);
+  assert.equal(removed.scenes[1].actions[0].action,'Do ustalenia');
+  assert.equal(removed.scenes[0].actions[1].slatAngle,undefined);
+  changeCircuitControl(room,blind,'Rolety',p.scenes);
+  assert.equal(scene.actions[1].slatAngle, undefined);
+  assert.equal(scene.actions[1].action, 'Zamknij na 63%');
+  assert.equal(only.actions[0].action,'Do ustalenia');
+  assert.equal(scene.actions[0].delaySeconds,10);
 });
 
 test('detector scenes respect a contact lock on partial closure and still schedule lights', () => {
-  const {p, room, start, blind, light} = fixture();
+  const {p, room, start, blind, light, scene} = fixture();
+  scene.actions[1].slatAngle = 30;
   const contact = addControlPoint(p, room.id, undefined, 'window');
   const rule = newDetectorRule('opened');
   rule.actions = [{id:'lock',target:blind.id,action:lockShades},{...start,id:'scene'}];
@@ -111,6 +175,7 @@ test('room selection keeps the original scene and unaffected settings after relo
 
 test('diagram, agreements and Excel describe timed actions and exact blind positions', async () => {
   const {p, scene, start} = fixture();
+  scene.actions[1].slatAngle = 35;
   const options = orbitOptions(p);
   const diagram = orbitModel(p, options, options[0]);
   const result = orbitModel(p, options, options[0], simulate(p, start));

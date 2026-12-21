@@ -7,9 +7,9 @@ import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
 import { hasSetpoint, isExteriorHeating, isRoofWindow, setpointMin, setpointMax, temperatureDown, temperatureUp } from './circuit-catalog';
 
-import { actionDescription, blindPosition, isBlind, lightsOff, lightsOn, maxSeconds, scheduleLight, type LightQueue, type LightTiming } from './scene-timing';
+import { actionDescription, allowsSlats, awningPosition, blindPosition, hasShadePosition, isBlind, positionCommand, shadePosition, tiltOnly, lightsOff, lightsOn, maxSeconds, scheduleLight, type LightQueue, type SceneSettings } from './scene-timing';
 
-export type Command = Pick<Binding, 'target' | 'action'> & LightTiming;
+export type Command = Pick<Binding, 'target' | 'action'> & SceneSettings;
 export const isDimmable = (c: Circuit) => c.kind === 'Oświetlenie' && ['Ściemnianie', 'DALI', 'RGBW'].includes(c.control);
 export const findCircuit = (p: Project, id: string) => p.rooms.flatMap(r => r.circuits).find(c => c.id === id);
 const percentage = /^(100|[1-9]?\d)%$/;
@@ -88,7 +88,10 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
     if (!scene && !detector && hasSetpoint(c)) values.splice(2, 0, temperatureUp, temperatureDown);
   }
   else values = integrationCommands(c);
-  if (scene && isBlind(c)) values.push(...Array.from({length: 9}, (_, i) => `Zamknij na ${10 * (i + 1)}%`));
+  if (scene && hasShadePosition(c)) {
+    if (isBlind(c)) values.push(tiltOnly);
+    values.push(...Array.from({length: 9}, (_, i) => positionCommand(10 * (i + 1), c.control === 'Markiza')));
+  }
   if (detector && c.kind === 'Klimat' && c.control !== 'Wentylacja') values.push(pauseClimate, restoreClimate);
   if (detector && c.kind === 'Osłony') values.push(lockShades, unlockShades);
   return [...values, 'Do ustalenia'];
@@ -104,6 +107,13 @@ export function availableSceneCircuits(room: Room, scene: Scene) {
 
 export function actionProblem(p: Project, command: Command, detector = false, scene = false): string | undefined {
   if (!command.target) return 'Wybierz obwód lub scenę';
+  if (command.slatAngle !== undefined || command.action === tiltOnly) {
+    const angle = command.slatAngle;
+    if (!isBlind(findCircuit(p, command.target)) || !allowsSlats(command.action)) return 'Kąt lameli wymaga opuszczonej żaluzji';
+    if (angle === undefined || !Number.isInteger(angle) || angle < 0 || angle > 90) return 'Ustaw kąt lameli od 0° do 90°';
+    if (command.delaySeconds || command.offAfterSeconds) return 'Sprawdź czasy oświetlenia';
+    if (command.action === tiltOnly) return;
+  }
   if (p.scenes.some(s => s.id === command.target)) return command.action === 'Uruchom scenę' ? undefined : 'Scena wymaga polecenia „Uruchom scenę”';
   const port = homePort(p, command.target);
   if (port) {
@@ -121,7 +131,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
         [command.delaySeconds, command.offAfterSeconds].some(t => t != null && (!Number.isInteger(t) || t < 0 || t > maxSeconds)))
       return 'Sprawdź czasy oświetlenia';
   }
-  if (isBlind(c) && blindPosition(command.action) !== undefined) return;
+  if (hasShadePosition(c) && shadePosition(command.action, c.control === 'Markiza') !== undefined) return;
   if (isDimmable(c) && percentage.test(command.action)) return;
   const t = command.action.match(temperature);
   if (c.kind === 'Klimat' && c.control !== 'Wentylacja' && t && Number(t[1]) >= setpointMin && Number(t[1]) <= setpointMax) return;
@@ -242,7 +252,7 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
       case 'Otwórz': value = 'Otwarte'; break;
       case 'Zamknij': value = 'Zamknięte'; break;
       case 'Otwórz / zamknij':
-        if (!prev || !['Otwarte', 'Zamknięte'].includes(prev)) result.warnings.push(`${c.name}: ustal pozycję początkową`);
+        if (!prev || !['Otwarte', 'Zamknięte'].includes(prev.split(' · Lamele ')[0])) result.warnings.push(`${c.name}: ustal pozycję początkową`);
         else value = prev === 'Otwarte' ? 'Zamknięte' : 'Otwarte';
         break;
       case 'Stop': result.warnings.push(`${c.name}: Stop — końcowa pozycja wymaga informacji z napędu`); value = 'Zatrzymane · pozycja nieznana'; break;
@@ -268,6 +278,18 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
     }
     const position = blindPosition(cmd.action);
     if (position !== undefined) value = position === '0' ? 'Otwarte' : position === '100' ? 'Zamknięte' : `Zamknięcie ${position}%`;
+    const extension = awningPosition(cmd.action);
+    if (extension !== undefined) value = 'Wysunięcie ' + extension + '%';
+    if (cmd.slatAngle !== undefined) {
+      if (cmd.action === tiltOnly) {
+        if (prev === 'Otwarte') {
+          result.warnings.push(c.name + ': całkowicie podniesiona żaluzja wymaga najpierw opuszczenia');
+          return;
+        }
+        value = prev?.split(' · Lamele ')[0] || 'Wysokość bez zmian';
+      }
+      value += ' · Lamele ' + cmd.slatAngle + '°';
+    }
     if (value !== undefined) {
       if (c.kind === 'Oświetlenie') {
         scheduleLight(result, c.id, value, cmd);

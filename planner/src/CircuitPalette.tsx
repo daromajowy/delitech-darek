@@ -115,10 +115,10 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     (field || editor.current)?.scrollIntoView({ block: 'nearest' });
   }, [current]);
 
-  function update(fn: (c: Circuit) => void) {
+  function update(fn: (c: Circuit, p: Project) => void) {
     edit(p => {
       const row = p.rooms.find(r => r.id === room.id)?.circuits.find(c => c.id === item?.id);
-      if (row) fn(row);
+      if (row) fn(row, p);
     });
   }
 
@@ -217,7 +217,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
             {circuitChoices(kind, item.control).map(control => {
               const selected = control === item.control;
               return <button type="button" className="outline circuit-preset" key={control} data-control={control}
-                aria-pressed={selected} onClick={() => { if (!selected) update(c => changeCircuitControl(room, c, control)); }}>
+                aria-pressed={selected} onClick={() => { if (!selected) update((c, p) => changeCircuitControl(room, c, control, p.scenes)); }}>
                 <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span>{selected && <Icon name="Check" size={14}/>}
               </button>;
             })}
