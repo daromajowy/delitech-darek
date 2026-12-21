@@ -6,7 +6,7 @@ import { changeContact, detectorKinds, isContact, supportsClimateReadings } from
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
 import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
-import { categories, categoryIcon, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
+import { categories, categoryIcon, controls, removeTargets, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
 import type { CircuitTools } from './useCircuitTools';
@@ -14,7 +14,7 @@ import type { CircuitTools } from './useCircuitTools';
 type Props = { room: Room; project: Project; edit: (fn: (p: Project) => void) => void; tools: CircuitTools };
 
 function DetectorTile({ room, tools, detector, count, disabled }: Pick<Props, 'room' | 'tools'> & {
-  detector: 'window' | 'presence' | 'multi' | 'leak'; count: number; disabled: boolean;
+  detector: 'window' | 'multi' | 'leak'; count: number; disabled: boolean;
 }) {
   const source = detector === 'leak' ? roomSensorSource(room, detector) : detectorSource(room, detector);
   const label = detector === 'window' ? 'Kontaktron' : detector === 'leak' ? homeCatalog.leak.title : detectorKinds[detector].label;
@@ -59,6 +59,7 @@ function CircuitPreset({ kind, control, room, tools }: Pick<Props, 'room' | 'too
   const drag = useDraggable({ id: 'preset-' + kind + '-' + control, data: { circuit: source }, disabled: full });
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className="outline circuit-preset" data-control={control} data-dragging={drag.isDragging} disabled={full}
+    aria-current={kind === 'Klimat' && control === controls.Klimat[0] ? true : undefined}
     aria-label={'Dodaj · ' + control} title={control + '. Kliknij lub przeciągnij na rzut.'}
     onClick={() => tools.put(source, room.id)}>
     <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span><Icon name="Plus" size={13}/>
@@ -145,8 +146,6 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
         extra={kind === 'Klimat' ? readings.length - leakCount + multiCount : kind === 'Oświetlenie' ? multiCount : kind === 'Ochrona i dostęp' ? leakCount : 0}/>)}
       <DetectorTile detector="window" room={room} tools={tools} disabled={full}
         count={detectors.filter(pt => isContact(pt.detector?.kind)).length}/>
-      <DetectorTile detector="presence" room={room} tools={tools} disabled={full}
-        count={detectors.filter(pt => pt.detector?.kind === 'presence').length}/>
       <DetectorTile detector="multi" room={room} tools={tools} disabled={full} count={multiCount}/>
       <DetectorTile detector="leak" room={room} tools={tools} disabled={devicesFull} count={leakCount}/>
       <Tile kind="Pozostałe" room={room} tools={tools}/>

@@ -211,8 +211,8 @@ export const controls: Record<Category, string[]> = {
     "Do ustalenia",
   ],
   Klimat: [
-    "Ogrzewanie podłogowe",
     temperatureControl,
+    "Ogrzewanie podłogowe",
     "Klimatyzacja",
     "Wentylacja",
     "Do ustalenia",

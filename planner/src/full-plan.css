@@ -393,8 +393,8 @@
   .app .function-panel .circuit-preset span { min-width:0; }
   .app .function-panel .circuit-presets [aria-pressed] { cursor:pointer; touch-action:auto; }
   .app .function-panel .circuit-presets [aria-pressed=false]:not(:hover) { color:var(--ink); background:var(--surface); border-color:var(--line); }
-  .app .function-panel .circuit-presets [aria-pressed=true] { color:#1e280c; background:var(--lime); border-color:var(--lime); }
-  .app .function-panel .circuit-presets [aria-pressed=true] svg { color:inherit; }
+  .app .function-panel .circuit-presets :is([aria-pressed=true],[aria-current=true]) { color:#1e280c; background:var(--lime); border-color:var(--lime); }
+  .app .function-panel .circuit-presets :is([aria-pressed=true],[aria-current=true]) svg { color:inherit; }
   .app .function-panel .circuit-presets .circuit-preset:disabled { cursor:not-allowed; touch-action:auto; }
   .app .function-panel .circuit-preset[data-dragging=true] { opacity:.48; }
   .app .function-panel .circuit-preset:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

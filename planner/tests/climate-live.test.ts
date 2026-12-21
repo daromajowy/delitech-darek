@@ -3,13 +3,26 @@ import assert from 'node:assert/strict';
 import { actionOptions, actionProblem, initialStateOptions, simulate, reviewItems } from '../src/behavior';
 import { temperatureControl, temperatureDown, temperatureUp } from '../src/circuit-catalog';
 import { addControlPoint, controls, exampleProject, newProject, emptyRoom, normalizeProject, uid, newScene } from '../src/model';
-import { changeCircuitControl, createRoomCircuit } from '../src/circuit-plan';
+import { changeCircuitControl, circuitChoices, createRoomCircuit } from '../src/circuit-plan';
 import { roomChecks, setFloorPlan, updateRoomChecks } from '../src/floors';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { simulateManual, simulateReading } from '../src/detector-behavior';
 import { measurementFunctions } from '../src/home-devices';
 import { buildXlsx } from '../src/exports';
 import ExcelJS from 'exceljs';
+
+test('climate defaults to temperature control and keeps explicit choices after reopening', () => {
+  const p = newProject(), room = emptyRoom('Salon');
+  p.rooms.push(room);
+  assert.equal(circuitChoices('Klimat')[0], temperatureControl);
+  const added = createRoomCircuit(room, 'Klimat');
+  assert.equal(added.control, temperatureControl);
+  assert.equal(added.name, 'Temperatura');
+  room.circuits.push(added, createRoomCircuit(room, 'Klimat', 'Ogrzewanie podłogowe'));
+  assert.equal(createRoomCircuit(room, 'Klimat').name, 'Temperatura 2');
+  const reopened = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(reopened.rooms[0].circuits.map(c => c.control), [temperatureControl, 'Ogrzewanie podłogowe']);
+});
 
 test('three fan speeds work in scenes, keys, sensor reactions and initial states without changing thermostats', () => {
   const p = exampleProject(), room = p.rooms[0], scene = newScene();
