@@ -384,7 +384,7 @@
     box-shadow:0 0 0 1px #182020, 0 0 0 2px #fff, 0 2px 6px #11181a66;
     z-index:3;
   }
-  .app .plan-sheet :is(.circuit-pin[aria-pressed=true],.plan-marker.selected,.plan-marker[data-affected=true]) {
+  .app .plan-sheet :is(.circuit-pin[aria-pressed=true],.circuit-pin[data-affected=true],.plan-marker.selected,.plan-marker[data-affected=true]) {
     box-shadow:0 0 0 1px #182020, 0 0 0 3px var(--highlight), 0 0 0 4px #283316, 0 3px 8px #11181a55;
     z-index:3;
   }

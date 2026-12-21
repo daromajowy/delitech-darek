@@ -65,12 +65,13 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck }: {
+export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck }: {
   selectFloor?: (id: string) => void; inspectorToggle?: ReactNode; toggleFocus?: () => void; roomCheck?: ReactNode;
   dropControl?: (choice:ControlChoice, position:Placement) => void;
   drawRequest?: {roomId:string};
   panRequest?: {roomId:string};
   circuits?: CircuitTools;
+  sceneCircuitCodes?: CircuitTools['codes'];
   pinTools?: PinTools;
   project: Project; point?: Point; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean; dragging: boolean;
@@ -304,6 +305,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
   const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
+  // Scenes share the floor's pins, even before a first scene exists. Only the circuits tab supplies editing tools.
+  const codes = circuits?.codes ?? sceneCircuitCodes;
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
   useLayoutEffect(() => {
     const node = sheet.current;
@@ -317,7 +320,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
     node.querySelectorAll('.room-label, .plan-marker, .circuit-pin, .camera-handle').forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points, project.homeDevices,
-    pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, circuits?.item?.id, circuits?.sensor?.id]);
+    pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, !!sceneCircuitCodes, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : actionDescription(action)]));
@@ -345,7 +348,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const initialX = size.width / 2 - pageWidth * initialScale * (targetView?.centerX ?? 0.5);
   const initialY = size.height / 2 - pageHeight * initialScale * (targetView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
-  const circuitRooms = circuits ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
+  const circuitRooms = codes ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
   const assignedPage = samePlan(room?.planArea ?? floor?.plan, plan);
   const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer, trash.drop);
   // A new execution recentres even when it repeats the same scene after a manual pan.
@@ -519,12 +522,12 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
                 {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
               </span>;
             })}
-            {!previewScene && markers.map(pt => circuits && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
+            {markers.map(pt => codes && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
-              : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
-            {circuits && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
-              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, control: c.control, circuitId: c.id }} name={c.name} code={circuits.codes.get(c.id)!}
+              : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
+            {codes && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
+              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, control: c.control, circuitId: c.id }} name={c.name} code={codes.get(c.id)!} effect={preview.get(c.id)}
                   position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}

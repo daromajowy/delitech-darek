@@ -254,6 +254,7 @@ export function ProjectFlow(props: FlowProps) {
     <section className="stage-map">
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={step === 1 && tools === 'functions' ? circuits : undefined}
+        sceneCircuitCodes={step === 1 && tools === 'scenes' ? circuits.codes : undefined}
         selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
         toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
         floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
