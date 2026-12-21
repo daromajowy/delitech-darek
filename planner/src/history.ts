@@ -8,7 +8,7 @@ const fields = {
 const sections = {floors:'Kondygnacja',rooms:'Pokój',points:'Sterowanie',scenes:'Scena',
   integrations:'Integracja',homeDevices:'Urządzenie',attachments:'Plik'} as const;
 const names: Record<string,string> = {
-  ...fields, name:'nazwa', area:'obszar', actions:'działania', bindings:'klawisze', detector:'reakcje czujnika',
+  ...fields, trial:'wynik testu', name:'nazwa', area:'obszar', actions:'działania', bindings:'klawisze', detector:'reakcje czujnika',
   placement:'pozycja', planArea:'obrys', plan:'rzut', roomIds:'pokoje', roomId:'pokój', triggers:'wyzwalanie',
   height:'wysokość', control:'sterowanie', spec:'parametry', channels:'funkcje', frame:'ramka', finish:'wykończenie',
   offPlan:'poza rzutem', roomsConfirmed:'potwierdzenie pomieszczeń', floor:'kondygnacja', floorId:'kondygnacja',

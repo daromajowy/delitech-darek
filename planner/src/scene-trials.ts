@@ -2,27 +2,43 @@ import { findCircuit, initialStateOptions, simulate, type SimState } from './beh
 import { homePort } from './home-devices';
 import type { Project, Scene } from './model';
 
-// Keep only the dependencies reachable from this scene. A change to a different
-// receiver or an unrelated scene must not invalidate an already checked result.
-export function sceneSignature(p: Project, scene: Scene) {
-  const visited = new Set<string>();
-  const entries: unknown[] = [p.id];
-  const pending = [scene.id];
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    const nested = p.scenes.find(s => s.id === id);
-    if (nested) {
-      entries.push(nested);
-      pending.push(...nested.actions.map(a => a.target));
-    } else {
-      const room = p.rooms.find(r => r.circuits.some(c => c.id === id));
-      const port = room ? undefined : homePort(p,id);
-      entries.push([room?.name, room?.floor, room?.circuits.find(c => c.id === id), port?.device, port?.channel]);
+export function sceneDefinition({trial, ...definition}: Scene) {
+  return definition;
+}
+
+// Position, colours and the trial records themselves have no effect on a command.
+function receivers(p:Project) {
+  const values = new Map<string,unknown>();
+  for (const room of p.rooms) for (const circuit of room.circuits)
+    values.set(circuit.id, [room.id,circuit.kind,circuit.control]);
+  for (const device of p.homeDevices ?? []) for (const channel of device.channels)
+    values.set(channel.id,[device.kind,channel.key,channel.access,device.boostMinutes]);
+  return values;
+}
+
+export function sceneSignature(p: Project, scene: Scene, targets = receivers(p)) {
+  return JSON.stringify([p.id,sceneDefinition(scene),scene.actions.map(a => targets.get(a.target))]);
+}
+
+// Invalidate on edit, not on reload. No serialized copy of the scene is needed.
+export function updateSceneTrials(before:Project, after:Project) {
+  if (!after.scenes.some(s => s.trial && !s.trial.stale)) return;
+  const previous = new Map(before.scenes.map(s => [s.id,s]));
+  const oldTargets = receivers(before), newTargets = receivers(after);
+  for (const scene of after.scenes) {
+    if (!scene.trial || scene.trial.stale) continue;
+    const old = previous.get(scene.id);
+    if (!old || sceneSignature(before,old,oldTargets) !== sceneSignature(after,scene,newTargets)) {
+      scene.trial.stale = true;
+      delete scene.trial.initial;
     }
   }
-  return JSON.stringify(entries);
+}
+
+export function trialStatus(scene:Scene) {
+  if (!scene.trial) return 'Bez próby';
+  if (scene.trial.stale) return 'Do ponownego testu';
+  return scene.trial.ok ? 'Bez uwag' : 'Z uwagami';
 }
 
 export function sceneTrial(p:Project, scene:Scene, initial:SimState = {}) {
@@ -46,7 +62,15 @@ export function sceneTrial(p:Project, scene:Scene, initial:SimState = {}) {
   return {targets,timeline,warnings:result.warnings,ok:!!events.length && !result.warnings.length};
 }
 
-export type TrialLog = Map<string,{signature:string;ok:boolean}>;
-export function recordTrial(log:TrialLog,p:Project,scene:Scene,ok:boolean) {
-  log.set(scene.id, {signature:sceneSignature(p,scene),ok});
+export type RunTrials = (ids:string[], initial?:SimState) => void;
+
+export function recordTrials(p:Project, ids:string[], initial:SimState, testedAt:number) {
+  const selected = new Set(ids);
+  for (const scene of p.scenes) {
+    if (!selected.has(scene.id)) continue;
+    const trial = sceneTrial(p,scene,initial);
+    const values: [string,string][] = [];
+    for (const {id} of trial.targets) if (initial[id]) values.push([id,initial[id]]);
+    scene.trial = {testedAt,ok:trial.ok,...(values.length ? {initial:values} : {})};
+  }
 }

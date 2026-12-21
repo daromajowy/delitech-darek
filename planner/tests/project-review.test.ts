@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addControlPoint, emptyRoom, issues, newCircuit, newPoint, newProject, newScene } from '../src/model';
+import { addControlPoint, emptyRoom, issues, newCircuit, newPoint, newProject, normalizeProject, newScene } from '../src/model';
 import { compareProjects } from '../src/history';
-import { sceneSignature, sceneTrial } from '../src/scene-trials';
+import { sceneSignature, sceneTrial, recordTrials, updateSceneTrials, trialStatus } from '../src/scene-trials';
 import { guideTasks } from '../src/guide-progress';
 import { reviewItems } from '../src/behavior';
 
@@ -62,4 +62,30 @@ test('project comparison highlights configuration changes and omits embedded ima
   assert.equal(lines.length,2);
   assert.ok(lines.some(l=>l.includes('parametry')));
   assert.ok(!lines.join().includes('base64'));
+});
+
+test('saved trials remain independent across edits, warnings, retests and reloading', () => {
+  const p = newProject(), room=emptyRoom('Hol'), light=newCircuit('Oświetlenie');
+  p.rooms.push(room);
+  room.circuits.push(light);
+  const a=newScene(), b=newScene(), c=newScene();
+  p.scenes.push(a,b,c);
+  for (const scene of [a,b]) scene.actions.push({id:scene.id+'a',target:light.id,action:'Włącz'});
+  recordTrials(p,[a.id,b.id,c.id],{[light.id]:'Wyłączone',other:'Pominięte'},100);
+  const next=normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(next.scenes.map(trialStatus),['Bez uwag','Bez uwag','Z uwagami']);
+  assert.deepEqual(next.scenes[0].trial?.initial,[[light.id,'Wyłączone']]);
+  next.scenes[0].actions[0].delaySeconds=15;
+  updateSceneTrials(p,next);
+  assert.deepEqual(next.scenes.map(trialStatus),['Do ponownego testu','Bez uwag','Z uwagami']);
+  assert.equal(next.scenes[0].trial?.initial,undefined);
+  const retest=structuredClone(next);
+  recordTrials(retest,[a.id],{},200);
+  updateSceneTrials(next,retest);
+  assert.deepEqual(retest.scenes.map(s=>s.trial?.testedAt),[200,100,100]);
+  assert.deepEqual(retest.scenes.map(trialStatus),['Bez uwag','Bez uwag','Z uwagami']);
+  const renamed=structuredClone(retest);
+  renamed.scenes[1].name='Zmiana';
+  updateSceneTrials(retest,renamed);
+  assert.deepEqual(renamed.scenes.map(trialStatus),['Bez uwag','Do ponownego testu','Z uwagami']);
 });

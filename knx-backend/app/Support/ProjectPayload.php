@@ -59,6 +59,11 @@ final class ProjectPayload
             'rooms.*.circuits.*.planNumber' => ['sometimes', 'integer:strict', 'between:1,999999', 'distinct'],
             'nextCircuitNumber' => ['sometimes', 'integer:strict', 'between:1,1000000'],
             'rooms.*.planArea' => ['sometimes', 'array'],
+            'scenes.*.trial' => ['sometimes', 'array:testedAt,ok,stale,initial'],
+            'scenes.*.trial.testedAt' => ['required_with:scenes.*.trial', 'integer:strict', 'between:1,8640000000000000'],
+            'scenes.*.trial.ok' => ['required_with:scenes.*.trial', 'boolean:strict'],
+            'scenes.*.trial.stale' => ['sometimes', 'boolean:strict'],
+            'scenes.*.trial.initial' => ['sometimes', 'array', 'list', 'max:1000'],
             'scenes.*.roomId' => ['sometimes', 'string'],
             'scenes.*.roomIds' => ['sometimes', 'array'],
             'points.*' => ['array'], 'points.*.bindings.*' => ['array'],
@@ -491,6 +496,24 @@ final class ProjectPayload
             }
         }
         foreach ($p['scenes'] as $s) {
+            if (isset($s['trial'])) {
+                $trial = $s['trial'];
+                if (! isset($trial['testedAt'], $trial['ok'])) {
+                    self::fail('Niepełny wynik testu sceny.');
+                }
+                $seen = [];
+                foreach ($trial['initial'] ?? [] as $pair) {
+                    if (! is_array($pair) || ! array_is_list($pair) || count($pair) !== 2
+                        || ! is_string($pair[1]) || strlen($pair[1]) > 300) {
+                        self::fail('Nieprawidłowy stan początkowy testu sceny.');
+                    }
+                    $target = self::identifier($pair[0]);
+                    if (! isset($targets[$target]) || isset($seen[$target])) {
+                        self::fail('Nieprawidłowy cel testu sceny.');
+                    }
+                    $seen[$target] = true;
+                }
+            }
             if (isset($s['roomId']) && ! isset($roomIds[$s['roomId']])) {
                 self::fail('Scena wskazuje nieistniejące pomieszczenie.');
             }

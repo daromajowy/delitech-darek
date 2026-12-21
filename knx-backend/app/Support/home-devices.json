@@ -147,7 +147,9 @@
     }
   },
   "weather": {
-    "title": "Stacja pogodowa",
+    "title": "Integracja ze stacją pogodową",
+    "scope": "project",
+    "previousTitle": "Stacja pogodowa",
     "icon": "CloudSun",
     "sector": "Ochrona i dostęp",
     "channels": {
@@ -212,7 +214,9 @@
     }
   },
   "meter": {
-    "title": "Licznik energii",
+    "title": "Integracja z licznikiem energii",
+    "scope": "project",
+    "previousTitle": "Licznik energii",
     "icon": "Gauge",
     "sector": "Energia i ładowanie",
     "channels": {
@@ -354,7 +358,9 @@
     "channels": {}
   },
   "ac": {
-    "title": "Klimatyzacja wielostrefowa",
+    "title": "Integracja z klimatyzacją wielostrefową",
+    "scope": "project",
+    "previousTitle": "Klimatyzacja wielostrefowa",
     "icon": "AirVent",
     "sector": "Klimat",
     "channels": {

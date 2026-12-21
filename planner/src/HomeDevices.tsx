@@ -8,7 +8,7 @@ import { sceneChoiceLabels } from './scene-rooms';
 import { roomFloor } from './floors';
 import { RoomSelect } from './DeviceRoomField';
 import { accessNames, addHomeDevice, assignMountingRoom, mountingRoom, retainMountingPosition, canRead, canWrite, connectionOptions, defaultRule, homeCatalog,
-  measurementFunctions, readingDestination, setupBoost, homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, homeKinds, roomKinds, integrationKind,
+  measurementFunctions, readingDestination, setupBoost, homeName, homePorts, homeQuestions, isMeter, portInUse, ruleText, zoneName, projectIntegrations, integrationKind,
   hasLegacyRooms, projectWide, isIntegration, isRoomSensor, legacyKind, moveIntegrationToProject, readingPorts, setReadingRule, type ReadingPort,
   type HomeDevice, type HomeKind, type HomePort, type ReadingRule, type Access } from './home-devices';
 import './home-devices.css';
@@ -261,7 +261,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
 const tileLabels: Partial<Record<HomeKind,string>> = {
   heatPump: 'Pompa ciepła', ventilation: 'Rekuperacja', solar: 'Fotowoltaika', storage: 'Magazyn energii',
   charger: 'Ładowarka EV', circulation: 'Cyrkulacja CWU', alarm: 'Alarm', monitoring: 'Monitoring',
-  lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', ac: 'Klimatyzacja',
+  lan: 'Sieć LAN', wifi: 'Sieć Wi‑Fi', weather: 'Stacja pogodowa', meter: 'Licznik energii', ac: 'Klimatyzacja',
 };
 
 export function HomeDevicesPanel({project, room, edit, selected, select, place, pinTools}: {
@@ -284,9 +284,8 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
   };
   const tile = (kind: HomeKind) => {
     const spec = homeCatalog[kind];
-    const existing = listed.find(d => d.kind === kind && (integrationKind(kind) || mountingRoom(project,d)?.id === room?.id))
-      ?? listed.find(d => d.kind === kind);
-    const action = existing ? 'W projekcie · Otwórz · ' : integrationKind(kind) ? 'Dodaj · ' : 'Dodaj urządzenie · ';
+    const existing = listed.find(d => d.kind === kind);
+    const action = existing ? 'W projekcie · Otwórz · ' : 'Dodaj · ';
     return <button type="button" className="home-tile" key={kind} data-kind={kind} data-added={!!existing}
       title={existing ? 'Otwórz · ' + homeName(existing) : spec.title} aria-label={action + spec.title}
       disabled={!existing && devices.length >= 250} onClick={() => existing ? select(existing.id) : add(kind)}>
@@ -296,17 +295,15 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
   return <aside className="right-panel flow-context home-devices" aria-label={current?.kind === 'leak' ? 'Czujnik zalania' : 'Urządzenia domu'} key={current?.id || 'devices'}>
     {current ? <>
       <HomeEditor pinTools={pinTools} key={current.id} project={project} device={current} edit={edit} place={place} close={() => select('')}/>
-      {(integrationKind(current.kind) || roomKinds.includes(current.kind)) && devices.length < 250 &&
+      {integrationKind(current.kind) && devices.length < 250 &&
         <button className="quiet full" type="button" onClick={() => add(current.kind)}>
-          <Icon name="Plus" size={15}/>{integrationKind(current.kind) ? 'Dodaj kolejną integrację tego typu' : 'Dodaj kolejne urządzenie tego typu'}
+          <Icon name="Plus" size={15}/>Dodaj kolejną integrację tego typu
         </button>}
     </> : <>
       <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{count}</span></header>
       <h4>Integracje projektu</h4>
       <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
-      <div className="home-grid integration-grid">{homeKinds.filter(integrationKind).map(tile)}</div>
-      <h4>Urządzenia i czujniki</h4>
-      <div className="home-grid room-device-grid">{roomKinds.map(tile)}</div>
+      <div className="home-grid integration-grid">{projectIntegrations.map(tile)}</div>
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
       <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>

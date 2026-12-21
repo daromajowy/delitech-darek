@@ -4,7 +4,7 @@ import { addControlPoint, detachDocument, exampleProject, newScene, normalizePro
 import { conflictingPlacements, roomFloor, setFloorPlan } from '../src/floors';
 import { accessPointRoom, accessPoints, putAccessPoint } from '../src/access-points';
 import { circuitChoices, humiditySource, multiSource, resolveCircuitDrop, roomSensorSource } from '../src/circuit-plan';
-import { homeTitle, integrationKind, moveIntegrationToProject, pointReadings, projectWide, roomKinds, setReadingRule } from '../src/home-devices';
+import { homeTitle, integrationKind, moveIntegrationToProject, pointReadings, projectWide, projectIntegrations, setReadingRule } from '../src/home-devices';
 import { addHomeDevice, assignMountingRoom, canWrite, defaultRule, homeCatalog, homeDetails, homePorts, homeQuestions, retainMountingPosition, type HomeKind } from '../src/home-devices';
 import { actionProblem, reviewItems, simulate } from '../src/behavior';
 import { simulateDetector, simulateManual, simulateReading, type DetectorSimulation } from '../src/detector-behavior';
@@ -13,23 +13,23 @@ import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements, sceneLaunchLabels } from '../src/agreements';
 import { affectedRoomIds, sceneRoomsLabel } from '../src/scene-rooms';
 
-test('the ten KNX integrations always belong to the project, even with an active room', () => {
+test('the thirteen KNX integrations always belong to the project, even with an active room', () => {
   const p = normalizeProject(exampleProject());
   const kinds = Object.keys(homeCatalog).filter(k => integrationKind(k as HomeKind)) as HomeKind[];
-  assert.deepEqual(kinds.sort(), ['alarm','charger','circulation','heatPump','lan','monitoring','solar','storage','ventilation','wifi']);
+  assert.deepEqual(kinds.sort(), ['ac','alarm','charger','circulation','heatPump','lan','meter','monitoring','solar','storage','ventilation','weather','wifi']);
   for (const kind of kinds) {
     const device = addHomeDevice(p, kind, p.rooms[0]);
     assert.ok(projectWide(device));
     assert.equal(device.locationRoomId, null);
     assert.deepEqual(device.roomIds, []);
-    assert.match(device.name, /^Integracja z /);
+    assert.match(device.name, /^Integracja ze? /);
     assert.ok(!homeQuestions(p, device).some(question => /strefy|pomieszczenie montażu/i.test(question)));
   }
   for (const port of homePorts(p).filter(o => ['alarm','monitoring'].includes(o.device.kind))) {
     assert.equal(port.field.commands, undefined);
     assert.equal(canWrite(port), false);
   }
-  assert.equal(projectAgreements(p).find(group => group.id === 'integrations')!.entries.length, 10);
+  assert.equal(projectAgreements(p).find(group => group.id === 'integrations')!.entries.length, 13);
 });
 
 test('moving an older ventilation system preserves the device ID, user text, commands and circuits', () => {
@@ -55,9 +55,9 @@ test('moving an older ventilation system preserves the device ID, user text, com
 
 test('retired items remain readable with positions and controls but cannot be chosen from the palette', () => {
   const {p, a} = planFixture();
-  assert.ok(roomKinds.includes('temperature'));
-  for (const kind of ['humidity','leak','co2','valve'] as const) {
-    assert.equal(roomKinds.includes(kind), false);
+  assert.deepEqual(projectIntegrations.slice(-3), ['weather','meter','ac']);
+  for (const kind of ['temperature','humidity','leak','co2','valve'] as const) {
+    assert.equal(projectIntegrations.includes(kind), false);
     const device = addHomeDevice(p,kind,a);
     device.channels[0].access = kind === 'valve' ? 'write' : 'read';
   }

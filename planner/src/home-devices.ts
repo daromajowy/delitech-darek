@@ -29,11 +29,15 @@ type ChannelSpec = { name: string; commands?: string[]; unit?: string; limit?: n
 type Spec = { title: string; scope?: string; previousTitle?: string; icon: string; sector: string; channels: Record<string, ChannelSpec> };
 export const homeCatalog: Record<HomeKind, Spec> = catalog;
 export const homeKinds = Object.keys(homeCatalog) as HomeKind[];
-// Historical devices stay readable and editable, but are no longer offered for new installations.
-export const roomKinds = homeKinds.filter(k => !homeCatalog[k].scope && !['humidity','leak','co2','valve'].includes(k));
 export type RoomSensor = 'humidity' | 'leak';
 export const isRoomSensor = (kind?: string): kind is RoomSensor => kind === 'humidity' || kind === 'leak';
 export const integrationKind = (kind: HomeKind) => homeCatalog[kind].scope === 'project';
+// Preserve the familiar order of the first ten tiles. Old sensors remain editable in saved projects.
+const additionalIntegrations: HomeKind[] = ['weather','meter','ac'];
+export const projectIntegrations = [
+  ...homeKinds.filter(k => integrationKind(k) && !additionalIntegrations.includes(k)),
+  ...additionalIntegrations,
+];
 export const isIntegration = (d: HomeDevice) => integrationKind(d.kind);
 // Old projects can retain explicit zones and a mounting room until the designer moves them.
 export const hasLegacyRooms = (d: HomeDevice) => isIntegration(d) && (!!d.locationRoomId || d.roomIds.length > 0);

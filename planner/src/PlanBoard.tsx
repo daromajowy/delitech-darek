@@ -22,7 +22,9 @@ import { detectorSource, roomSensorSource, isFunctionDetector } from './circuit-
 import { homeCatalog, isRoomSensor } from './home-devices';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
-import { clickPosition, closesOutline, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
+import { Magnet } from 'lucide-react';
+import { roomCursor } from './room-snap';
+import { clickPosition, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import type { CircuitTools } from './useCircuitTools';
 import './review-plan.css';
 export type { PlanReviewFocus } from './review-camera';
@@ -88,6 +90,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const [corner, setCorner] = useState<PlanVertex | null>(null);
   const [vertices, setVertices] = useState<PlanVertex[]>([]);
   const pointer = usePlanPointer(!readOnly || !!circuits || !!pinTools);
+  const [snapping,setSnapping] = useState(true);
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -198,15 +201,16 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
     saveRoomArea(polygonRoomArea(docId, pageNumber, vertices));
   }
   function undoVertex() { setVertices(points => points.slice(0, -1)); setDrawingError(''); }
-  function markRoom(x: number, y: number, touch: boolean) {
+  function markRoom(x: number, y: number, touch: boolean, free: boolean) {
     if (!roomId || !sheet.current || readOnly) return;
     const rect = sheet.current.getBoundingClientRect();
-    const pos = normalizedDrop(x, y, rect);
-    if (!pos) return;
+    const raw = normalizedDrop(x, y, rect);
+    if (!raw) return;
+    const {point:pos,closing} = roomCursor(raw,vertices,rect,touch,free ? undefined : snapAnchors);
     container.current?.focus({ preventScroll: true });
     setDrawingError('');
     if (mode === 'polygon') {
-      if (closesOutline(vertices, pos, rect, touch)) { finishPolygon(); return; }
+      if (closing) { finishPolygon(); return; }
       if (vertices.length >= MAX_ROOM_VERTICES) { setDrawingError(`Maksymalnie ${MAX_ROOM_VERTICES} narożników. Zamknij obrys lub cofnij punkt.`); return; }
       const last = vertices.at(-1);
       if (last && last.x === pos.x && last.y === pos.y) return;
@@ -309,6 +313,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const effectView = followEffects && activeFocus ? reviewCamera(markedRooms.filter(r => litRooms.has(r.id)).map(r => r.planArea!),
     markers.filter(p => litPoints.has(p.id)).map(p => p.placement!), size, pageWidth, pageHeight, fit) : undefined;
   const drawing = mode === 'room' || mode === 'polygon';
+  const snapAnchors = drawing && snapping ? markedRooms.filter(r=>r.id!==roomId).flatMap(r => roomVertices(r.planArea!)) : undefined;
   const svgPoints = (points: PlanVertex[]) => points.map(p => `${p.x * pageWidth},${p.y * pageHeight}`).join(' ');
   const positioning = !!circuits?.placing || !!pinTools?.placing;
   const aiming = mode !== 'pan' || positioning || dragging;
@@ -413,6 +418,10 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
       <span>Oznacz:</span>
       <button type="button" className={mode === 'room' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'room'} onClick={() => drawingMode('room')}><Icon name="LayoutGrid" size={17}/>Prostokąt</button>
       <button type="button" className={mode === 'polygon' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'polygon'} onClick={() => drawingMode('polygon')}><Icon name="Shapes" size={17}/>Wielokąt</button>
+      {drawing && <button type="button" className={snapping ? 'selected snap-toggle' : 'snap-toggle'} aria-pressed={snapping}
+        aria-label="Przyciąganie" title="Przyciąganie do narożników i kątów 30°, 45°, 60°, 90°. Przytrzymaj Alt, aby rysować swobodnie."
+        onClick={() => {setSnapping(v=>!v);container.current?.focus({preventScroll:true});}}>
+        <Magnet size={16} aria-hidden/>Przyciąganie</button>}
       {drawing && <div className="plan-drawing-actions">
         {mode === 'polygon' && <><button type="button" disabled={!vertices.length} onClick={undoVertex} title="Cofnij ostatni narożnik (Backspace)"><Icon name="RotateCcw" size={16}/>Cofnij</button><button type="button" className="finish-outline" disabled={vertices.length < 3} onClick={finishPolygon}><Icon name="Check" size={16}/>Zamknij obrys</button></>}
         <button type="button" onClick={() => drawingMode('pan')} title="Anuluj rysowanie (Esc)"><Icon name="X" size={16}/>Anuluj</button>
@@ -455,7 +464,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
               if (pinTools?.placing) dropIntegrationPin(pinTools.placing, x, y);
               else if (circuits?.placing) circuitDrop.placeAt(x, y);
               else if (mode === 'place' && point) place(point.id, x, y);
-              else if (drawing) markRoom(x, y, pointer.current.last?.pointerType === 'touch');
+              else if (drawing) markRoom(x, y, pointer.current.last?.pointerType === 'touch',e.altKey);
             }}>
             <canvas ref={canvas} data-plan-tone={sheetReady ? appearance.tone : undefined} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
@@ -498,7 +507,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
                 position={d.placement} room={owner} tools={circuits} scale={scale}/>;
             })}
             {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
-              vertices={vertices} corner={corner} invalid={!!drawingError}/>}
+              vertices={vertices} corner={corner} anchors={snapAnchors} invalid={!!drawingError}/>}
           </div>
         </TransformComponent>
       </TransformWrapper>}
@@ -527,7 +536,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
         <PlanToneSelect {...appearance}/>
       </div>}
     </div>
-    {!reviewMode && !readOnly && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Klikaj kolejne narożniki. Zamknij obrys pierwszym punktem lub Enter. Esc anuluje.` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
+    {!reviewMode && !readOnly && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Zamknij obrys pierwszym punktem lub Enter. ${snapping ? 'Alt · bez przyciągania.' : 'Rysowanie swobodne.'}` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
       {roomMode && !readOnly && !drawing && project.rooms.find(r => r.id === roomId)?.planArea && <button className="quiet" onClick={() => edit(p => { delete p.rooms.find(r => r.id === roomId)!.planArea; })}>Usuń oznaczenie</button>}
       {!readOnly && !roomMode && point?.placement && <button className="quiet" onClick={() => edit(p => { delete p.points.find(x => x.id === point.id)!.placement; })}><Icon name="MapPinOff" size={16}/>Usuń z rzutu</button>}
       {point && !point.placement && (!readOnly && !roomMode && page ? <button className="quiet" onClick={() => {

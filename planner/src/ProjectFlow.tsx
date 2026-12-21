@@ -20,7 +20,7 @@ import { ActionField } from './ActionField';
 import { ControlWorkspace } from './ControlWorkspace';
 import { PlanBoard } from './PlanBoard';
 import { ScenePicker } from './ScenePicker';
-import type { TrialLog } from './scene-trials';
+import { recordTrials, sceneDefinition, type RunTrials } from './scene-trials';
 import { OrbitReview } from './OrbitReview';
 import type { MarkActivity } from './guide-progress';
 import { advanceLights, cancelLight } from './scene-timing';
@@ -76,7 +76,6 @@ function RoomData({ project, room, edit, select }: { project: Project; room: Roo
 }
 
 export function ProjectFlow(props: FlowProps) {
-  const [trialLog] = useState<TrialLog>(()=>new Map());
   const { project, step, edit, roomId, setRoomId, pointId, setPointId, sceneId, setSceneId, upload, busy, go } = props;
   const [floorId, setFloorId] = useState('');
   const selectedRoom = project.rooms.find(r => r.id === roomId);
@@ -196,7 +195,7 @@ export function ProjectFlow(props: FlowProps) {
     setInspectors(previous => ({ ...previous, functions: true }));
     go(1);
   };
-  if (step >= 3) return <DndContext><ReviewStep trialLog={trialLog} key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
+  if (step >= 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
   function workOn(next: Room) {
     chooseRoom(next.id);
     if (!namedRoom(next)) {
@@ -427,9 +426,13 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
   </section>;
 }
 
-function ReviewStep({ trialLog, project, roomId, step, go, upload, busy, logoControl, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { trialLog: TrialLog; editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ edit, project, roomId, step, go, upload, busy, logoControl, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
-  const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
+  const runTrials:RunTrials = (ids, initial={}) => {
+    const time = Date.now();
+    edit(p => recordTrials(p,ids,initial,time));
+  };
+  const configuration = JSON.stringify([project.rooms, project.points, project.scenes.map(sceneDefinition), project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
   const waiting = !!simulation.scheduled?.length;
   useEffect(() => {
@@ -443,7 +446,8 @@ function ReviewStep({ trialLog, project, roomId, step, go, upload, busy, logoCon
     }, 1000);
     return () => window.clearInterval(timer);
   }, [waiting, step]);
-  const run = (commands: Parameters<typeof simulateManual>[1]) => setSimulation(previous => simulateManual(project, commands, previous));
+  const run = (commands: Parameters<typeof simulateManual>[1], initial?: DetectorSimulation['values']) =>
+    setSimulation(previous => simulateManual(project, commands, initial ? {values:initial, warnings:[], changed:[]} : previous));
   const runReading = (id: string, context: ReadingContext) =>
     setSimulation(previous => simulateReading(project, id, context, previous));
   const runDetector = (sensor: Point, event: DetectorEvent, context: DetectorContext) =>
@@ -459,7 +463,7 @@ function ReviewStep({ trialLog, project, roomId, step, go, upload, busy, logoCon
     return next;
   });
   if (step === 4) return <ProjectAgreements project={project} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
-  return <OrbitReview trialLog={trialLog} markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
+  return <OrbitReview runTrials={runTrials} markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     advance={() => setSimulation(previous => advanceLights(previous, previous.scheduled?.[0]?.seconds ?? 0))}
     renderPlan={selection => <ReviewFloorPlan roomId={roomId} project={project} selection={selection} simulation={simulation} upload={upload} busy={busy} jump={jump}/>}/>;

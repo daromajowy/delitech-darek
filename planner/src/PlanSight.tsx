@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { normalizedDrop, type PlanVertex } from './model';
-import { closesOutline } from './plan-position';
+import { roomCursor } from './room-snap';
 import './plan-sight.css';
 
 type Tracker = { last: PointerEvent | null; refresh?: () => void };
@@ -42,13 +42,14 @@ export function usePlanPointer(enabled: boolean) {
 }
 
 // Only the overlay updates on pointer movement, even on a plan with hundreds of markers.
-export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, invalid }: {
+export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, invalid }: {
   pointer: RefObject<Tracker>; sheet: RefObject<HTMLDivElement | null>;
-  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; invalid: boolean;
+  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; invalid: boolean;
 }) {
-  const [cursor, setCursor] = useState<(PlanVertex & { closing: boolean }) | null>(null);
+  const [cursor, setCursor] = useState<(PlanVertex & { closing?: boolean; hint?: string }) | null>(null);
   useLayoutEffect(() => {
     const tracker = pointer.current;
+    let free = tracker.last?.altKey ?? false;
     const refresh = () => {
       const event = tracker.last, node = sheet.current;
       if (!node || !event || (event.type === 'pointerup' && event.pointerType === 'touch') ||
@@ -58,13 +59,23 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       }
       const rect = node.getBoundingClientRect();
       const p = normalizedDrop(event.clientX, event.clientY, rect);
-      setCursor(p && { ...p, closing: closesOutline(vertices, p, rect, event.pointerType === 'touch') });
+      if (!p) { setCursor(null); return; }
+      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors);
+      setCursor({...result.point,closing:result.closing,hint:result.hint});
     };
-    tracker.refresh = refresh;
+    tracker.refresh = () => { free=tracker.last?.altKey ?? false; refresh(); };
+    const modifier = (e:KeyboardEvent) => { if (e.key==='Alt') {free=e.altKey;refresh();} };
+    window.addEventListener('keydown',modifier,true);
+    window.addEventListener('keyup',modifier,true);
     refresh();
     window.addEventListener('scroll', refresh, true);
-    return () => { delete tracker.refresh; window.removeEventListener('scroll', refresh, true); };
-  }, [pointer, sheet, scale, width, height, vertices]);
+    return () => {
+      delete tracker.refresh;
+      window.removeEventListener('scroll',refresh,true);
+      window.removeEventListener('keydown',modifier,true);
+      window.removeEventListener('keyup',modifier,true);
+    };
+  }, [pointer, sheet, scale, width, height, vertices, anchors]);
 
   const fixed = corner ? [corner] : vertices;
   const draft = corner && cursor
@@ -79,7 +90,10 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       <path className="sight-guides" d={`M-20 0H${-width * scale} M20 0H${width * scale} M0 -20V${-height * scale} M0 20V${height * scale}`}/>
       <path className="sight-edge" d="M-17 0H-3 M3 0H17 M0 -17V-3 M0 3V17"/>
       <path d="M-17 0H-3 M3 0H17 M0 -17V-3 M0 3V17"/>
-      <circle className="sight-centre" r="1.25"/>
+      {cursor.hint && <g className="snap-hint" transform={`translate(${(1-cursor.x)*width*scale<110 ? -94 : 18} ${cursor.y*height*scale<42 ? 18 : -36})`}>
+        <rect width="76" height="21" rx="5"/><text x="38" y="14" textAnchor="middle">{cursor.hint}</text>
+      </g>}
+      <circle className="sight-centre"  r="1.25"/>
       {cursor.closing && vertices.length >= 3 && <circle r="10" className="sight-close" cx={(vertices[0].x - cursor.x) * width * scale} cy={(vertices[0].y - cursor.y) * height * scale}/>}
     </g>}
   </svg>;

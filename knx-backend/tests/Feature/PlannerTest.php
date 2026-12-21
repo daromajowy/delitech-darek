@@ -643,6 +643,27 @@ class PlannerTest extends TestCase
         $this->get('/projects/'.$p['id'].'/download')->assertNotFound();
     }
 
+    public function test_scene_results_survive_reload_and_invalid_trial_data_cannot_replace_them(): void
+    {
+        $p = $this->createProject();
+        $target = $p['rooms'][0]['circuits'][0]['id'];
+        $trial = ['testedAt' => 1797800000000, 'ok' => true, 'initial' => [[$target, 'Wyłączone']]];
+        $p['scenes'][0]['trial'] = $trial;
+        $this->save($p)->assertOk();
+        $url = '/api?api=project&id='.$p['id'];
+        $saved = $this->getJson($url)->assertOk()->json('project');
+        $this->assertSame($trial, $saved['scenes'][0]['trial']);
+        foreach ([['ok' => 'tak'], ['testedAt' => -1], ['initial' => [['unknown', 'Włączone']]], ['initial' => [[$target]]], ['initial' => [[$target, 'A'], [$target, 'B']]]] as $invalid) {
+            $bad = $saved;
+            $bad['scenes'][0]['trial'] = $invalid + $trial;
+            $this->save($bad)->assertStatus(422);
+        }
+        $this->assertSame($trial, $this->getJson($url)->assertOk()->json('project.scenes.0.trial'));
+        $saved['scenes'][0]['trial'] = ['testedAt' => 1797800000001, 'ok' => false, 'stale' => true];
+        $this->save($saved)->assertOk();
+        $this->assertSame($saved['scenes'][0]['trial'], $this->getJson($url)->assertOk()->json('project.scenes.0.trial'));
+    }
+
     public function test_scene_light_times_and_blind_position_survive_reload_and_reject_invalid_updates(): void
     {
         $p = $this->createProject();

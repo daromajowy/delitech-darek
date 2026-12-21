@@ -108,7 +108,14 @@ export interface DetectorConfig {
   manualOverride: boolean;
   rules: DetectorRule[];
 }
+export interface SceneTrialResult {
+  testedAt: number;
+  ok: boolean;
+  initial?: [string, string][];
+  stale?: boolean;
+}
 export interface Scene {
+  trial?: SceneTrialResult;
   id: string;
   name: string;
   icon: string;
