@@ -20,12 +20,19 @@ function SceneTileContent({ icon, name, ordinal, scene }: {
   </>;
 }
 
-function showCard(card: HTMLElement) {
-  const viewport = card.closest<HTMLElement>('.scenes-sidebar-content');
-  if (viewport && getComputedStyle(viewport).overflowY !== 'visible') {
+function showCard(card: HTMLElement, align = true) {
+  // Narrow layouts scroll the outer panel instead of the inner list.
+  const list = card.closest<HTMLElement>('.scenes-sidebar-content');
+  const viewport = list && getComputedStyle(list).overflowY !== 'visible'
+    ? list : card.closest<HTMLElement>('.functions-scenes');
+  const smooth = align && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const behavior = smooth ? 'smooth' : 'instant';
+  if (viewport && ['auto', 'scroll'].includes(getComputedStyle(viewport).overflowY)) {
     const box = viewport.getBoundingClientRect(), item = card.getBoundingClientRect();
-    if (item.top < box.top || item.bottom > box.bottom) viewport.scrollTop += item.top - box.top - 8;
-  } else card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    if (align || item.top < box.top || item.bottom > box.bottom) {
+      viewport.scrollBy({top: item.top - box.top - 8, behavior});
+    }
+  } else card.scrollIntoView({ block: align ? 'start' : 'nearest', behavior });
 }
 
 export function ScenePicker({ project, room, configureRoom, sceneId, select, edit, renderEditor }: {
@@ -94,10 +101,10 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
       focusFrame = requestAnimationFrame(() => { if (!cancelled) { card.focus({ preventScroll: true }); showCard(card); } });
     };
     const frame = requestAnimationFrame(() => {
-      showCard(card);
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const moving = ghost.current;
       if (!transfer.fresh || !transfer.origin || reduced || !moving?.animate) { finish(); return; }
+      showCard(card, false);
       const target = card.getBoundingClientRect(), origin = transfer.origin;
       const x = target.left + 12 - origin.left, y = target.top + 6 - origin.top;
       animation = moving.animate([
@@ -111,7 +118,7 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
   }, [transfer]);
 
   return <>
-    {project.scenes.length > 0 && <div className="scene-shortcuts" role="group" aria-label="Sceny projektu">
+    {(project.scenes.length > 0 || ready) && <div className="scene-shortcuts" role="group" aria-label="Sceny projektu">
       {project.scenes.map(scene => {
         const label = labels.get(scene.id)?.trim() || 'Bez nazwy';
         // Keep the number visible even if a long scene name needs to be clipped.
@@ -122,20 +129,17 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
           <SceneTileContent scene={scene} icon={scene.icon} name={scene.name.trim() || 'Bez nazwy'} ordinal={ordinal}/>
         </button>;
       })}
+      {ready && <button type="button" className="scene-step-toggle" id={`${id}-choices-button`}
+        aria-expanded={pickerOpen} aria-controls={`${id}-choices`} title={`Dodaj scenę · ${room.name}`}
+        onClick={() => setPickerOpen(v => !v)}>
+        <Icon name="Plus" size={20}/>
+        <span>Dodaj scenę<small>Dla pomieszczenia: {room.name}</small></span>
+        <Icon name={pickerOpen ? 'ChevronUp' : 'ChevronDown'} size={16}/>
+      </button>}
     </div>}
-    {global && <button type="button" className="outline full" disabled={project.scenes.length >= 100} onClick={e => {
-      const scene = newScene(['Nowa scena', 'Sparkles', 'Dom']);
-      edit(p => p.scenes.push(scene));
-      activate(scene, true, e.currentTarget);
-    }}><Icon name="Plus" size={16}/>Dodaj scenę integracji</button>}
-    {room && !ready && !global && <div className="scene-prerequisite">
-      <p>{room.circuits.length ? 'Aby dodać scenę, ustaw obwód, którym można sterować.' : 'Najpierw dodaj obwód w pomieszczeniu „' + room.name + '”.'}</p>
-      <button className="outline full" type="button" onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
-    </div>}
-    {ready && <section className="scene-accordion-step scene-suggestions">
-      <h3><button type="button" className="scene-step-toggle" id={`${id}-choices-button`} aria-expanded={pickerOpen} aria-controls={`${id}-choices`} onClick={() => setPickerOpen(v => !v)}><Icon name="Plus" size={17}/><span>Dodaj scenę<small>{room ? `Dla pomieszczenia: ${room.name}` : 'Najpierw wybierz pomieszczenie'}</small></span><Icon name={pickerOpen ? 'ChevronUp' : 'ChevronDown'} size={17}/></button></h3>
-      <div id={`${id}-choices`} className="scene-step-body" role="region" aria-labelledby={`${id}-choices-button`} hidden={!pickerOpen}>
-        <p className="scene-guide">Kliknij propozycję. Trafi do „Twoich scen” poniżej.</p>
+    {ready && <section className="scene-accordion-step scene-suggestions" hidden={!pickerOpen}>
+      <div id={`${id}-choices`} className="scene-step-body" role="region" aria-labelledby={`${id}-choices-button`}>
+        <p className="scene-guide">Wybierz propozycję dla pomieszczenia „{room.name}” lub utwórz własną scenę.</p>
         {limit && <p className="field-warning" role="alert">{limit}</p>}
         {room && <>
           <div className="scene-ideas">{sceneIdeas.map(idea => {
@@ -158,6 +162,15 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
         </>}
       </div>
     </section>}
+    {global && <button type="button" className="outline full" disabled={project.scenes.length >= 100} onClick={e => {
+      const scene = newScene(['Nowa scena', 'Sparkles', 'Dom']);
+      edit(p => p.scenes.push(scene));
+      activate(scene, true, e.currentTarget);
+    }}><Icon name="Plus" size={16}/>Dodaj scenę integracji</button>}
+    {room && !ready && !global && <div className="scene-prerequisite">
+      <p>{room.circuits.length ? 'Aby dodać scenę, ustaw obwód, którym można sterować.' : 'Najpierw dodaj obwód w pomieszczeniu „' + room.name + '”.'}</p>
+      <button className="outline full" type="button" onClick={() => configureRoom(room.id)}><Icon name="ArrowLeft" size={15}/>Przejdź do obwodów</button>
+    </div>}
     <section className="scene-collection" aria-label="Twoje sceny">
       {!expanded && <div className="scene-collection-heading"><h3>Twoje sceny <small>({project.scenes.length})</small></h3></div>}
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>

@@ -274,7 +274,7 @@
   .app .point-nav :is(strong,.point-name) { font-size:14px; font-weight:400; }
   .app .point-nav small { font-size:12px; color:var(--muted); }
   /* Existing editors retain their field sets and independent scrolling. */
-  .app :is(.modal-head,.room-sidebar-heading,.room-add-options,.control-sidebar-heading,.scenes-sidebar-heading,.scene-step-toggle,.scene-card,.scene-room-group,.scene-card-toggle,.scene-room-toggle,.room-function-editor,.function-editor-heading,.function-summary,.flow-details,.scene-idea,.nav-entry,.key-list button,.scene-action,.integration-config) {
+  .app :is(.modal-head,.room-sidebar-heading,.room-add-options,.control-sidebar-heading,.scenes-sidebar-heading,.scene-card,.scene-room-group,.scene-card-toggle,.scene-room-toggle,.room-function-editor,.function-editor-heading,.function-summary,.flow-details,.scene-idea,.nav-entry,.key-list button,.scene-action,.integration-config) {
     background:var(--surface); color:var(--ink); border-color:var(--line);
   }
   .app :is(.inline-info,.scene-guide,.scene-symbol,.scene-room-body,.key-editor,.empty-inline,.plan-message,.scene-room-heading,.scene-room-picker) { background:var(--bg); color:var(--muted); border-color:var(--line); }
@@ -283,6 +283,11 @@
   .app .scenes-sidebar-heading .quiet { color:var(--accent); min-height:30px; padding:0; }
   .app :is(.control-sidebar-content,.scenes-sidebar-content,.room-sidebar-content) { scrollbar-width:thin; scrollbar-color:var(--thumb) transparent; overflow-y:auto; min-height:0; }
   .app .scene-shortcuts { margin-bottom:10px; }
+  .app .scene-step-toggle { background:var(--lime); color:#14180e; border:1px solid var(--lime); }
+  .app .scene-step-toggle:hover { background:#b8d84f; }
+  .app .scene-step-toggle:focus-visible { outline:2px solid #14180e; outline-offset:-4px; }
+  .app .scene-step-toggle small { color:inherit; }
+  .app .scene-card-toggle { scroll-margin-top:8px; }
   .app .functions-scenes .scene-tile > span {
     display:flex; flex:none; align-items:baseline; gap:3px; max-width:100%; font-weight:400; white-space:nowrap;
   }
@@ -466,6 +471,13 @@
   .app .results-panel .orbit-actions { display:grid; gap:6px; }
   .app .summary-devices .summary-choice-group { flex:none; min-height:auto; }
   .app .summary-devices .orbit-choices { overflow:visible; }
+  .app .summary-devices .orbit-room + .orbit-room { margin-top:12px; }
+  .app .summary-devices .orbit-room h4 {
+    display:flex; align-items:center; gap:7px; color:var(--accent); font-size:13px;
+    font-weight:500; line-height:1.35; margin:0 0 4px; padding:5px 0; overflow-wrap:anywhere;
+  }
+  .app .orbit-room h4 svg { flex:none; }
+  .app .orbit-room h4::after { content:""; height:1px; background:var(--line); flex:1; }
   .app .summary-devices .orbit-selection { min-width:0; width:100%; text-align:left; }
   .app .summary-devices .orbit-selection > span { min-width:0; overflow-wrap:anywhere; }
   .app .summary-devices .orbit-panel-preview { flex:none; max-height:none; }

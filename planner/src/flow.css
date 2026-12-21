@@ -235,14 +235,22 @@
 .functions-scenes .scene-title .scene-symbol { width: 32px; height: 32px; }
 .functions-scenes .scene-title .scene-symbol > svg { width: 21px; }
 .scene-accordion-step { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; overflow: hidden; }
-.scene-accordion-step > h3 { margin: 0; }
-.scene-step-toggle { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 52px; padding: 9px; text-align: left; font-size: 13px; }
-.scene-step-toggle[aria-expanded="true"] { background: var(--soft); }
-.scene-step-toggle > b { display: grid; place-items: center; flex-shrink: 0; width: 23px; height: 25px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); font-size: 11px; }
-.scene-step-toggle > span { flex: 1; min-width: 0; }
-.scene-step-toggle small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-weight: 400; overflow-wrap: anywhere; }
+.scene-step-toggle {
+  grid-column: span 4;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 75px; min-width: 0; padding: 8px 12px; border-radius: 8px;
+  font-size: 13px; font-weight: 600; text-align: left;
+}
+.scene-step-toggle:nth-child(4n+2) { grid-column: span 3; }
+.scene-step-toggle:nth-child(4n+3) { grid-column: span 2; }
+.scene-step-toggle > span { min-width: 0; }
+.scene-step-toggle small { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scene-step-toggle > svg { flex-shrink: 0; }
-.scene-step-toggle:disabled { opacity: .55; cursor: default; }
+.scene-step-toggle:nth-child(4n) {
+  grid-column: span 1; flex-direction: column; text-align: center;
+  font-size: 11px; line-height: 1.22; gap: 6px; padding: 8px 2px;
+}
+.scene-step-toggle:nth-child(4n) :is(small, svg:last-child) { display: none; }
 .scene-step-body { padding: 8px; }
 .scene-step-body:not([hidden]), .scene-room-body:not([hidden]) { animation: scene-panel-in .18s ease-out; }
 .functions-scenes .scene-step-body > .scene-editor { margin: 0; padding: 0; border: 0; }

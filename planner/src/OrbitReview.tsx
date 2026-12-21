@@ -16,7 +16,7 @@ import type { MarkActivity } from './guide-progress';
 import { OrbitDiagram } from './OrbitDiagram';
 import { SensorKeys } from './SensorPreview';
 import { hasSetpoint, isTemperatureStep, setpoints } from './circuit-catalog';
-import { needsInitialState, orbitCommands, orbitModel, orbitOptions, type OrbitOption, type OrbitModel } from './orbit-model';
+import { needsInitialState, orbitCommands, orbitModel, orbitOptions, orbitRoomGroups, type OrbitOption, type OrbitModel } from './orbit-model';
 import './orbit-review.css';
 
 export interface OrbitPlanSelection {
@@ -47,26 +47,31 @@ interface Props {
   renderPlan: (selection: OrbitPlanSelection) => ReactNode;
 }
 
-function ChoiceList({ tested, label, items, selected, choose, empty, inspected, rowRef }: {
-  tested?:Scene[]; label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
+function ChoiceList({ project, tested, label, items, selected, choose, empty, inspected, rowRef }: {
+  project?:Project; tested?:Scene[]; label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
   inspected?: string; rowRef?: RefObject<HTMLDivElement | null>;
 }) {
+  const groups = useMemo(() => project && orbitRoomGroups(project,items), [project,items]);
+  const renderChoice = (option: OrbitOption) => {
+    const sensor = option.kind === 'sensor';
+    const scene = option.kind === 'scene';
+    const entry = tested?.find(s => s.id === option.id);
+    const status = entry && trialStatus(entry);
+    const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
+    return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
+      data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
+      data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle + ' · ' + status : undefined} onClick={() => choose(option)}>
+      {entry?.trial && <i className="scene-test-mark" aria-label={status} data-status={status}>
+        {entry.trial.stale ? '↻' : entry.trial.ok ? '✓' : '!'}</i>}
+      <Icon name={option.icon} size={scene ? 21 : 17}/><span><strong>{scene ? option.tileTitle : option.title}</strong>{!scene && <small>{option.detail}</small>}</span>
+    </button>;
+  };
   return <section className="summary-choice-group" aria-label={label}>
     <h3>{label}</h3>
-    <div className="orbit-choices" ref={rowRef}>{items.map(option => {
-      const sensor = option.kind === 'sensor';
-      const scene = option.kind === 'scene';
-      const entry = tested?.find(s => s.id === option.id);
-      const status = entry && trialStatus(entry);
-      const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
-      return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
-        data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
-        data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle + ' · ' + status : undefined} onClick={() => choose(option)}>
-        {entry?.trial && <i className="scene-test-mark" aria-label={status} data-status={status}>
-          {entry.trial.stale ? '↻' : entry.trial.ok ? '✓' : '!'}</i>}
-        <Icon name={option.icon} size={scene ? 21 : 17}/><span><strong>{scene ? option.tileTitle : option.title}</strong>{!scene && <small>{option.detail}</small>}</span>
-      </button>;
-    })}</div>
+    {groups ? groups.map(group => <section className="orbit-room" key={group.roomId ?? null} data-room={group.roomId}>
+      <h4><Icon name={group.icon} size={15}/>{group.title}</h4>
+      <div className="orbit-choices">{group.items.map(renderChoice)}</div>
+    </section>) : <div className="orbit-choices" ref={rowRef}>{items.map(renderChoice)}</div>}
     {!items.length && <p className="summary-empty-list">{empty}</p>}
   </section>;
 }
@@ -124,11 +129,11 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
     observer.observe(row);
     return () => observer.disconnect();
   }, [selected?.id]);
-  const keys = options.filter(o => o.kind === 'key');
-  const readings = options.filter(o => o.kind === 'reading');
+  const keys = useMemo(() => options.filter(o => o.kind === 'key'), [options]);
+  const readings = useMemo(() => options.filter(o => o.kind === 'reading'), [options]);
   const [reading, setReading] = useState({ value: '', seconds: '0', manual: false });
-  const sensors = options.filter(o => o.kind === 'sensor');
-  const devices = sensors.filter(option => option.event === 'detected' || option.event === 'opened');
+  const sensors = useMemo(() => options.filter(o => o.kind === 'sensor'), [options]);
+  const devices = useMemo(() => sensors.filter(option => option.event === 'detected' || option.event === 'opened'), [sensors]);
   const events = selected?.kind === 'sensor' ? sensors.filter(o => o.pointId === selected.pointId) : [];
   const initials = selected?.kind === 'key' ? orbitCommands(selected).flatMap(cmd => {
     if (!needsInitialState(cmd.action)) return [];
@@ -228,7 +233,7 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
     </div>
     <aside hidden={!devicesOpen} ref={deviceSidebar} tabIndex={-1} className="summary-devices right-panel flow-context" aria-label="Wybór urządzenia">
         {unassignedPoint && <p className="summary-point-notice" role="status">{unassignedPoint.name || unassignedPoint.code} · brak przypisanych działań.</p>}
-        {!!readings.length && <ChoiceList label="Pomiary domu" items={readings} selected={selected} choose={choose} empty=""/>}
+        {!!readings.length && <ChoiceList project={project} label="Pomiary domu" items={readings} selected={selected} choose={choose} empty=""/>}
         {selected?.kind === 'reading' && <div className="home-trial" role="group" aria-label="Symulacja odczytu">
           <p>{ruleText(selected.port, project)}</p>
           <div className="home-pair"><Field label={'Pomiar · ' + selected.port.field.unit}>
@@ -244,8 +249,8 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
           {played && <output>{simulation.readingStatus}</output>}
           <small>Wyczyść pomiar, by sprawdzić brak odczytu.</small>
         </div>}
-        <ChoiceList label="Obwody" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak działań przypisanych do klawiszy."/>
-        <ChoiceList label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
+        <ChoiceList project={project} label="Obwody" items={keys} selected={selected} choose={choose} inspected={inspected} empty="Brak działań przypisanych do klawiszy."/>
+        <ChoiceList project={project} label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
         {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
           <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
           <SensorKeys key={panel.frame ? panel.id : panelBinding} project={project} point={panel} active={panelBinding} simulate choose={id => {

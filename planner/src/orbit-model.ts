@@ -9,7 +9,8 @@ import { roomIcon, type Binding, type Circuit, type DetectorEvent, type Detector
 import { f50Display, keyLabel, keyPosition, moduleAt } from './sensor-layout';
 import { panelKeyZones, type KeyZone } from './panel-artwork';
 import { isLsTouch, touchBindingIcon, touchPages } from './touch-pages';
-import { sceneChoiceLabels, sceneHeading, sceneRoomsLabel } from './scene-rooms';
+import { roomFloor, roomLabels } from './floors';
+import { affectedRoomIds, sceneChoiceLabels, sceneHeading, sceneRoomsLabel } from './scene-rooms';
 
 export interface OrbitSource {
   id: string;
@@ -210,6 +211,52 @@ function effectValue(circuit: Circuit, actions: Set<string>, sensor: boolean, re
 export function orbitCommands(option: OrbitOption): Command[] {
   if (option.kind === 'sensor') return option.actions;
   return option.kind === 'key' && option.commands ? option.commands : [option.command];
+}
+
+export type OrbitRoomGroup = {roomId?: string; title: string; icon: string; items: OrbitOption[]};
+
+// Only the navigation list repeats a shared gesture. The simulator still receives
+// the original command, including all its targets, exactly once.
+export function orbitRoomGroups(project: Project, options: OrbitOption[]) {
+  const labels = roomLabels(project);
+  const groups = new Map<string,OrbitRoomGroup>();
+  const floors = new Map(project.floors?.map((floor,i) => [floor.id,i]));
+  const order = (room: Room) => floors.get(roomFloor(project,room)?.id ?? '') ?? floors.size;
+  const targets = new Map<string,string[]>();
+  for (const room of [...project.rooms].sort((a,b) => order(a)-order(b))) {
+    groups.set(room.id,{roomId:room.id, title:labels.get(room.id) || 'Bez nazwy', icon:roomIcon(room.name), items:[]});
+    for (const circuit of room.circuits) targets.set(circuit.id,[room.id]);
+  }
+  const whole: OrbitRoomGroup = {title:'Cały projekt',icon:'House',items:[]};
+  const points = new Map(project.points.map(point => [point.id,point.roomId]));
+  const scenes = new Map(project.scenes.map(scene => [scene.id,scene]));
+  for (const device of project.homeDevices ?? []) {
+    const ids = device.roomIds.length ? device.roomIds : device.locationRoomId ? [device.locationRoomId] : [];
+    for (const channel of device.channels) targets.set(channel.id,ids);
+  }
+  for (const option of options) {
+    if (option.kind === 'scene') continue;
+    const source = option.pointId && points.get(option.pointId);
+    const rooms = new Set<OrbitRoomGroup>();
+    const include = (id?: string) => {
+      const room = id && groups.get(id);
+      if (room) rooms.add(room);
+    };
+    if (option.kind === 'key') {
+      for (const {target} of orbitCommands(option)) {
+        const scene = scenes.get(target);
+        if (scene && !targets.has(target)) targets.set(target,affectedRoomIds(project,scene));
+        targets.get(target)?.forEach(include);
+      }
+    } else if (option.kind === 'reading') {
+      include(option.port.roomId);
+      targets.get(option.port.id)?.forEach(include);
+    }
+    if (!rooms.size) include(source);
+    if (!rooms.size) rooms.add(whole);
+    for (const room of rooms) room.items.push(option);
+  }
+  return [...groups.values(),whole].filter(group => group.items.length);
 }
 
 export function needsInitialState(action: string) {

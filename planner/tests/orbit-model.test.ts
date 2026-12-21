@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addHomeDevice, defaultRule, homePorts } from '../src/home-devices';
 import { simulate } from '../src/behavior';
-import { addControlPoint, exampleProject, newCircuit, newScene, normalizeProject, selectSensor, targets } from '../src/model';
+import { addControlPoint, emptyRoom, newProject, exampleProject, newCircuit, newScene, normalizeProject, selectSensor, targets } from '../src/model';
 import { lockShades, newDetectorRule, pauseClimate, restoreClimate, unlockShades } from '../src/detector-config';
 import { simulateDetector, simulateManual, type DetectorContext } from '../src/detector-behavior';
-import { orbitModel, orbitOptions } from '../src/orbit-model';
+import { orbitModel, orbitOptions, orbitRoomGroups } from '../src/orbit-model';
 
 test('a multi-target key shows actual transitions and the pending command for an unknown circuit', () => {
   const project = exampleProject(), room = project.rooms[0];
@@ -243,4 +244,44 @@ test('window open and close show actual climate and shade interlock results, inc
   assert.equal(after.find(e=>e.label === shade.name)?.value,'Automatyczne zamykanie odblokowane');
   assert.equal(after.find(e=>e.label === climate.name)?.value,'21°C');
   assert.equal(simulateManual(p,assignment(shade.id,'Otwórz'),restored).controlEffects,undefined);
+});
+
+test('room groups repeat shared scenes once per destination and retain separate gestures', () => {
+  const p = newProject();
+  const a = emptyRoom('Salon','Piętro'), b = emptyRoom('Salon','Parter');
+  p.floors = [{id:'ground',name:'Parter'},{id:'first',name:'Piętro'}];
+  p.rooms.push(a,b);
+  const x = newCircuit('Oświetlenie'), y = newCircuit('Oświetlenie');
+  a.circuits.push(x); b.circuits.push(y);
+  const scene = newScene();
+  scene.roomIds = [a.id];
+  scene.actions = [{id:'b', target:y.id, action:'Włącz'}];
+  p.scenes.push(scene);
+  const key = addControlPoint(p,a.id);
+  key.bindings[0] = {id:'one',target:scene.id,action:'Uruchom scenę',extra:[{target:x.id,action:'Włącz'}]};
+  key.bindings[1] = {id:'two',target:y.id,action:'Włącz',hold:{target:y.id,action:'Wyłącz'}};
+  const options = orbitOptions(p);
+  const rooms = orbitRoomGroups(p,options);
+  assert.deepEqual(rooms.map(r=>r.title),['Salon · Parter','Salon · Piętro']);
+  assert.deepEqual(rooms.map(r=>r.items.map(o=>o.bindingId)),[['one','two','two'],['one']]);
+  assert.equal(rooms[0].items[0],rooms[1].items[0]);
+  assert.deepEqual(rooms[0].items.slice(1).map(o=>o.hold),[false,true]);
+  assert.equal(options.filter(o=>o.kind==='key').length,3);
+});
+
+test('measurements and sensors use their mounting room, unassigned entries remain visible', () => {
+  const p = newProject(), a = emptyRoom('Kuchnia');
+  p.rooms.push(a);
+  addControlPoint(p,a.id,undefined,'presence');
+  const sensor = orbitOptions(p).find(o=>o.kind==='sensor')!;
+  const meter = addHomeDevice(p,'humidity',a);
+  meter.channels[0].access = 'read';
+  const port = homePorts(p)[0], scene = newScene();
+  p.scenes.push(scene);
+  port.channel.rule = defaultRule(port,scene.id);
+  const reading = orbitOptions(p).find(o=>o.kind==='reading')!;
+  const groups = orbitRoomGroups(p,[sensor,reading,{...sensor,pointId:'missing'}]);
+  assert.deepEqual(groups.map(r=>r.title),['Kuchnia','Cały projekt']);
+  assert.deepEqual(groups[0].items,[sensor,reading]);
+  assert.deepEqual(orbitRoomGroups(p,[]),[]);
 });
