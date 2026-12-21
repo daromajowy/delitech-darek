@@ -110,7 +110,8 @@
 .plan-marker > svg { display: none; }
 .plan-status { line-height: 1.5; }
 .room-shapes { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.room-outline { fill: var(--room-fill); fill-opacity: .32; stroke: var(--room-stroke); stroke-width: 1.8; cursor: pointer; }
+.room-outline { fill: var(--room-fill); fill-opacity: .32; stroke: var(--room-stroke); stroke-width: 1.8; cursor: grab; }
+.plan-canvas:not(.placing):active, .plan-canvas:not(.placing):active .room-outline { cursor: grabbing; }
 .room-outline.selected, .room-outline:focus-visible { fill-opacity: .46; stroke-width: 3.5; outline: none; }
 .room-outline:hover { fill-opacity: .4; }
 .room-outline:focus-visible { stroke-width: 4.5; stroke-dasharray: 6 3; }

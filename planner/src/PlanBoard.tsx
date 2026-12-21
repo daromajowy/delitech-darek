@@ -100,6 +100,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
   const [size, setSize] = useState({ width: 640, height: 560 });
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
+  const panGesture = useRef({ x: 0, y: 0, moved: false });
   const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
   const lastPanRequest = useRef(panRequest);
   const pendingPan = useRef<{roomId:string; zoom:number} | undefined>(undefined);
@@ -465,7 +466,16 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
-        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle", "room-outline"], velocityDisabled: true }}
+        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle"], velocityDisabled: true }}
+        onPanningStart={({ state }) => {
+          panGesture.current = { x: state.positionX, y: state.positionY, moved: false };
+        }}
+        onPanning={({ state }) => {
+          // A moving polygon can stay under the pointer and receive a click on release.
+          const pan = panGesture.current;
+          if (Math.hypot(state.positionX - pan.x, state.positionY - pan.y) >= 4) pan.moved = true;
+        }}
+        onPinchStart={() => { panGesture.current.moved = true; }}
         doubleClick={{ disabled: true }} smooth={false} wheel={{ step: fit * 0.1 }} onTransform={ref => setScale(ref.state.scale)}
         onInit={ref => setScale(ref.state.scale)}>
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
@@ -484,7 +494,11 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, pinTools
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
               {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-drop-active={circuits?.hover === r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
-                onClick={e => { e.stopPropagation(); selectRoom?.(r.id); }} onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
+                onClick={e => {
+                  e.stopPropagation();
+                  if (!e.detail || !panGesture.current.moved) selectRoom?.(r.id);
+                }}
+                onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
             </svg>
