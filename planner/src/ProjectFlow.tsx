@@ -246,8 +246,8 @@ export function ProjectFlow(props: FlowProps) {
     {step === 1 && details && <div className="stage-toolbar">
       <div className="view-switch">
         <button data-guide="functions" aria-pressed={tools === 'functions' || !!leakEditor} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
-        <button data-guide="home" aria-pressed={tools === 'home' && !leakEditor} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
         <button data-guide="scenes" aria-pressed={tools === 'scenes'} onClick={() => setTools('scenes')}><Icon name="Clapperboard" size={16}/>Sceny</button>
+        <button data-guide="home" aria-pressed={tools === 'home' && !leakEditor} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
       </div>
     </div>}
     {review && asideOpen && <div className="stage-toolbar">{review}</div>}
