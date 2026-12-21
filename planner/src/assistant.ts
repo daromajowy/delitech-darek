@@ -51,7 +51,7 @@ const topics: Topic[] = [
   { step: 3, question: 'Czy symulacja steruje domem?',
     answer: 'Symulacja pokazuje przewidywany efekt w projekcie. Możesz zmienić warunki początkowe i powtórzyć próbę bez wysyłania poleceń do instalacji KNX.' },
   { step: 4, question: 'Jak wrócić do brakujących ustawień?',
-    answer: 'W podsumowaniu wybierz otwarte ustalenie. Projektant przeniesie Cię do odpowiedniego miejsca. Po zmianie wróć do kroku 05.' },
+    answer: 'W podsumowaniu wybierz otwarte ustalenie. Pracownia KNX przeniesie Cię do odpowiedniego miejsca. Po zmianie wróć do kroku 05.' },
   { step: 4, question: 'Jak pobrać PDF lub Excel?', to: 'documents',
     answer: 'Otwórz „Dokumentację”. PDF zawiera ustalenia i sceny, a XLSX zestawienie pomieszczeń i obwodów. Pobranie pliku nie wysyła briefu.' },
   { step: 4, question: 'Jak dodać logo pracowni?', to: 'documents',

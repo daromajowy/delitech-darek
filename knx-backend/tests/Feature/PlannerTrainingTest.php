@@ -24,8 +24,8 @@ class PlannerTrainingTest extends TestCase
 
     public function test_only_first_editor_claim_starts_training_and_progress_is_per_account(): void
     {
-        $member = User::factory()->create(['active' => true]);
-        $other = User::factory()->create(['active' => true]);
+        $member = User::factory()->withPlannerTerms()->create(['active' => true]);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true]);
         $this->actingAs($member)->getJson('/api?api=session')->assertOk()->assertJsonPath('trainingStep', null);
         $this->send($member, ['action' => 'begin'])->assertExactJson(['first' => true, 'step' => 0]);
         $this->send($member, ['action' => 'begin'])->assertExactJson(['first' => false, 'step' => 0]);
@@ -39,7 +39,7 @@ class PlannerTrainingTest extends TestCase
 
     public function test_invalid_or_unauthorised_requests_do_not_consume_first_launch(): void
     {
-        $member = User::factory()->create(['active' => true]);
+        $member = User::factory()->withPlannerTerms()->create(['active' => true]);
         $this->postJson(self::URL, ['action' => 'begin'])->assertUnauthorized();
         $this->actingAs($member)->postJson(self::URL, ['action' => 'begin'])->assertStatus(419);
         $this->getJson(self::URL)->assertStatus(405);

@@ -30,8 +30,8 @@
         @error('password')<p id="password-error" class="error" role="alert">{{ $message }}</p>@enderror
         <button type="submit">Przejdź do backoffice</button>
     </form>
-    <a class="back" href="{{ route('planner') }}">← Wróć do konfiguratora KNX</a>
-    <p class="note">To dodatkowe potwierdzenie dostępu do panelu. Możesz nadal pracować w konfiguratorze.</p>
+    <a class="back" href="{{ route('planner') }}">← Wróć do Pracowni KNX</a>
+    <p class="note">To dodatkowe potwierdzenie dostępu do panelu. Możesz nadal pracować w Pracowni KNX.</p>
 </main>
 </body>
 </html>

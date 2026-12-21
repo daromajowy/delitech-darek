@@ -83,7 +83,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     title: `Brief KNX - ${p.name}`,
     subject: "Założenia funkcjonalne automatyki",
     author: "Delitech Automatyka",
-    creator: "Projektant KNX",
+    creator: "Pracownia KNX",
   });
   const logo = `data:image/png;base64,${await base64("brand/delitech-automatyka.png")}`;
   let y = 20;
@@ -96,7 +96,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     doc.setFont("Noto", "normal");
     doc.setFontSize(7);
     doc.setTextColor("#71818a");
-    doc.text(`PROJEKTANT KNX · WERSJA ${p.revision}`, 192, 16, {
+    doc.text(`PRACOWNIA KNX · WERSJA ${p.revision}`, 192, 16, {
       align: "right",
     });
     doc.setDrawColor("#dce4e9");
@@ -399,7 +399,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   const codes = circuitCodes(p);
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
-  book.creator = "Delitech Automatyka";
+  book.creator = "Pracownia KNX | Delitech Automatyka";
   book.created = new Date();
   const studio = p.studioLogo ? {
     id: book.addImage({ base64: p.studioLogo, extension: 'png' }),

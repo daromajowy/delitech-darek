@@ -21,7 +21,7 @@ class PlannerFeedbackTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->member = User::factory()->create(['active' => true, 'role' => 'member']);
+        $this->member = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
     }
 
     private function sendFeedback(array $changes = [], ?User $author = null): TestResponse
@@ -89,7 +89,7 @@ class PlannerFeedbackTest extends TestCase
         $reference = $this->sendFeedback($draft)->assertOk()->json('reference');
         $this->sendFeedback($draft)->assertOk()->assertExactJson(['reference' => $reference]);
         $this->sendFeedback($draft + ['kind' => 'planner_idea'])->assertConflict();
-        $other = User::factory()->create(['active' => true, 'role' => 'member']);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         $this->assertNotSame($reference, $this->sendFeedback($draft, $other)->assertOk()->json('reference'));
         $this->assertDatabaseCount('inquiries', 2);
     }

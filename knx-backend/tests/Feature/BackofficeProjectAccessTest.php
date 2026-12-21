@@ -31,7 +31,7 @@ class BackofficeProjectAccessTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->sessionValue = Str::random(40);
-        $this->owner = User::factory()->create(['active' => true, 'role' => 'member']);
+        $this->owner = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         $this->admin = User::factory()->create(['active' => true, 'role' => 'admin']);
         $data = json_decode(file_get_contents(__DIR__.'/../Fixtures/project.json'), true, flags: JSON_THROW_ON_ERROR);
         $data['id'] = (string) Str::uuid();
@@ -123,8 +123,8 @@ class BackofficeProjectAccessTest extends TestCase
 
     public function test_members_cannot_grant_and_a_project_grant_does_not_change_membership_or_other_owners(): void
     {
-        $member = User::factory()->create(['active' => true, 'role' => 'member']);
-        $other = User::factory()->create(['active' => true, 'role' => 'member']);
+        $member = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         $id = $this->draft['id'];
         Project::findOrFail($id)->members()->attach($member);
         $this->grant($member, true, 0)->assertNotFound();

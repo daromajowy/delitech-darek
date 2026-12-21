@@ -16,9 +16,9 @@ class PlannerFeedbackResource extends Resource
 
     protected static ?string $slug = 'planner-feedback';
 
-    protected static ?string $modelLabel = 'zgłoszenie z Projektanta';
+    protected static ?string $modelLabel = 'zgłoszenie z Pracowni KNX';
 
-    protected static ?string $pluralModelLabel = 'Zgłoszenia z Projektanta';
+    protected static ?string $pluralModelLabel = 'Zgłoszenia z Pracowni KNX';
 
     public static function getEloquentQuery(): Builder
     {

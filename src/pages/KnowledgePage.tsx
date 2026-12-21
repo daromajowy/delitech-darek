@@ -46,7 +46,7 @@ const questions = [
   ],
   [
     'konfigurator',
-    'Co daje konfigurator architektowi?',
+    'Co daje architektowi Pracownia KNX?',
     'Pomaga zebrać pomieszczenia, potrzebne funkcje i punkty sterowania na rzucie. Powstaje wspólna podstawa do rozmowy z inwestorem i integratorem. Dokumentacja wykonawcza i wycena wymagają osobnego opracowania.',
   ],
 ];

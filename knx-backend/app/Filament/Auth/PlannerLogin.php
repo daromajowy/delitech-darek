@@ -18,7 +18,7 @@ class PlannerLogin extends Login
     {
         return filled($this->userUndertakingMultiFactorAuthentication)
             ? parent::getHeading()
-            : 'Logowanie do Projektanta KNX';
+            : 'Logowanie do Pracowni KNX';
     }
 
     public function getSubheading(): string|Htmlable|null

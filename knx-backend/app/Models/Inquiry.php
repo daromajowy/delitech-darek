@@ -15,7 +15,7 @@ class Inquiry extends Model
     public const WEBSITE_KINDS = [
         'consultation' => 'Konsultacja',
         'project' => 'Projekt',
-        'planner_access' => 'Wniosek o dostęp do konfiguratora KNX',
+        'planner_access' => 'Wniosek o dostęp do Pracowni KNX',
     ];
 
     protected $fillable = ['id', 'reference', 'kind', 'payload', 'files'];

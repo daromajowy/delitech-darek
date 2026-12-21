@@ -15,7 +15,7 @@ Nie ma panelu WordPress ani drugiego pliku z treściami nadpisującego komponent
 | Zdjęcia i film | `src/assets/` |
 | Paleta strony: tła, tekst, akcenty | `src/index.css` — blok `@theme` |
 | Adresy podstron, tytuły kart i opisy SEO | `src/page-config.ts` |
-| Konfigurator KNX | `planner/` i `knx-backend/` |
+| Pracownia KNX | `planner/` i `knx-backend/` |
 
 Przykład w `TeamPage.tsx`: zmień `role: "Opis stanowiska"` i zapisz plik. Nie trzeba kopiować tego tekstu do JSON-u, zmieniać identyfikatora ani korzystać z CMS.
 
@@ -28,7 +28,7 @@ zapewniają widoczną reakcję przycisków. Używaj klas takich jak `bg-surface`
 `text-ink/80`, `border-ink/10` i `bg-accent text-ink`; kolory zmieniamy w jednym
 bloku `@theme`, bez kopiowania wartości HEX do każdej podstrony.
 Zieleń jest akcentem, duże ciemne powierzchnie są granatowe. Logo i kolory
-fotografii pozostają oryginalne. Konfigurator KNX ma osobny arkusz stylów w `planner/`.
+fotografii pozostają oryginalne. Pracownia KNX ma osobny arkusz stylów w `planner/`.
 
 ## Podgląd i publikacja
 

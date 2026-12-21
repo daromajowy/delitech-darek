@@ -40,7 +40,7 @@ class InquiryTest extends TestCase
         $record->update(['files' => [['path' => $path, 'name' => 'rzut.pdf', 'size' => 22]]]);
         $url = route('inquiries.download', [$record, 0]);
         $this->getJson($url)->assertUnauthorized();
-        $member = User::factory()->create(['active' => true, 'role' => 'member']);
+        $member = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         $this->confirmBackoffice($member)->get($url)->assertForbidden();
         $this->get(route('inquiries.show', $record))->assertForbidden();
         $this->get('/admin/inquiries')->assertForbidden();
@@ -98,9 +98,9 @@ class InquiryTest extends TestCase
 
         $url = route('inquiries.show', $record);
         $this->getJson($url)->assertUnauthorized();
-        $this->confirmBackoffice(User::factory()->create(['active' => true, 'role' => 'member']))->get($url)->assertForbidden();
+        $this->confirmBackoffice(User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']))->get($url)->assertForbidden();
         $this->confirmBackoffice(User::factory()->create(['active' => true, 'role' => 'admin']))
-            ->get('/admin/inquiries')->assertOk()->assertSee('Wniosek o dostęp do konfiguratora KNX')->assertSee('Studio Próbne');
+            ->get('/admin/inquiries')->assertOk()->assertSee('Wniosek o dostęp do Pracowni KNX')->assertSee('Studio Próbne');
         $this->get($url)->assertOk()->assertSee('Nazwa pracowni')->assertSee('Opis pracowni')->assertSee('Wnętrza <biur>')
             ->assertSee('NIP')->assertSee('1234563218')->assertSee('+48 500 000 000')->assertSee('studio@example.test');
     }

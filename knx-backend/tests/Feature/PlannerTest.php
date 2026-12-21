@@ -24,7 +24,7 @@ class PlannerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->owner = User::factory()->create(['active' => true, 'role' => 'member']);
+        $this->owner = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         Storage::fake('local');
     }
 
@@ -636,7 +636,7 @@ class PlannerTest extends TestCase
     public function test_other_users_cannot_read_overwrite_or_list_a_project(): void
     {
         $p = $this->createProject();
-        $other = User::factory()->create(['active' => true]);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true]);
         $this->actingAs($other)->getJson('/api?api=project&id='.$p['id'])->assertNotFound();
         $this->getJson('/api?api=projects')->assertJsonCount(0, 'projects');
         $this->save($p, $other)->assertNotFound();
@@ -906,7 +906,7 @@ class PlannerTest extends TestCase
     public function test_shared_member_can_edit_but_cannot_manage_users_or_sharing(): void
     {
         $p = $this->createProject();
-        $other = User::factory()->create(['active' => true]);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true]);
         $project = Project::findOrFail($p['id']);
         $project->members()->attach($other);
         $this->save($p, $other)->assertOk();
@@ -1051,7 +1051,7 @@ class PlannerTest extends TestCase
     public function test_client_cannot_attach_a_foreign_document_or_escalate_ownership(): void
     {
         $p = $this->createProject();
-        $other = User::factory()->create(['active' => true]);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true]);
         $foreign = (string) Str::uuid();
         $p['attachments'] = [['id' => $foreign, 'mime' => 'application/pdf', 'name' => 'x', 'size' => 1]];
         $p['points'][0]['placement'] = ['documentId' => $foreign, 'page' => 1, 'x' => 0.5, 'y' => 0.5];
@@ -1072,7 +1072,7 @@ class PlannerTest extends TestCase
         $this->withSession(['_token' => $this->token])->post('/api?api=upload&project='.$p['id'].'&id='.$id,
             ['revision' => $p['revision'], 'file' => UploadedFile::fake()->image('sensor.png')], ['X-CSRF-Token' => $this->token, 'Accept' => 'application/json'])->assertOk();
         $this->get('/api?api=file&project='.$p['id'].'&id='.$id)->assertOk()->assertHeader('Content-Type', 'image/png');
-        $this->actingAs(User::factory()->create(['active' => true]))->getJson('/api?api=file&project='.$p['id'].'&id='.$id)->assertNotFound();
+        $this->actingAs(User::factory()->withPlannerTerms()->create(['active' => true]))->getJson('/api?api=file&project='.$p['id'].'&id='.$id)->assertNotFound();
         $this->assertDatabaseCount('documents', 1);
     }
 
@@ -1108,7 +1108,7 @@ class PlannerTest extends TestCase
     public function test_account_logo_is_private_and_never_overrides_an_explicit_project_logo(): void
     {
         $this->owner->forceFill(['planner_studio_logo' => self::LOGO])->save();
-        $other = User::factory()->create(['active' => true, 'role' => 'member']);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true, 'role' => 'member']);
         $this->save($this->payload(), $other)->assertOk()->assertJsonMissingPath('project.studioLogo');
         $this->putJson('/api?api=account-logo', ['remove' => true, 'user_id' => $this->owner->id],
             ['X-CSRF-Token' => $this->token])->assertUnprocessable();
@@ -1177,7 +1177,7 @@ class PlannerTest extends TestCase
         $p['name'] = 'Nowa nazwa';
         $this->save($p)->assertOk();
         $this->getJson('/api?api=submission&project='.$p['id'].'&id='.$id)->assertOk()->assertJsonPath('project.name', 'TEST AUTOMATYCZNY KNX');
-        $this->actingAs(User::factory()->create(['active' => true]))->getJson('/api?api=submission&project='.$p['id'].'&id='.$id)->assertNotFound();
+        $this->actingAs(User::factory()->withPlannerTerms()->create(['active' => true]))->getJson('/api?api=submission&project='.$p['id'].'&id='.$id)->assertNotFound();
     }
 
     public function test_detaching_document_clears_map_and_photo_but_keeps_submitted_file(): void

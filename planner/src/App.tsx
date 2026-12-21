@@ -88,7 +88,7 @@ export function App() {
       e instanceof Error ? e.message : "Nie udało się wykonać operacji.",
     );
     setPaused(true);
-    if (e instanceof ApiError && [401, 419].includes(e.status)) setAuthExpired(true);
+    if (e instanceof ApiError && [401, 419, 428].includes(e.status)) setAuthExpired(true);
   };
   const adopt = (p: Project) => {
     p = normalizeProject(p);
@@ -418,7 +418,7 @@ export function App() {
       <header className={`topbar${project ? " has-project" : ""}`}>
         <Brand negative={appearance.theme === 'dark'} />
         <div className="app-name">
-          <strong>Projektant KNX</strong>
+          <strong>Pracownia KNX</strong>
           <span>PRZESTRZEŃ DLA ARCHITEKTÓW</span>
         </div>
         {project && (
@@ -510,7 +510,7 @@ export function App() {
           )}
           {authExpired && (
             <a href={panelUrl} target="_blank" rel="noreferrer">
-              Zaloguj w nowej karcie
+              Otwórz konto w nowej karcie
             </a>
           )}
           {authExpired && (
@@ -550,7 +550,7 @@ export function App() {
         <main className="empty-start">
           <Icon name="PanelsTopLeft" size={42} />
           <h1>
-            {ready ? "Twoja przestrzeń projektowa" : "Otwieranie projektanta…"}
+            {ready ? "Twoja przestrzeń projektowa" : "Otwieranie Pracowni KNX…"}
           </h1>
           {ready && (
             <button className="primary" onClick={startProject}>

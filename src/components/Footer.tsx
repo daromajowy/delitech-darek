@@ -1,7 +1,7 @@
 import React from 'react';
 import { Logo } from './Logo';
 import { PageId } from '../types';
-import { contactEmail, pageUrl, plannerUrl } from '../site';
+import { contactEmail, pageUrl, plannerDocumentUrl, plannerUrl } from '../site';
 import { MapPin, Phone, Mail, ArrowUpRight } from 'lucide-react';
 
 interface FooterProps {
@@ -47,9 +47,11 @@ export const Footer: React.FC<FooterProps> = ({ onOpenPrivacy }) => (
             </li>
             <li>
               <a href={plannerUrl()} className={linkClass + ' text-accent font-semibold'}>
-                Konfigurator KNX ↗
+                Pracownia KNX ↗
               </a>
             </li>
+            <li><a href={plannerDocumentUrl('regulamin')} className={linkClass}>Regulamin Pracowni KNX</a></li>
+            <li><a href={plannerDocumentUrl('polityka-prywatnosci')} className={linkClass}>Prywatność w Pracowni KNX</a></li>
           </ul>
         </nav>
         <nav aria-label="O firmie i wiedza o KNX">

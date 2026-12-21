@@ -12,6 +12,6 @@ class ListProjects extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [Action::make('new')->label('Nowy projekt w konfiguratorze')->url(fn () => route('planner', ['new' => 1]))];
+        return [Action::make('new')->label('Nowy projekt w Pracowni KNX')->url(fn () => route('planner', ['new' => 1]))];
     }
 }

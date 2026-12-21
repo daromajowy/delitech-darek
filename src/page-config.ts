@@ -14,7 +14,7 @@ export const pages: Record<PageId, { path: string; previousPath?: string; title:
     previousPath: '/architects/',
     title: 'KNX dla architektów i projektantów | Delitech Automatyka',
     description:
-      'KNX dla pracowni architektonicznych: doradztwo, dobór osprzętu do wnętrza i współpraca z wykonawcami. Poznaj etapy współpracy i umów prezentację konfiguratora.',
+      'KNX dla pracowni architektonicznych: doradztwo, dobór osprzętu do wnętrza i współpraca z wykonawcami. Poznaj etapy współpracy i umów prezentację Pracowni KNX.',
   },
   homes: {
     path: '/homes/',

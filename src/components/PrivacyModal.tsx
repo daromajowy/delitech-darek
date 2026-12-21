@@ -1,6 +1,6 @@
 import React from 'react';
 import { X, ShieldCheck, Lock, FileCheck } from 'lucide-react';
-import { contactEmail } from '../site';
+import { contactEmail, plannerDocumentUrl } from '../site';
 
 interface PrivacyModalProps {
   isOpen: boolean;
@@ -85,21 +85,22 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
             <div className="space-y-3">
               <h3 className="font-bold text-ink text-base">{"1. Administrator Danych Osobowych"}</h3>
               <p>
-                Administratorem danych osobowych zbieranych za pośrednictwem portalu jest Delitech Sp.j. z siedzibą przy ul. Konwaliowej 7 lok. 103, 03-194 Warszawa, NIP: 1132919580, e-mail:{' '}
+                Administratorem danych osobowych zbieranych za pośrednictwem portalu jest Delitech Jasek spółka jawna z siedzibą w Warszawie, ul. Myśliborska 85A/8, 03-185 Warszawa, NIP: 1132919580, e-mail:{' '}
                 <a className="underline" href={'mailto:' + contactEmail}>{contactEmail}</a>, tel: +48 505 260 715.
               </p>
 
               <h3 className="font-bold text-ink text-base pt-2">{"2. Zakres i Cel Zbierania Danych"}</h3>
               <p>{"Przetwarzamy dane osobowe (imię, nazwisko, adres e-mail, numer telefonu, nazwa i opis pracowni, NIP, dokumentacja rzutów architektonicznych i instalacyjnych) wyłącznie w celach:"}</p>
               <ul className="list-disc pl-5 space-y-1 text-xs">
-                <li>rozpatrzenia wniosku pracowni o dostęp do konfiguratora KNX i przekazania decyzji,</li>
+                <li>rozpatrzenia wniosku pracowni o dostęp do Pracowni KNX i przekazania decyzji,</li>
                 <li>{"przygotowania analizy technicznej, audytu rzutów oraz oferty cenowo-funkcjonalnej automatyki KNX (art. 6 ust. 1 lit. b RODO),"}</li>
                 <li>{"kontaktu telefonicznego i mailowego w sprawie przesłanego zapytania (art. 6 ust. 1 lit. f RODO — prawnie uzasadniony interes administratora),"}</li>
                 <li>{"realizacji umów wdrożeniowych, programistycznych i serwisowych."}</li>
               </ul>
 
+              <p><a className="underline" href={plannerDocumentUrl('polityka-prywatnosci')}>Polityka prywatności Pracowni KNX</a> opisuje wnioski o dostęp, konta partnerów i pracę z projektami.</p>
               <h3 className="font-bold text-ink text-base pt-2">{"3. Formularz i dokumentacja projektowa"}</h3>
-              <p className="text-xs bg-surface p-3 rounded-lg border border-ink/10">{"Formularz konsultacji na stronie służy do przekazania danych kontaktowych i opisu sprawy. Nie umożliwia dodawania załączników. Dokumentację potrzebną do współpracy omawiamy indywidualnie; dodawanie rzutu PDF pozostaje dostępne w konfiguratorze KNX."}</p>
+              <p className="text-xs bg-surface p-3 rounded-lg border border-ink/10">{"Formularz konsultacji na stronie służy do przekazania danych kontaktowych i opisu sprawy. Nie umożliwia dodawania załączników. Dokumentację potrzebną do współpracy omawiamy indywidualnie; dodawanie rzutu PDF pozostaje dostępne w Pracowni KNX."}</p>
             </div>
           )}
 

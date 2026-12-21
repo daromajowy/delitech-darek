@@ -140,6 +140,10 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
         <Emblem size={22} aria-hidden/><h2>{title}</h2>
         <button type="button" onClick={close} aria-label="Zamknij pomoc"><X size={19}/></button>
       </div>
+      {!isDemo && !kind && !reference && <div style={{fontSize: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '0.4rem 1rem'}}>
+        <a style={{color:'inherit',textDecoration:'underline'}} href="/regulamin" target="_blank" rel="noopener">Regulamin Pracowni KNX</a>
+        <a style={{color:'inherit',textDecoration:'underline'}} href="/polityka-prywatnosci" target="_blank" rel="noopener">Polityka prywatności</a>
+      </div>}
       {reference ? <div className="help-confirmation" role="status">
         <p>Administrator otrzymał Twoje zgłoszenie.</p>
         <small>Numer zgłoszenia</small><strong>{reference}</strong>
@@ -156,7 +160,7 @@ export function PlannerAssistant({ project, step, roomId, pointId, busy, ready, 
         </label>
         <small id={panelId + '-limit'}>Minimum 5 znaków · {draft.description.length} / 2000</small>
         <p>Administrator zobaczy opis, etap i numer Twojego konta. Nie dołączamy projektu ani rzutu. Pomiń dane klientów i hasła.</p>
-        {isDemo ? <p role="status">Wysyłka jest dostępna po zalogowaniu w Projektancie.</p> :
+        {isDemo ? <p role="status">Wysyłka jest dostępna po zalogowaniu w Pracowni KNX.</p> :
           !ready ? <p role="status">Do wysłania potrzebne jest aktywne konto.</p> :
           error && <p role="alert">{error}</p>}
         <div className="help-buttons">

@@ -102,7 +102,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onOpenConsultation }) 
           <a href={plannerUrl()} className="block p-6 rounded-xl bg-ink text-white">
             <h3 className="font-bold text-lg text-accent">Chcę zebrać założenia</h3>
             <p className="text-sm text-mist/90 mt-3">
-              Konfigurator KNX pomoże uporządkować pomieszczenia i funkcje.
+              Pracownia KNX pomoże uporządkować pomieszczenia i funkcje.
             </p>
           </a>
           <a

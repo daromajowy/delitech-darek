@@ -27,7 +27,7 @@ class UserResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Użytkownicy';
 
-    protected static ?string $navigationLabel = 'Dostęp do projektanta';
+    protected static ?string $navigationLabel = 'Dostęp do Pracowni KNX';
 
     public static function form(Schema $schema): Schema
     {
@@ -54,7 +54,7 @@ class UserResource extends Resource
                 ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             IconColumn::make('mfa')->label('2FA')->state(fn (User $record) => filled($record->app_authentication_secret))->boolean(),
         ])->filters([
-            TernaryFilter::make('active')->label('Dostęp do projektanta')->placeholder('Wszystkie konta')
+            TernaryFilter::make('active')->label('Dostęp do Pracowni KNX')->placeholder('Wszystkie konta')
                 ->trueLabel('Aktywne')->falseLabel('Zablokowane'),
         ])->recordActions([EditAction::make(), self::accessAction(false), self::accessAction(true)]);
     }
@@ -71,7 +71,7 @@ class UserResource extends Resource
             ->modalHeading(fn (User $record): string => $label.' · '.$record->name)
             ->modalDescription($grant
                 ? 'Ta osoba będzie mogła ponownie zalogować się swoim hasłem.'
-                : 'Ta osoba straci dostęp do projektanta. Jej projekty i pliki pozostaną zapisane.')
+                : 'Ta osoba straci dostęp do Pracowni KNX. Jej projekty i pliki pozostaną zapisane.')
             ->modalSubmitActionLabel($label)
             ->action(function (User $record) use ($grant): void {
                 $record->setPlannerAccess(auth()->user(), $grant);

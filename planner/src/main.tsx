@@ -9,7 +9,7 @@ import "./full-plan.css";
 import "./assistant.css";
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {isDemo && <div className="demo-banner" role="status">Demo · Dane pozostają w tej karcie. Odświeżenie usuwa zmiany. <a href="https://knx.delitech.pl/">Otwórz właściwy konfigurator</a></div>}
+    {isDemo && <div className="demo-banner" role="status">Demo · Dane pozostają w tej karcie. Odświeżenie usuwa zmiany. <a href="https://knx.delitech.pl/">Otwórz Pracownię KNX</a></div>}
     <Access />
   </React.StrictMode>,
 );

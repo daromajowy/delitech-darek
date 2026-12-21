@@ -9,11 +9,11 @@
     <meta name="knx-panel" content="{{ url('/admin') }}">
     <meta name="knx-website" content="{{ config('app.website_url') }}">
     <base href="{{ asset('planner') }}/">
-    <title>Projektant KNX | Delitech Automatyka</title>
+    <title>Pracownia KNX | Delitech Automatyka</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('planner/brand/favicon.svg') }}">
     @php($entry = json_decode(file_get_contents(public_path('planner/.vite/manifest.json')), true)['index.html'])
     @foreach($entry['css'] ?? [] as $css)<link rel="stylesheet" href="{{ asset('planner/'.$css) }}">@endforeach
     <script type="module" src="{{ asset('planner/'.$entry['file']) }}"></script>
 </head>
-<body><div id="root"></div><noscript>Włącz JavaScript, aby otworzyć projektant KNX.</noscript>@include('staging-banner')</body>
+<body><div id="root"></div><noscript>Włącz JavaScript, aby otworzyć Pracownię KNX.</noscript>@include('staging-banner')</body>
 </html>

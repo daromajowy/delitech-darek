@@ -36,6 +36,10 @@ export function plannerUrl(): string {
   return siteConfig()?.plannerUrl || 'https://knx.delitech.pl/';
 }
 
+export function plannerDocumentUrl(page: 'regulamin' | 'polityka-prywatnosci'): string {
+  return new URL('/' + page, plannerUrl()).href;
+}
+
 export function pageUrl(page: PageId, hash?: string): string {
   return (siteConfig()?.urls[page] || pages[page].path) + (hash ? '#' + hash : '');
 }

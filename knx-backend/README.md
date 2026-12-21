@@ -1,6 +1,6 @@
-# Backend Projektanta KNX
+# Backend Pracowni KNX
 
-Laravel 13 + Filament 5, PHP 8.4. Interfejs projektanta jest w `../planner`, a publiczna strona jest generowana statycznie z Git. KNX ma własną bazę danych, konta i prywatne dokumenty.
+Laravel 13 + Filament 5, PHP 8.4. Interfejs Pracowni KNX jest w `../planner`, a publiczna strona jest generowana statycznie z Git. KNX ma własną bazę danych, konta i prywatne dokumenty.
 
 ## Uruchomienie deweloperskie
 

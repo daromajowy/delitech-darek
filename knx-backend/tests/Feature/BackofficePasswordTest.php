@@ -180,7 +180,7 @@ class BackofficePasswordTest extends TestCase
 
     public function test_confirmation_does_not_grant_admin_permissions_and_blocked_accounts_cannot_confirm(): void
     {
-        $member = User::factory()->create(['role' => 'member', 'active' => true]);
+        $member = User::factory()->withPlannerTerms()->create(['role' => 'member', 'active' => true]);
         $this->confirmBackoffice($member)->get('/admin/users')->assertForbidden();
         $member->update(['active' => false]);
 

@@ -27,7 +27,7 @@ class PlannerAccessTest extends TestCase
         }
         $this->get(route('planner', ['project' => $id]))->assertRedirect('/admin/login');
         $this->get('/admin/users')->assertRedirect('/admin/login');
-        $this->get('/admin/login')->assertOk()->assertSee('Logowanie do Projektanta KNX')
+        $this->get('/admin/login')->assertOk()->assertSee('Logowanie do Pracowni KNX')
             ->assertSee('Złóż wniosek o dostęp')
             ->assertSee('href="'.rtrim(config('app.website_url'), '/').'/dla-architektow/#wniosek"', false)
             ->assertSee('type="password"', false)->assertDontSee('/admin/register');
@@ -36,7 +36,7 @@ class PlannerAccessTest extends TestCase
     public function test_admin_can_create_a_designer_then_block_and_restore_access_without_losing_the_project(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'active' => true]);
-        $this->confirmBackoffice($admin)->get('/admin/users')->assertOk()->assertSee('Dostęp do Projektanta KNX');
+        $this->confirmBackoffice($admin)->get('/admin/users')->assertOk()->assertSee('Dostęp do Pracowni KNX');
         Livewire::test(CreateUser::class)
             ->fillForm(['name' => 'Projektant testowy', 'email' => 'architekt@example.test', 'password' => 'TestoweHaslo493!', 'role' => 'member', 'active' => true])
             ->call('create')->assertHasNoFormErrors();
@@ -65,7 +65,7 @@ class PlannerAccessTest extends TestCase
     public function test_restoring_access_requires_a_fresh_login_even_if_the_browser_did_not_visit_while_blocked(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'active' => true]);
-        $user = User::factory()->create(['active' => true, 'password' => 'TestoweHaslo493!']);
+        $user = User::factory()->withPlannerTerms()->create(['active' => true, 'password' => 'TestoweHaslo493!']);
         $oldRememberToken = $user->getRememberToken();
         $this->actingAs($user)->getJson('/api?api=session')->assertOk();
         $user->setPlannerAccess($admin, false);
@@ -93,8 +93,8 @@ class PlannerAccessTest extends TestCase
 
     public function test_a_designer_cannot_change_another_accounts_access(): void
     {
-        $designer = User::factory()->create(['role' => 'member', 'active' => true]);
-        $other = User::factory()->create(['active' => true]);
+        $designer = User::factory()->withPlannerTerms()->create(['role' => 'member', 'active' => true]);
+        $other = User::factory()->withPlannerTerms()->create(['active' => true]);
         $this->expectException(AuthorizationException::class);
         $other->setPlannerAccess($designer, false);
     }

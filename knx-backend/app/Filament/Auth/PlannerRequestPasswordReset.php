@@ -24,7 +24,7 @@ class PlannerRequestPasswordReset extends RequestPasswordReset
     {
         $description = app()->environment('staging')
             ? 'Na stronie testowej wysyłka jest wyłączona. Hasło do swojego konta zmienisz na knx.delitech.pl.'
-            : 'Podaj adres e-mail używany w Projektancie KNX. Wyślemy na niego link do ustawienia nowego hasła.';
+            : 'Podaj adres e-mail używany w Pracowni KNX. Wyślemy na niego link do ustawienia nowego hasła.';
 
         return new HtmlString(e($description).'<br>'.e(parent::getSubheading()));
     }

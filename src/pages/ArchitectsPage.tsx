@@ -110,7 +110,7 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
           <button className="architects-button" onClick={() => onOpenConsultation()}>
             Porozmawiajmy o projekcie <ArrowRight size={20} aria-hidden="true" />
           </button>
-          <a className="architects-text-link" href={pageUrl('architects', 'pakiet')}>Poznaj konfigurator</a>
+          <a className="architects-text-link" href={pageUrl('architects', 'pakiet')}>Poznaj Pracownię KNX</a>
         </div>
       </div>
       <figure className="architects-hero__image architects-image">
@@ -156,7 +156,7 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
           <div>
             <h2 id="architects-guidance-title">Nie musisz znać KNX.</h2>
             <p className="architects-guidance__lead">Opowiedz, jak chcesz korzystać z wnętrza. Pomożemy dobrać rozwiązania i uzgodnić je z architektem oraz elektrykiem.</p>
-            <a href={pageUrl('architects', 'pakiet')} className="architects-button architects-button--lime">Poznaj konfigurator KNX <ArrowRight size={19} aria-hidden="true" /></a>
+            <a href={pageUrl('architects', 'pakiet')} className="architects-button architects-button--lime">Poznaj Pracownię KNX <ArrowRight size={19} aria-hidden="true" /></a>
           </div>
           <ul className="architects-guidance__benefits">
             <li>Zrozumiały język.</li>
@@ -220,13 +220,13 @@ export const ArchitectsPage: React.FC<ArchitectsPageProps> = ({ onOpenConsultati
       <img className="architects-presentation__image" src={presentationImage} alt="" width={2000} height={667} loading="lazy" decoding="async" />
       <div className="architects-presentation__copy">
         <p className="architects-eyebrow">Narzędzie dla pracowni</p>
-        <h2 id="architects-presentation-title">Konfigurator KNX.<br />Dobry początek współpracy.</h2>
+        <h2 id="architects-presentation-title">Pracownia KNX.<br />Dobry początek współpracy.</h2>
         <p className="architects-presentation__intro">Zaplanuj oświetlenie, rolety i sterowanie w każdym pomieszczeniu. Jeśli chcesz najpierw zobaczyć, jak to działa, umów prezentację.</p>
         <div className="architects-presentation__actions">
           <a className="architects-button architects-button--lime" href="#wniosek">
             Złóż wniosek o dostęp <ArrowRight size={20} aria-hidden="true" />
           </a>
-          <button className="architects-text-button" onClick={() => onOpenConsultation('Prezentacja konfiguratora KNX dla pracowni')}>
+          <button className="architects-text-button" onClick={() => onOpenConsultation('Prezentacja Pracowni KNX')}>
             Umów prezentację
           </button>
         </div>

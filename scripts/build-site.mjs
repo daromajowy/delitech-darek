@@ -59,8 +59,8 @@ if (preview) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="refresh" content="0;url=${previewPlannerUrl}">
-<title>Logowanie do Projektanta KNX | Delitech Automatyka</title>
-</head><body><p><a href="${previewPlannerUrl}">Przejdź do logowania do testowego Projektanta KNX</a></p></body></html>\n`);
+<title>Logowanie do Pracowni KNX | Delitech Automatyka</title>
+</head><body><p><a href="${previewPlannerUrl}">Zaloguj się do testowej Pracowni KNX</a></p></body></html>\n`);
 }
 fs.writeFileSync(`${out}/robots.txt`, preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /\nSitemap: https://automatyka.delitech.pl/sitemap.xml\n');
 const published = Object.entries(pages).filter(([key]) => !retiredPages[key]);

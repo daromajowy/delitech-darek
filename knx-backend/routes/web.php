@@ -3,17 +3,26 @@
 use App\Http\Controllers\BackofficePasswordController;
 use App\Http\Controllers\InquiryController;
 use App\Http\Controllers\PlannerController;
+use App\Http\Controllers\PlannerTermsController;
 use App\Http\Middleware\RequireBackofficePassword;
 use App\Http\Middleware\WorkspaceAccess;
 use App\Models\Project;
+use App\Support\PlannerTerms;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 Route::get('/', fn () => redirect()->route('planner'));
+foreach (['regulamin' => PlannerTerms::TERMS_VERSION, 'polityka-prywatnosci' => PlannerTerms::PRIVACY_VERSION] as $document => $version) {
+    Route::view('/'.$document, 'planner-document', ['document' => $document, 'version' => $version])
+        ->name('planner.'.$document);
+}
 Route::get('/planner/{entry?}', fn (Request $request) => redirect()->route('planner', $request->query()))
     ->where('entry', 'index\.html');
 Route::middleware(['auth', 'auth.session', WorkspaceAccess::class])->group(function () {
+    Route::get('/pierwsze-logowanie', [PlannerTermsController::class, 'show'])->name('planner.terms');
+    Route::post('/pierwsze-logowanie', [PlannerTermsController::class, 'accept'])->name('planner.terms.accept');
+    Route::post('/odmowa', [PlannerTermsController::class, 'decline'])->name('planner.terms.decline');
     Route::get('/admin/confirm-password', [BackofficePasswordController::class, 'show'])->name('backoffice.password');
     Route::post('/admin/confirm-password', [BackofficePasswordController::class, 'confirm'])->name('backoffice.password.confirm');
     Route::middleware(RequireBackofficePassword::class)->group(function () {

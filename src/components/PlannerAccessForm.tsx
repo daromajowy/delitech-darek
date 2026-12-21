@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, CheckCircle2 } from 'lucide-react';
-import { InquiryValidationError, plannerUrl, siteConfig, submitInquiry } from '../site';
+import { InquiryValidationError, plannerDocumentUrl, plannerUrl, siteConfig, submitInquiry } from '../site';
 
 const fieldClass = 'mt-2 block w-full min-w-0 rounded border border-ink/30 bg-surface px-3 py-3 text-base font-normal text-ink placeholder:text-ink/60 focus:outline-2 focus:outline-offset-2 focus:outline-ink aria-invalid:border-red-700';
 const messages: Record<string, string> = {
@@ -9,7 +9,7 @@ const messages: Record<string, string> = {
   description: 'Opisz krótko działalność pracowni.',
   phone: 'Wpisz numer telefonu zawierający od 7 do 15 cyfr.',
   email: 'Wpisz poprawny adres e-mail.',
-  consent: 'Potwierdź zgodę na kontakt w sprawie wniosku.',
+  consent: 'Potwierdź prośbę o kontakt w sprawie wniosku.',
 };
 
 export function PlannerAccessForm({ onOpenPrivacy }: { onOpenPrivacy: () => void }) {
@@ -83,7 +83,7 @@ export function PlannerAccessForm({ onOpenPrivacy }: { onOpenPrivacy: () => void
       className="architects-content-width grid items-start gap-8 lg:grid-cols-[.85fr_1.15fr] lg:gap-[6vw]">
       <div>
         <p className="architects-eyebrow">Dla pracowni projektowych</p>
-        <h2 id="access-title" className="text-balance">Wniosek o dostęp do konfiguratora KNX</h2>
+        <h2 id="access-title" className="text-balance">Wniosek o dostęp do Pracowni KNX</h2>
         <p className="architects-section-lead mt-5">Administrator Delitech Automatyka sprawdzi dane pracowni. Decyzję o przyznaniu dostępu przekażemy na podany adres e-mail.</p>
         <a href={plannerUrl()} className="architects-text-button">
           Masz już konto? Zaloguj się <ArrowUpRight size={18} aria-hidden="true" />
@@ -124,8 +124,12 @@ export function PlannerAccessForm({ onOpenPrivacy }: { onOpenPrivacy: () => void
             <div className="flex items-start gap-3 text-sm font-normal leading-relaxed sm:col-span-2">
               <input {...fieldProps('consent')} className="mt-1 size-5 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2" type="checkbox" />
               <div>
-                <label htmlFor="access-consent">Wyrażam zgodę na kontakt w sprawie wniosku o dostęp do konfiguratora KNX.</label>{' '}
-                <button type="button" className="font-semibold underline underline-offset-4" onClick={onOpenPrivacy}>Polityka prywatności</button>
+                <label htmlFor="access-consent">Proszę o kontakt w sprawie mojego wniosku.</label>{' '}
+                <p className="mt-2">Delitech Jasek sp.j. wykorzysta dane do weryfikacji pracowni i przekazania decyzji.{' '}
+                  <a className="font-semibold underline underline-offset-4" target="_blank" rel="noopener" href={plannerDocumentUrl('polityka-prywatnosci')}>Polityka prywatności Pracowni KNX</a>
+                </p>
+                <p className="mt-2"><a className="font-semibold underline underline-offset-4" target="_blank" rel="noopener" href={plannerDocumentUrl('regulamin')}>Regulamin Pracowni KNX</a> zaakceptujesz po pierwszym zalogowaniu.</p>
+                <button type="button" className="mt-2 underline underline-offset-4" onClick={onOpenPrivacy}>Prywatność na stronie Delitech</button>
                 {fieldError('consent')}
               </div>
             </div>

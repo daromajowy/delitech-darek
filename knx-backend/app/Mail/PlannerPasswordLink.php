@@ -20,7 +20,7 @@ class PlannerPasswordLink extends Mailable
     {
         $form = URL::signedRoute('filament.admin.auth.password-reset.reset');
         if (app()->isProduction() && ! str_starts_with($form, 'https://knx.delitech.pl/')) {
-            throw new RuntimeException('Nieprawidłowa domena Projektanta KNX.');
+            throw new RuntimeException('Nieprawidłowa domena Pracowni KNX.');
         }
 
         // A fragment stays in the browser, outside the web server's access log.
@@ -32,7 +32,7 @@ class PlannerPasswordLink extends Mailable
         return new Envelope(
             from: new Address('biuro@intelispaces.pl', 'Delitech Automatyka'),
             replyTo: [new Address('automatyka@delitech.pl', 'Delitech Automatyka')],
-            subject: 'Projektant KNX – ustaw nowe hasło',
+            subject: 'Pracownia KNX – ustaw nowe hasło',
         );
     }
 

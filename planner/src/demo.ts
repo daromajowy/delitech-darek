@@ -40,5 +40,5 @@ export async function demoFetch(endpoint:string, init:RequestInit = {}):Promise<
   }
   if(action==='submit') return json({error:'To podgląd. Przekazanie briefu wymaga zalogowania na knx.delitech.pl.'},422);
   if(action==='logout') return json({ok:true});
-  return json({error:'Ta operacja jest dostępna po zalogowaniu do konfiguratora.'},422);
+  return json({error:'Ta operacja jest dostępna po zalogowaniu do Pracowni KNX.'},422);
 }

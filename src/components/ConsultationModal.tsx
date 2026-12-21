@@ -43,9 +43,9 @@ export const ConsultationModal: React.FC<ConsultationModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isPresentation = variant === 'architects' && initialTopic === 'Prezentacja konfiguratora KNX dla pracowni';
+  const isPresentation = variant === 'architects' && initialTopic === 'Prezentacja Pracowni KNX';
   const introLabel = variant === 'proav' ? 'ProAV · wyposażenie sal spotkań' : variant === 'architects' ? 'Dla architektów i projektantów' : 'Bezpośredni kontakt z inżynierem KNX';
-  const introTitle = variant === 'proav' ? 'Porozmawiajmy o Twojej sali' : isPresentation ? 'Umów prezentację konfiguratora' : variant === 'architects' ? 'Porozmawiajmy o Twoim projekcie' : 'Porozmawiajmy o Twoim domu';
+  const introTitle = variant === 'proav' ? 'Porozmawiajmy o Twojej sali' : isPresentation ? 'Umów prezentację Pracowni KNX' : variant === 'architects' ? 'Porozmawiajmy o Twoim projekcie' : 'Porozmawiajmy o Twoim domu';
   const introText = variant === 'proav'
     ? 'Omówimy wielkość sali, sposób prowadzenia spotkań, obecny sprzęt i budżet. Ustalimy zakres wspólnie z Twoim IT i architektem.'
     : isPresentation

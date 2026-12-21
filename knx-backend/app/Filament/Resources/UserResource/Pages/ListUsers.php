@@ -10,7 +10,7 @@ class ListUsers extends ListRecords
 {
     protected static string $resource = UserResource::class;
 
-    protected static ?string $title = 'Dostęp do Projektanta KNX';
+    protected static ?string $title = 'Dostęp do Pracowni KNX';
 
     protected ?string $subheading = 'Dodaj konto projektanta, zmień jego hasło lub zdecyduj, kto może się zalogować.';
 

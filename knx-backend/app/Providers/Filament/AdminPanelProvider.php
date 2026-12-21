@@ -41,18 +41,23 @@ class AdminPanelProvider extends PanelProvider
                 PlannerLogin::class, PlannerRequestPasswordReset::class, PlannerResetPassword::class,
             ])
             ->brandName(fn () => (app()->environment('staging') ? 'InteliSpaces Staging' : 'Delitech Automatyka')
-                .(auth()->guest() ? '' : ' · Projekty KNX'))
+                .(auth()->guest() ? '' : ' · Pracownia KNX'))
             ->brandLogo(fn () => view('brand'))
             ->brandLogoHeight('3rem')
             ->favicon(asset('planner/brand/favicon.svg'))
             ->renderHook('panels::body.end', fn () => view('staging-banner'))
             ->profile()
+            ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('planner-links'), [
+                PlannerLogin::class, PlannerRequestPasswordReset::class, PlannerResetPassword::class, EditProfile::class,
+            ])
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('planner-account-logo', [
                 'logo' => auth()->user()->planner_studio_logo,
             ]), [EditProfile::class])
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->navigationItems([
-                NavigationItem::make('Otwórz konfigurator')->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),
+                NavigationItem::make('Otwórz Pracownię KNX')->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),
+                NavigationItem::make('Regulamin Pracowni KNX')->url(fn () => route('planner.regulamin'), shouldOpenInNewTab: true)->icon('heroicon-o-document-text')->sort(97),
+                NavigationItem::make('Polityka prywatności')->url(fn () => route('planner.polityka-prywatnosci'), shouldOpenInNewTab: true)->icon('heroicon-o-shield-check')->sort(98),
                 NavigationItem::make('Strona Delitech Automatyka')->url(fn () => config('app.website_url'))->icon('heroicon-o-home')->sort(100),
             ])
             ->colors([
