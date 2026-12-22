@@ -1,3 +1,4 @@
+import { defaultSet, wallControls } from './wall-set';
 import { inAutomation, outsideHeating, movableShades, garden, alerts, planGroups, passive, signals, type Scope } from './installation';
 import { controls, newCircuit, type Category, type Circuit, type DetectorKind, type Placement, type Project, type Room } from './model';
 import { isContact } from './detector-config';
@@ -49,6 +50,7 @@ export function createRoomCircuit(room: Room, kind: Category, control?: string, 
   const item = newCircuit(kind);
   if (control && (expandedChoices(kind).includes(control) || planGroups.some(([,k,options])=>k===kind && options.includes(control)))) item.control = control;
   if (scope) item.scope = scope;
+  if (wallControls.includes(item.control)) item.wallSet=defaultSet(item.control);
   if (passive.includes(item.control)) item.scope = 'plan';
   else if (!scope && (signals.includes(item.control) || item.control === 'Przejście' || kind === 'Muzyka i kino')) item.scope = 'integration';
   item.name = circuitName(room, item);

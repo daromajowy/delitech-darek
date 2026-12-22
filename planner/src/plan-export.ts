@@ -1,4 +1,5 @@
-import { layers, layerOf, isRoute, pins, pinCode, type Layer } from './installation';
+import { isSwitch, moduleLayer } from './wall-set';
+import { layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
 import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
@@ -18,10 +19,11 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const codes = circuitCodes(project);
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const placedCameras = cameras(project).filter(camera => visible.includes('Ochrona') && camera.placement);
-  const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>visible.includes(layerOf(c)));
-  const markers = [
-    ...project.rooms.flatMap(r => r.circuits.filter(c => visible.includes(layerOf(c))).flatMap(c=>pins(c).map((placement,i)=>({
-      placement, code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
+  const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>layersOf(c).some(l=>visible.includes(l)));
+  const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
+    detector:boolean; outside?:boolean; set?: import('./wall-set').WallSet}[] = [
+    ...project.rooms.flatMap(r => r.circuits.filter(c => layersOf(c).some(l=>visible.includes(l))).flatMap(c=>pins(c).map((placement,i)=>({
+      placement, outside:c.scope==='plan', set:c.wallSet, code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
     })))),
     ...(project.homeDevices ?? []).filter(d => visible.includes('KNX') && isRoomSensor(d.kind) && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
@@ -98,7 +100,21 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
           const bx = x - width / 2 * Math.cos(angle) + height / 2 * Math.sin(angle);
           const by = y - width / 2 * Math.sin(angle) - height / 2 * Math.cos(angle);
           const borderColor = pdfColor(point.colors.borderColor);
-          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: pdfColor(point.colors.backgroundColor), borderColor, borderWidth: 1 });
+          copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: pdfColor(point.colors.backgroundColor), borderColor, borderWidth: 1,
+            ...(point.outside ? {borderDashArray:[3,2]} : {}) });
+          if (point.set) {
+            const {slots,direction}=point.set;
+            const vertical=direction==='vertical', size=12;
+            const offset=(u:number,v:number)=>({x:x+u*Math.cos(angle)-v*Math.sin(angle),y:y+u*Math.sin(angle)+v*Math.cos(angle)});
+            slots.forEach(({type},i)=>{
+              const u=vertical ? width/2+2 : (i-slots.length/2)*size;
+              const v=vertical ? (slots.length/2-1-i)*size : -height/2-size-2;
+              const tag=isSwitch(type)?'W':type==='Gniazdo 230 V'?'G':type.includes('RJ45')?'RJ':type==='TV / SAT'?'TV':type==='USB'?'U':type==='Zaślepka'?'-':'?';
+              const selected=visible.includes(moduleLayer(type));
+              copy.drawRectangle({...offset(u,v),width:size,height:size,rotate:degrees(rotation),color:rgb(1,1,1),borderColor,borderWidth:.7});
+              if(selected) copy.drawText(tag,{...offset(u+(size-font.widthOfTextAtSize(tag,7))/2,v+3.5),size:7,font,rotate:degrees(rotation),color:borderColor});
+            });
+          }
           // A narrow stripe distinguishes detectors even in a monochrome print.
           if (point.detector) copy.drawRectangle({ x: bx, y: by, width: 3, height, rotate: degrees(rotation), color: borderColor });
           copy.drawText(code, { x: bx + 6 * Math.cos(angle) - 5 * Math.sin(angle), y: by + 6 * Math.sin(angle) + 5 * Math.cos(angle), size: 8, font, rotate: degrees(rotation), color: pdfColor(point.colors.color) });

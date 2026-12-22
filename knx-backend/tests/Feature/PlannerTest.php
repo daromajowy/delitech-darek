@@ -46,6 +46,51 @@ class PlannerTest extends TestCase
         return $this->save($this->payload())->assertOk()->json('project');
     }
 
+    public function test_manual_switches_and_wall_frames_persist_in_order_and_stay_out_of_knx(): void
+    {
+        $p = $this->payload();
+        $common = ['scope' => 'plan', 'priority' => 'Konieczne', 'spec' => '', 'kind' => 'Pozostałe'];
+        $light = (string) Str::uuid();
+        $group = (string) Str::uuid();
+        $switch = (string) Str::uuid();
+        $rows = &$p['rooms'][0]['circuits'];
+        $rows[] = ['id' => $group, 'control' => 'Ramka wielokrotna', 'name' => 'Przy łóżku', 'wallSet' => [
+            'direction' => 'horizontal', 'slots' => [
+                ['type' => 'Gniazdo 230 V'], ['type' => 'RJ45'], ['type' => 'Świecznikowy', 'target' => $light, 'second' => 'Kinkiet'],
+            ],
+        ]] + $common;
+        $index = array_key_last($rows);
+        $rows[] = ['id' => $light, 'kind' => 'Oświetlenie', 'control' => 'Włącz / wyłącz', 'name' => 'Lampa'] + $common;
+        $rows[] = ['id' => $switch, 'control' => 'Włącznik analogowy', 'name' => 'Przy drzwiach', 'wallSet' => [
+            'direction' => 'vertical', 'slots' => [['type' => 'Schodowy', 'target' => $light]],
+        ]] + $common;
+        $saved = $this->save($p)->assertOk()->json('project');
+        $read = $this->getJson('/api?api=project&id='.$p['id'])->assertOk()->json('project');
+        $this->assertEquals($rows[$index]['wallSet'], $read['rooms'][0]['circuits'][$index]['wallSet']);
+        $this->assertEquals($rows[$index + 2]['wallSet'], $read['rooms'][0]['circuits'][$index + 2]['wallSet']);
+        foreach ([
+            ['scope' => 'knx'], ['wallSet' => null], ['wallSet' => ['direction' => 'other']],
+            ['wallSet' => ['slots' => [['type' => 'RJ45']]]],
+            ['wallSet' => ['slots' => array_fill(0, 6, ['type' => 'USB'])]],
+            ['wallSet' => ['slots' => [['type' => 'Brak'], ['type' => 'USB']]]],
+            ['wallSet' => ['slots' => [['type' => 'RJ45', 'target' => $light], ['type' => 'USB']]]],
+            ['wallSet' => ['slots' => [['type' => 'Schodowy', 'target' => $switch], ['type' => 'USB']]]],
+        ] as $invalid) {
+            $bad = $saved;
+            if (isset($invalid['wallSet'])) {
+                $invalid['wallSet'] += $rows[$index]['wallSet'];
+            }
+            $bad['rooms'][0]['circuits'][$index] = $invalid + $rows[$index];
+            $this->save($bad)->assertUnprocessable();
+        }
+        $bad = $saved;
+        $bad['scenes'][0]['actions'][0]['target'] = $group;
+        $this->save($bad)->assertUnprocessable();
+        $bad = $saved;
+        $bad['points'][0]['bindings'][0]['target'] = $switch;
+        $this->save($bad)->assertUnprocessable();
+    }
+
     public function test_installer_scope_keeps_the_cabinet_and_responsibility_without_creating_a_command_target(): void
     {
         $p = $this->payload();

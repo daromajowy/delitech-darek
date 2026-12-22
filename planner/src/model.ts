@@ -16,6 +16,7 @@ export { finishes } from './panel-finishes';
 export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Zewnętrzne" | "Pozostałe";
 export type Priority = "Konieczne" | "Opcjonalne";
 export interface Circuit {
+  wallSet?: import('./wall-set').WallSet;
   scope?: Scope;
   details?: Details;
   cabinetId?: string;
@@ -494,6 +495,10 @@ export function duplicateRoom(p: Project, roomId: string): Project {
     delete c.planNumber;
   });
   for (const c of room.circuits) if (c.cabinetId && ids.has(c.cabinetId)) c.cabinetId=ids.get(c.cabinetId);
+  for (const c of room.circuits) for (const s of c.wallSet?.slots ?? []) {
+    if (s.target) s.target=ids.get(s.target) ?? s.target;
+    if (s.target2) s.target2=ids.get(s.target2) ?? s.target2;
+  }
   copy.rooms.push(room);
   copy.points.push(
     ...p.points
@@ -513,6 +518,10 @@ export function removeTargets(p: Project, ids: string[]): Project {
   const n = structuredClone(p),
     invalid = new Set(ids);
   detachHomeReferences(n, invalid);
+  for (const r of n.rooms) for (const c of r.circuits) for (const s of c.wallSet?.slots ?? []) {
+    if (s.target && invalid.has(s.target)) delete s.target;
+    if (s.target2 && invalid.has(s.target2)) delete s.target2;
+  }
   for (const r of n.rooms) for (const c of r.circuits) if (c.cabinetId && invalid.has(c.cabinetId)) delete c.cabinetId;
   for (const d of n.homeDevices ?? []) {
     for (const pin of [...d.accessPoints ?? [], ...d.cameras ?? []]) if (pin.cabinetId && invalid.has(pin.cabinetId)) delete pin.cabinetId;

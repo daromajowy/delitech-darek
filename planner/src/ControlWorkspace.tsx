@@ -1,3 +1,7 @@
+import { useCircuitTools } from './useCircuitTools';
+import { roomFloor } from './floors';
+import { CircuitOverlay } from './CircuitCanvas';
+import { WallLibrary, CircuitPalette } from './CircuitPalette';
 import { requestRemoval } from './plan-removal';
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
@@ -31,13 +35,16 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   const [dragChoice,setDragChoice] = useState<ControlChoice>();
   const room = project.rooms.find(r => r.id === roomId);
   const roomPoints = project.points.filter(p => p.roomId === room?.id);
-  const point = roomPoints.find(p => p.id === pointId) ?? roomPoints[0];
-  const open = !!room && (addingIn === room.id || (!roomPoints.length && addingIn !== ''));
+  const floorRooms=project.rooms.filter(r=>roomFloor(project,r)?.id===floorId);
+  const fittings=useCircuitTools(project,floorRooms,room,edit,selectRoom,()=>{setAddingIn('');revealEditor();},true);
+  const wall=fittings.item?.wallSet;
+  const point = wall ? undefined : roomPoints.find(p => p.id === pointId) ?? roomPoints[0];
+  const open = !wall && !!room && (addingIn === room.id || (!roomPoints.length && addingIn !== ''));
   const choosePoint = (id: string) => {
     const selected = project.points.find(p => p.id === id);
     if (!selected) return;
     if (room?.id !== selected.roomId) selectRoom(selected.roomId);
-    select(id); setAddingIn(undefined); revealEditor();
+    fittings.select(); select(id); setAddingIn(undefined); revealEditor();
   };
   const conflicts = frameConflicts(point?.frame);
   const sensor = sensors.find(s => s.name === point?.sensor);
@@ -59,7 +66,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
     edit(p => { p.points=draft.points; p.nextPointNumber=draft.nextPointNumber; });
     if (room.id!==added.roomId) selectRoom(added.roomId);
     setAddingIn(undefined); setKeyId(''); setPageId('');
-    select(added.id); revealEditor();
+    fittings.select(); select(added.id); revealEditor();
   }
   const editorSidebar = useSidebarViewport(1051);
   const editorContent = useRef<HTMLDivElement>(null);
@@ -69,7 +76,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
     if (active && editorContent.current && active.offsetTop > editorContent.current.clientHeight/2) {
       editorContent.current.scrollTop = active.offsetTop-8;
     }
-  }, [room?.id,point?.id,open,showEditor]);
+  }, [room?.id,point?.id,open,showEditor,fittings.item?.id]);
   function endDrag() { setDragId(''); setDragChoice(undefined); }
   return <DndContext sensors={dndSensors} onDragStart={e => {
     setDragId(e.active.data.current?.pointId ?? '');
@@ -77,14 +84,16 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   }} onDragCancel={endDrag} onDragEnd={endDrag}>
     <div className="control-workspace plan-stage">
       <section className="stage-map">
-        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}
+        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} circuits={fittings} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice || !!fittings.drag} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}
           selectFloor={selectFloor} inspectorToggle={inspectorToggle} toggleFocus={room?.planArea ? () => setCloseUp(!closeUp) : undefined}/>
       </section>
       <aside hidden={!showEditor} ref={editorSidebar} className="right-panel control-editor">
         <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Urządzenia i ustawienia sterowania" tabIndex={0}>
         {room && <ControlPalette key={room.id} room={room} points={roomPoints} selected={point?.id} choose={choosePoint}
-          disabled={busy || project.points.length>=500} open={open} toggle={()=>setAddingIn(open ? '' : room.id)} create={insert}/>}
-        {point && !open ? <div className="point-settings" key={point.id}>
+          disabled={busy || project.points.length>=500} open={open} toggle={()=>{fittings.select();setAddingIn(open ? '' : room.id);}} create={insert}/>}
+        {room && <WallLibrary room={room} tools={fittings} open={open}/>}
+        {room && wall ? <CircuitPalette wallOnly project={project} room={room} edit={edit} tools={fittings} openHome={choosePoint}/> :
+        point && !open ? <div className="point-settings" key={point.id}>
           <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={!!conflicts.length || busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => requestRemoval(project,{kind:'point',id:point.id},edit)}/></div></div>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
@@ -154,6 +163,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
         }
         setPicker(undefined);
       }}/> }
+    {fittings.drag && <CircuitOverlay tools={fittings} rooms={floorRooms}/>}
     <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>{dragChoice ? <div className="point-drag"><Icon name="MapPin"/><span>{choiceLabel(dragChoice)}</span></div> : dragPoint && <div className="point-drag"><Icon name={pointIcon(dragPoint)}/><b>{dragPoint.code}</b><span>{dragPoint.name}</span></div>}</DragOverlay>
   </DndContext>;
 }

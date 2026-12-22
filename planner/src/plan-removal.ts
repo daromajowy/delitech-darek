@@ -1,3 +1,4 @@
+import { switchUses } from './wall-set';
 import type { CircuitSource } from './circuit-plan';
 import { integrationPins } from './access-points';
 import { isRoomSensor, portInUse } from './home-devices';
@@ -71,7 +72,9 @@ export function requestRemoval(project: Project, target: PlanItem, edit: (fn: (p
     edit(p=>removePlanItem(p,target));
     return true;
   }
-  const impact = target.kind === 'circuit' && portInUse(project,target.id)
+  const impact = target.kind==='circuit' && switchUses(project,target.id)
+    ? ' Usuniesz również przypisanie do włącznika analogowego.'
+    : target.kind === 'circuit' && portInUse(project,target.id)
     ? ' Powiązane sceny, klawisze lub reguły mogą wymagać uzupełnienia.'
     : target.kind === 'point' || target.kind === 'sensor' ? ' Usuniesz również ustawienia i przypisania tego urządzenia.' : '';
   if (!confirm('Usunąć „' + label + '” z projektu' + (item.placement ? ' i rzutu' : '') + '?' + impact)) return false;

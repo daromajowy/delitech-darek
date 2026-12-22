@@ -1,5 +1,7 @@
 import type { Circuit, Placement, Project } from './model';
 
+import { describeSet, moduleLayer, slotTitle, wallControls } from './wall-set';
+
 export type Scope = 'knx' | 'integration' | 'plan';
 export const scopeNames = { knx: 'Sterowanie KNX', integration: 'Integracja', plan: 'Poza KNX · tylko na rzucie' };
 export type Details = Record<string, string>;
@@ -30,9 +32,10 @@ const bath = ['Okap · silnik wbudowany', 'Okap · silnik zewnętrzny', 'Wentyla
 const unusual = ['Akwarium', 'Zielona ściana', 'Odkurzacz centralny', 'Kominek elektryczny', 'Promiennik tarasowy'];
 const audio = ['Głośnik', 'Para stereo', 'Subwoofer', 'Punkt sprzętowy'];
 export const equipment = [...appliances, ...bath, ...unusual];
-export const passive = [...building, 'Punkt TV', 'RJ45', ...audio];
+export const passive = [...wallControls, ...building, 'Punkt TV', 'RJ45', ...audio];
 export const signals = [...alerts, 'Poziom zbiornika'];
 export const planGroups: [string, Circuit['kind'], string[], string][] = [
+  ['Osprzęt', 'Pozostałe', wallControls, 'LayoutGrid'],
   ['Gniazda', 'Energia i ładowanie', socketTypes.slice(0,4), 'PlugZap'],
   ['Telewizja i sieć', 'Muzyka i kino', ['Punkt TV','RJ45'], 'Network'],
   ['Audio i kino', 'Muzyka i kino', audio, 'Speaker'],
@@ -78,7 +81,11 @@ export const areaName = (c: Circuit) => c.control === 'Rozdzielnica' ? areas[3] 
   : !inAutomation(c) ? areas[2] : areas[0];
 export const baseFields: FieldSpec[] = [['backup','Obwód rezerwowy',yesNo],['area','Część wyceny',areas]];
 
+export function layersOf(c: Circuit): Layer[] {
+  return c.wallSet ? [...new Set(c.wallSet.slots.map(s=>moduleLayer(s.type)))] : [layerOf(c)];
+}
 export function layerOf(c: Circuit): Layer {
+  if (c.wallSet) return moduleLayer(c.wallSet.slots[0].type);
   if (c.control === 'RJ45' || ['Szafa RACK','Trasa teletechniczna'].includes(c.control)) return 'Sieć';
   if (c.kind === 'Ochrona i dostęp' || c.control === 'Przejście') return 'Ochrona';
   if (c.kind === 'Muzyka i kino') return 'AV';
@@ -92,6 +99,7 @@ export const lightCount = (c: Circuit) => Math.max(1,pins(c).length,Number(c.det
 export const lightMethod = (c: Circuit) => c.details?.method || (c.control === 'DALI' ? 'DALI' : '');
 export function fieldsFor(c: Circuit): FieldSpec[] {
   const k = c.control;
+  if (c.wallSet) return [height,['finish','Wykończenie']];
   if (c.kind === 'Oświetlenie') return [
     ['fixture','Rodzaj oprawy',fixtureTypes],['function','Funkcja światła',['Ogólne','Zadaniowe','Dekoracyjne','Nocne','Orientacyjne']],
     ['method','Sposób sterowania',methodNames],['fixtures','Liczba opraw',500,Math.max(1,pins(c).length)],
@@ -140,11 +148,13 @@ export function describeFields(fields: FieldSpec[], data?: Details) {
   return fields.flatMap(([key,label]) => data?.[key] ? [label + ' · ' + data[key]] : []);
 }
 export function circuitInfo(c: Circuit, cabinets: Map<string,string>) {
-  return [...fieldsFor(c), ...baseFields].flatMap(([key,label]) => {
+  const set=c.wallSet;
+  const modules=set?[describeSet(set),...set.slots.map((s,i)=> (i+1)+'. '+slotTitle(s))]:[];
+  return modules.concat([...fieldsFor(c), ...baseFields].flatMap(([key,label]) => {
     if ((key==='area' && !c.details?.area) || (key==='write' && !inAutomation(c))) return [];
     const value = shownValue(c,key);
     return value ? [label + ' · ' + value] : [];
-  }).concat(c.cabinetId && cabinets.has(c.cabinetId) ? ['Szafa · ' + cabinets.get(c.cabinetId)] : []).join(' / ');
+  })).concat(c.cabinetId && cabinets.has(c.cabinetId) ? ['Szafa · ' + cabinets.get(c.cabinetId)] : []).join(' / ');
 }
 export function cabinetNames(p: Project) {
   return new Map(installations(p).filter(({c})=>isCabinet(c)).map(({room,c})=>[c.id, [room.floor,room.name,c.name].join(' · ')]));

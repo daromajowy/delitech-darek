@@ -44,6 +44,7 @@ export function circuitIcon({kind, control}: {kind: Category; control?: string})
 // Keep the familiar category symbols in diagrams and on keys. In the picker
 // distinguish the individual types, including matching devices in two categories.
 const installationIcons: Record<string, keyof typeof iconMap> = {
+  'Włącznik analogowy':'SquarePower', 'Ramka wielokrotna':'LayoutGrid',
   'Punkt TV':'Tv', RJ45:'Network', Rozdzielnica:'Cpu', 'Szafa RACK':'Network',
   'Trasa teletechniczna':'Waypoints', 'Przyłącze':'PlugZap', 'Przejście':'DoorOpen', 'Okno z napędem':'PanelTopOpen',
   'Głośnik':'Speaker','Para stereo':'Speaker',Subwoofer:'Speaker','Punkt sprzętowy':'Music',

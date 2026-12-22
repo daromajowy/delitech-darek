@@ -66,6 +66,55 @@ final class ProjectPayload
         }
     }
 
+    private static function wallSet(array $circuit, array $loads): void
+    {
+        $control = $circuit['control'];
+        if (! in_array($control, ['Włącznik analogowy', 'Ramka wielokrotna'], true)) {
+            if (array_key_exists('wallSet', $circuit)) {
+                self::fail('Osprzęt przypisano do niewłaściwego punktu.');
+            }
+
+            return;
+        }
+        $set = $circuit['wallSet'] ?? null;
+        $slots = $set['slots'] ?? null;
+        $standalone = $control === 'Włącznik analogowy';
+        if (($circuit['scope'] ?? null) !== 'plan' || $circuit['kind'] !== 'Pozostałe'
+            || ! is_array($set) || array_diff(array_keys($set), ['direction', 'slots'])
+            || ! in_array($set['direction'] ?? null, ['vertical', 'horizontal'], true)
+            || ! is_array($slots) || ! array_is_list($slots)
+            || ($standalone ? count($slots) !== 1 : (count($slots) < 2 || count($slots) > 5))) {
+            self::fail('Sprawdź zakres i liczbę pól ramki.');
+        }
+        foreach ($slots as $slot) {
+            $type = $slot['type'] ?? null;
+            $double = in_array($type, ['Świecznikowy', 'Schodowy podwójny'], true);
+            $switch = $double || in_array($type, ['Jednobiegunowy', 'Schodowy', 'Krzyżowy', 'Przycisk chwilowy', 'Roletowy'], true);
+            if (! $switch && ($standalone || ! in_array($type, ['Gniazdo 230 V', 'RJ45', 'Podwójne RJ45', 'TV / SAT', 'USB', 'Zaślepka', 'Inny osprzęt'], true))) {
+                self::fail('Nieznany mechanizm ramki.');
+            }
+            $allowed = ['type', 'label'];
+            if ($switch) {
+                $allowed[] = 'target';
+            }
+            if ($double) {
+                $allowed[] = 'second';
+                $allowed[] = 'target2';
+            }
+            if (array_diff(array_keys($slot), $allowed)) {
+                self::fail('Nieprawidłowe ustawienia pola ramki.');
+            }
+            foreach ($slot as $key => $value) {
+                if (! is_string($value) || mb_strlen($value) > 100) {
+                    self::fail('Nieprawidłowy opis osprzętu.');
+                }
+                if (in_array($key, ['target', 'target2'], true) && ! isset($loads[$value])) {
+                    self::fail('Włącznik analogowy wymaga obwodu poza KNX.');
+                }
+            }
+        }
+    }
+
     private static function validateZones(array $device, array $roomIds): void
     {
         if (! array_key_exists('zones', $device)) {
@@ -183,6 +232,7 @@ final class ProjectPayload
         $cabinets = [];
         $ids = [];
         $roomIds = [];
+        $manualLoads = [];
         $targets = [];
         $blinds = [];
         $addId = function ($id) use (&$ids) {
@@ -240,6 +290,10 @@ final class ProjectPayload
                 $scope = $c['scope'] ?? 'knx';
                 if (! in_array($scope, ['knx', 'integration', 'plan'], true)) {
                     self::fail('Nieprawidłowy zakres punktu.');
+                }
+                if ($scope === 'plan' && (in_array($c['kind'], ['Oświetlenie', 'Osłony'], true)
+                    || in_array($c['control'], ['Wentylator kanałowy', 'Gniazdo ścienne', 'Gniazdo elewacyjne', 'Gniazdo ogrodowe'], true))) {
+                    $manualLoads[$c['id']] = true;
                 }
                 $passive = in_array($c['control'], ['Rozdzielnica', 'Szafa RACK', 'Przyłącze', 'Przepust', 'Trasa teletechniczna',
                     'Punkt TV', 'RJ45', 'Głośnik', 'Para stereo', 'Subwoofer', 'Punkt sprzętowy'], true);
@@ -440,6 +494,7 @@ final class ProjectPayload
         }
         foreach ($p['rooms'] as $room) {
             foreach ($room['circuits'] as $circuit) {
+                self::wallSet($circuit, $manualLoads);
                 self::checkCabinet($circuit, $cabinets);
                 if (array_key_exists('extraPlacements', $circuit)) {
                     $pins = $circuit['extraPlacements'];

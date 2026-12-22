@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { newProject, emptyRoom, duplicateRoom, removeTargets, targets, numberPlacedCircuits } from '../src/model';
+import { createRoomCircuit, circuitCodes } from '../src/circuit-plan';
+import { canCommand, layersOf } from '../src/installation';
+import { switchControl, frameControl, resizeSet, switchUses, wallRows, switchTargets } from '../src/wall-set';
+import { buildXlsx } from '../src/exports';
+
+function sample(){
+  const p=newProject(), room=emptyRoom('Salon');
+  p.rooms.push(room);
+  const c=createRoomCircuit(room,'Pozostałe',switchControl);
+  const lamp=createRoomCircuit(room,'Oświetlenie','Włącz / wyłącz','plan');
+  const knx=createRoomCircuit(room,'Oświetlenie','Ściemnianie');
+  room.circuits.push(c,lamp,knx);
+  c.wallSet!.slots[0]={type:'Świecznikowy',target:lamp.id,second:'Kinkiet'};
+  c.placement={x:.25,y:.42,documentId:'pdf',page:1};
+  numberPlacedCircuits(p);
+  return {p,c,lamp,room,knx};
+}
+test('wall frame shares one pin, preserves the first switch, and only appears on assigned trade layers',()=>{
+  const {p,c,room,lamp,knx}=sample();
+  const first=c.wallSet!.slots[0], place=c.placement;
+  assert.equal(c.scope,'plan');
+  assert.equal(canCommand(c),false);
+  assert.deepEqual(switchTargets(p).map(t=>t.id),[lamp.id]);
+  assert.ok(targets(p).every(t=>t.id===knx.id));
+  assert.equal(createRoomCircuit(room,'Pozostałe',frameControl).wallSet!.slots.length,2);
+  resizeSet(c,5);
+  assert.equal(c.control,frameControl);
+  const slots=c.wallSet!.slots;
+  slots[1]={type:'RJ45'}; slots[2]={type:'TV / SAT'};
+  assert.deepEqual(layersOf(c),['Elektryka','Sieć','AV']);
+  for (const n of [6,0,-1,1.2]) resizeSet(c,n);
+  assert.equal(slots.length,5);
+  assert.equal(slots[0],first);
+  assert.deepEqual([...circuitCodes(p).values()],['I-01']);
+  resizeSet(c,1);
+  assert.equal(c.control,switchControl);
+  assert.equal(c.placement,place);
+  assert.deepEqual(slots,[first]);
+});
+test('copy and deletion remap or detach the conventional circuit on both rockers',()=>{
+  const {p,c,lamp,room}=sample();
+  c.wallSet!.slots[0].target2=lamp.id;
+  const copy=duplicateRoom(p,room.id);
+  const next=copy.rooms[1].circuits;
+  const slot=next[0].wallSet!.slots[0];
+  assert.equal(next[0].placement,undefined);
+  assert.equal(slot.target,next[1].id);
+  assert.equal(slot.target2,next[1].id);
+  assert.ok(switchUses(copy,lamp.id));
+  const detached=removeTargets(copy,[lamp.id]);
+  assert.ok(!switchUses(detached,lamp.id));
+  assert.ok(switchUses(detached,next[1].id));
+});
+test('mixed frame is one installation with three ordered inserts in the handoff workbook',async()=>{
+  const {p,c}=sample(); resizeSet(c,3);
+  c.wallSet!.slots[2]={type:'RJ45',label:'LAN biurko'};
+  const rows=wallRows(p,circuitCodes(p));
+  assert.match(rows[0][5],/Kinkiet/);
+  const book=new ExcelJS.Workbook();
+  await book.xlsx.load(await (await buildXlsx(p)).arrayBuffer());
+  const tab=book.getWorksheet('Osprzęt poza KNX')!;
+  assert.equal(tab.rowCount,4);
+  assert.equal(tab.getCell('F4').value,'LAN biurko');
+  assert.equal(book.getWorksheet('Znaczniki obwodów')!.getCell('E2').value,'Elektryka / Sieć');
+  assert.equal(book.getWorksheet('Obwody')!.rowCount,2);
+});

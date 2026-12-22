@@ -1,3 +1,5 @@
+import { WallEditor } from './WallEditor';
+import { switchUses } from './wall-set';
 import { useState } from 'react';
 import { Check, Field, Icon } from './components';
 import { acFields, areas, backupFields, baseFields, blank, buildingFields, cabinetNames,
@@ -40,9 +42,10 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
   const count = pins(item).length;
   const route = isRoute(item);
   const fixed = passive.includes(item.control);
+  const analog=switchUses(project,item.id);
   const used = portInUse(project,item.id) || project.homeDevices?.some(d=>d.circuitIds.includes(item.id));
   const setScope = (next:Scope) => {
-    if (next === 'plan' && used) return;
+    if ((next==='plan' && used) || (next!=='plan' && analog)) return;
     update(c => {
       c.scope=next;
       if (next==='plan' && c.control==='Gniazdo sterowane') {
@@ -67,14 +70,16 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
   return <div className="circuit-spec" data-scope={scope}>
     {fixed ? <strong>{scopeNames.plan}</strong> : <div className="scope-choice" role="group" aria-label="Zakres punktu">
       {(['knx','integration','plan'] as const).map(s=><button type="button" key={s} aria-pressed={scope===s}
-        disabled={(s==='plan' && !!used) || (s==='knx' && signals.includes(item.control))}
+        disabled={(s!=='plan' && analog) || (s==='plan' && !!used) || (s==='knx' && signals.includes(item.control))}
         onClick={()=>setScope(s)}>{s==='knx'?'Sterowanie KNX':s==='plan'?'Tylko na rzucie':'Integracja'}</button>)}
     </div>}
-    {!inAutomation(item) ? <small>Poza KNX · punkt informacyjny. Bez scen i sterowania.</small>
+    {!inAutomation(item) ? <small>{item.wallSet?'Poza KNX · wybierz pole i ustaw jego mechanizm.':'Poza KNX · punkt informacyjny. Bez scen i sterowania KNX.'}</small>
       : used ? <small>Przed wyłączeniem sterowania usuń powiązania ze scenami, klawiszami, urządzeniami lub regułami.</small>
       : scope==='integration' && <small>Połączenie z KNX. Dostawę urządzenia ustal osobno.</small>}
     {item.kind==='Osłony' && item.control.startsWith('Pergola') && <small>Oświetlenie dodaj w zakładce Światło, wybierając oprawę „Pergola · oświetlenie”.</small>}
     {signals.includes(item.control) && <small>Informacja o sygnale. Nie jest poleceniem ani projektem instalacji zabezpieczającej.</small>}
+    {analog && <small>Przed zmianą zakresu odłącz ten punkt od włącznika analogowego.</small>}
+    {item.wallSet && <WallEditor item={item} project={project} update={update}/>}
     <DetailFields fields={fields.filter(([k])=>k!=='write'||inAutomation(item))} circuit={item} change={change}/>
     {canPlace && count>0 && (item.kind==='Oświetlenie'||route) && <div className="row pin-row">
       <small>{route?'Punkty trasy':'Oprawy na rzucie'} · {count}</small>

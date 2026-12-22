@@ -1,5 +1,5 @@
 import { PlanLayers } from './InstallationFields';
-import { isRoute, layerOf, layers, pinCode, pins, type Layer } from './installation';
+import { isRoute, layerOf, layersOf, layers, pinCode, pins, type Layer } from './installation';
 import { circuitCodes } from './circuit-plan';
 import type { ControlChoice } from './control-palette';
 import { IntegrationPin, type PinTools } from './AccessPoints';
@@ -510,7 +510,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
             </svg>
-            {codes && circuitRooms.map(r=>r.circuits.filter(c=>isRoute(c) && show(layerOf(c)) && samePlan(c.placement,plan)).map(c=>
+            {codes && !dropControl && circuitRooms.map(r=>r.circuits.filter(c=>isRoute(c) && show(layerOf(c)) && samePlan(c.placement,plan)).map(c=>
               <svg key={c.id} className="route-line" width={pageWidth} height={pageHeight} aria-hidden="true">
                 <polyline fill="none" stroke="#159aaa" strokeWidth={2/scale} strokeDasharray={6/scale+' '+3/scale}
                   points={pins(c).map(pos=>pos.x*pageWidth+','+pos.y*pageHeight).join(' ')}/>
@@ -532,20 +532,20 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
                 {r.name}{litRooms.has(r.id) && !!effects?.length && <small className="review-room-effects" title={effects.join(' · ')}>{effects[0]}{effects.length > 1 && ` · +${effects.length - 1}`}</small>}
               </span>;
             })}
-            {markers.map(pt => codes && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
+            {markers.map(pt => codes && !dropControl && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
               : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
-            {codes && circuitRooms.map(r => r.circuits.filter(c=>show(layerOf(c)) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
+            {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
               <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
-                name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
+                wallSet={c.wallSet} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
             {project.homeDevices?.map(d => {
               const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
               if (!show('KNX') || !isRoomSensor(d.kind) || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
               return <CircuitPin key={d.id} source={roomSensorSource(owner, d.kind, d.id)} name={d.name || homeCatalog[d.kind].title} code={d.code}
-                position={d.placement} room={owner} tools={circuits} scale={scale}/>;
+                position={d.placement} room={owner} tools={dropControl?undefined:circuits} scale={scale}/>;
             })}
             {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
               vertices={vertices} corner={corner} anchors={snapAnchors} invalid={!!drawingError}/>}

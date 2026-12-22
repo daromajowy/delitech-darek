@@ -1,3 +1,4 @@
+import { wallControls } from './wall-set';
 import { CircuitDetails } from './InstallationFields';
 import { building, clearPins, inAutomation, passive, planGroups, equipment, pins, scopeOf, signals, socketTypes } from './installation';
 import { portInUse } from './home-devices';
@@ -66,7 +67,7 @@ function CircuitPreset({ kind, control, room, tools, plan, icon }: Pick<Props, '
     aria-current={kind === 'Klimat' && control === controls.Klimat[0] ? true : undefined}
     aria-label={(plan?'Poza KNX · ':'Dodaj · ') + control} title={control + '. Kliknij lub przeciągnij na rzut.'}
     onClick={() => tools.put(source, room.id)}>
-    <Icon name={icon ?? presetIcon(kind, control)} size={18}/><span>{plan && kind==='Oświetlenie' ? 'Punkt świetlny' : control}</span><Icon name="Plus" size={13}/>
+    <Icon name={wallControls.includes(control) ? presetIcon(kind,control) : icon ?? presetIcon(kind, control)} size={18}/><span>{plan && kind==='Oświetlenie' ? 'Punkt świetlny' : control}</span><Icon name="Plus" size={13}/>
   </button>;
 }
 
@@ -89,11 +90,27 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
   </button>;
 }
 
+export function WallLibrary({room,tools,open}:{room:Room;tools:CircuitTools;open:boolean}) {
+  const existing=room.circuits.filter(c=>c.wallSet);
+  if (!open && !existing.length) return null;
+  return <section className="wall-library">
+    <h4>Poza KNX · osprzęt</h4>
+    {open && <div className="wall-shortcuts">{wallControls.map(control=>
+      <CircuitPreset key={control} kind="Pozostałe" control={control} room={room} tools={tools} plan/>)}</div>}
+    {!!existing.length && <div className="wall-existing">{existing.map(c=>
+      <button key={c.id} type="button" aria-pressed={tools.item?.id===c.id} onClick={()=>tools.select({roomId:room.id,kind:c.kind,circuitId:c.id})}>
+        <Icon name={circuitIcon(c)} size={15}/>{tools.codes.get(c.id)} {c.name}
+      </button>)}</div>}
+  </section>;
+}
+
 export function PlanCatalog({room,tools,space=false}:{room:Room;tools:CircuitTools;space?:boolean}) {
   return <details className="outside-panel flow-details">
     <summary><Icon name="Layers" size={16}/>Poza KNX · {space?'szafy i przyłącza':'punkty instalacyjne'}<Icon name="ChevronDown" size={15}/></summary>
     <p className="small muted">Tylko na rzucie i w zestawieniu. Kliknij lub przeciągnij punkt.</p>
-    {planGroups.filter(([, ,options])=>!space || options===building).map(([label,kind,options,icon])=>
+    {!space && <div className="wall-shortcuts">{wallControls.map(control=>
+      <CircuitPreset key={control} kind="Pozostałe" control={control} room={room} tools={tools} plan/>)}</div>}
+    {planGroups.filter(([, ,options])=>space ? options===building : options!==wallControls).map(([label,kind,options,icon])=>
       <details className="plan-group" key={label} open={space||undefined}>
         {!space && <summary><Icon name={icon} size={16}/>{label}<Icon name="ChevronDown" size={14}/></summary>}
         <div className="circuit-presets">{options.map(control=>
@@ -102,7 +119,7 @@ export function PlanCatalog({room,tools,space=false}:{room:Room;tools:CircuitToo
   </details>;
 }
 
-export function CircuitPalette({ project, room, edit, tools, openHome }: Props & { openHome: (id: string) => void }) {
+export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=false }: Props & { openHome: (id: string) => void; wallOnly?: boolean }) {
   const { current, item, sensor } = tools;
   const readings = (project.homeDevices ?? []).filter(d => isRoomSensor(d.kind) && mountingRoom(project, d)?.id === room.id);
   const leakCount = readings.filter(d => d.kind === 'leak').length;
@@ -151,8 +168,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     <Icon name="MapPinPlus" size={15}/>{tools.placing ? 'Anuluj' : (item?.placement || sensor?.placement) ? 'Przesuń' : 'Wskaż na rzucie'}
   </button>;
 
-  return <section className="function-overview" aria-label="Funkcje pomieszczenia">
-    <div className="section-heading functions-heading"><h2>Funkcje · {room.name}</h2>
+  return <section className={wallOnly?'wall-only':'function-overview'} aria-label={wallOnly?'Ustawienia osprzętu':'Funkcje pomieszczenia'}>
+    {!wallOnly && <><div className="section-heading functions-heading"><h2>Funkcje · {room.name}</h2>
       <p className="muted">{canPlace ? 'Przeciągnij funkcję lub obwód na rzut. Kliknij kafelek, aby go skonfigurować.' : 'Kliknij funkcję lub przeciągnij ją na pokój.'}</p>
     </div>
     <div className="room-function-buttons" role="group" aria-label="Wybierz funkcję pomieszczenia">
@@ -220,13 +237,14 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
     </div>}
     {!devices.length && !outside.length && <p className="empty-inline">Zacznij od funkcji powyżej. Dodane obwody wykorzystasz w scenach.</p>}
     {room.circuits.length >= circuitLimit && <p className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</p>}
+    </>}
     {item && kind && <div className="circuit-editor" key={item.id} ref={editor}>
       <div className="circuit-row" role="group" aria-label={`Ustawienia · ${item.name}`}>
         <div className="circuit-editor-heading"><h3>{inAutomation(item) ? kind : 'Poza KNX'} · {item.control}</h3>
-          <Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
+          <Tool icon="Trash2" label={`Usuń ${integrated || item.wallSet ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
           <Tool icon="X" label="Zamknij ustawienia obwodu" onClick={() => tools.select()}/></div>
         <div className="row circuit-heading">
-          <Field label={integrated ? 'Nazwa elementu' : 'Nazwa obwodu'}><input ref={name} value={item.name} placeholder="Nazwa" maxLength={150} onChange={e => update(c => { c.name = e.target.value; })}/></Field>
+          <Field label={integrated || item.wallSet ? 'Nazwa elementu' : 'Nazwa obwodu'}><input ref={name} value={item.name} placeholder="Nazwa" maxLength={150} onChange={e => update(c => { c.name = e.target.value; })}/></Field>
         </div>
         {(!item.name.trim() || room.circuits.some(c => c.id !== item.id && c.name.trim().toLocaleLowerCase('pl') === item.name.trim().toLocaleLowerCase('pl'))) &&
           <small className="field-warning">Nadaj obwodowi unikalną nazwę w tym pomieszczeniu.</small>}

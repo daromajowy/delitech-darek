@@ -1,4 +1,5 @@
-import { areaName, cabinetNames, cabinetRows, cameraFields, circuitInfo, inAutomation, installations, layerOf,
+import { wallRows } from './wall-set';
+import { areaName, cabinetNames, cabinetRows, cameraFields, circuitInfo, inAutomation, installations, layersOf,
   lightingRows, parties, pinCode, pins, projectInfo, responsibilityRows, scopeNames, scopeOf } from './installation';
 import { briefPoint, briefPointGroups } from './brief-point';
 import { roomLabels } from './floors';
@@ -362,11 +363,19 @@ export async function buildPdf(p: Project): Promise<Blob> {
   }
   if(outside.length) {
     title('Poza KNX · punkty instalacyjne');
-    text('Pozycje informacyjne. Bez sterowania, scen i doboru aktorów KNX.',8);
+    text('Punkty instalacyjne poza automatyką. Nie wchodzą do scen ani do doboru aktorów KNX.',8);
     table(['Kondygnacja / pokój','Punkt','Rodzaj','Ustalenia'],outside.map(({room,c})=>[
       room.floor+' · '+room.name,[codes.get(c.id),c.name].filter(Boolean).join(' · '),c.control,
       [circuitInfo(c,cabinets),c.spec,c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · ') || 'Do ustalenia',
     ]),true);
+  }
+  const fittings=wallRows(p,codes);
+  if (fittings.length) {
+    ensure(145);
+    title('Poza KNX · ramki i włączniki analogowe');
+    text('Pola liczymy od lewej lub od góry. Przerywany obrys (I-) oznacza punkt poza KNX. O- oznacza obwód KNX lub integrację.',8);
+    text('G · gniazdo, W · włącznik, RJ · sieć, TV · TV/SAT, U · USB, - · zaślepka, ? · inny osprzęt.',8);
+    table(['Pomieszczenie','Punkt','Ramka','Pole','Mechanizm','Opis / sterowanie'],fittings,true);
   }
   if(cabinets.size) {
     title('Rozdzielnice i szafy RACK');
@@ -586,13 +595,15 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     ),
   );
   if(outside.length) sheet('Poza KNX',['Pomieszczenie','Nazwa','Rodzaj','Warstwa','Kod','Parametry','Uwagi','Część wyceny'],outside.map(({room,c})=>
-    [labels.get(room.id)??room.name,c.name,c.control,layerOf(c),codes.get(c.id)??'',circuitInfo(c,cabinets),c.spec,c.details?.area||areaName(c)]));
+    [labels.get(room.id)??room.name,c.name,c.control,layersOf(c).join(' / '),codes.get(c.id)??'',circuitInfo(c,cabinets),c.spec,c.details?.area||areaName(c)]));
+  const fittings=wallRows(p,codes);
+  if (fittings.length) sheet('Osprzęt poza KNX',['Pomieszczenie','Punkt','Ramka','Pole','Mechanizm','Opis / sterowanie'],fittings);
   if (work.length) sheet('Odpowiedzialność',['Część',...parties],work);
   if (lighting.length) sheet('Oświetlenie',['Pomieszczenie','Zakres','Obwody sterowane','Oprawy'],lighting);
   if (cabinets.size) sheet('Szafy',['Szafa','Połączenie / zakres'],cabinetRows(p,cabinets));
   if (codes.size) sheet('Znaczniki obwodów',['Kod','Nazwa','Zakres','Pomieszczenie','Warstwa','Plik','Strona','X','Y'],
     all.flatMap(({room,c})=>pins(c).map((pos,i)=>[pinCode(codes.get(c.id)!,i),c.name,scopeNames[scopeOf(c)],labels.get(room.id)??room.name,
-      layerOf(c),p.attachments.find(a=>a.id===pos.documentId)?.name??'',pos.page,pos.x,pos.y])));
+      layersOf(c).join(' / '),p.attachments.find(a=>a.id===pos.documentId)?.name??'',pos.page,pos.x,pos.y])));
   sheet(
     "Sterowanie",
     [
