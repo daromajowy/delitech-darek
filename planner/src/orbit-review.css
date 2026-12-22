@@ -73,22 +73,19 @@
 .summary-empty-list, .orbit-empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
 .orbit-content.flow-main .orbit-intro { margin: 0 0 7px; }
 .orbit-content .orbit-intro h2 { margin: 0; font-size: 18px; }
-.orbit-intro, .orbit-feedback, .orbit-actions, .summary-events {
+.orbit-intro, .orbit-actions, .summary-events {
   display: flex;
   align-items: center;
   gap: 8px 12px;
   flex-wrap: wrap;
 }
 .orbit-intro { justify-content: space-between; }
-.orbit-feedback p { font-size: 12px; }
-.orbit-feedback { justify-content: space-between; padding: 6px 0; }
-.orbit-feedback p { color: var(--muted); margin: 0; }
-.simulation-details .key-initials { margin:6px 0 12px; padding-top:6px; border-top:1px solid var(--line); }
+.summary-devices .key-initials { grid-column:1/-1; flex:none; margin:0 0 12px; border-bottom:1px solid var(--line); }
 .key-initials > summary { color:var(--accent); min-height:40px; }
 .key-initials .orbit-initial { display:grid; gap:4px; margin:10px 0; font-size:12px; overflow-wrap:anywhere; }
 .key-initials select { width:100%; min-width:0; font-size:13px; }
 .orbit-actions { gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.orbit-actions button, .orbit-feedback button { color: var(--review-navy); }
+.orbit-actions button { color: var(--review-navy); }
 .summary-events { gap: 4px; }
 .summary-events button {
   display: inline-flex;

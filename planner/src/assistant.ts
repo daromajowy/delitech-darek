@@ -39,7 +39,7 @@ const topics: Topic[] = [
   { step: 1, question: 'Jak rozmieścić punkty dostępowe Wi-Fi?', to: 'home',
     answer: 'Wybierz integrację LAN lub Wi-Fi. Przeciągnij „Dodaj punkt dostępowy” na rzut. Strzałkami dopasuj położenie AP.' },
   { step: 2, question: 'Jak zmieniać temperaturę klawiszami o 1°C?', to: 'controls',
-    answer: 'W kroku 02 wybierz Klimat, a potem Sterowanie temperaturą. W kroku 03 przypisz +1°C i −1°C do dwóch klawiszy lub do naciśnięcia i przytrzymania. W symulacji wybierz klawisz, otwórz „Wynik” i ustaw temperaturę w „Stanach początkowych”.' },
+    answer: 'W kroku 02 wybierz Klimat, a potem Sterowanie temperaturą. W kroku 03 przypisz +1°C i −1°C do dwóch klawiszy lub do naciśnięcia i przytrzymania. W symulacji wybierz klawisz, rozwiń „Stany początkowe” i ustaw temperaturę.' },
   { step: 2, question: 'Jak przypisać kilka obwodów do klawisza?', to: 'controls',
     answer: 'Wybierz przycisk i klawisz. Przy krótkim naciśnięciu lub przytrzymaniu użyj plusa „Dodaj kilka”, zaznacz obwody lub sceny i ustaw działanie dla każdego wyboru.' },
   { step: 2, question: 'Jak włączyć przewietrzanie po wzroście wilgotności?', to: 'controls',
@@ -47,7 +47,7 @@ const topics: Topic[] = [
   { step: 2, question: 'Jak ustawić reakcję na obecność?', to: 'controls',
     answer: 'Wybierz czujkę obecności/klimatu w pokoju. Ustaw sposób podłączenia, wybierz zdarzenie, warunek i działanie. Pamiętaj też o reakcji po ustaniu ruchu.' },
   { step: 3, question: 'Jak sprawdzić scenę lub przycisk?',
-    answer: 'Wybierz klawisz z panelu „Urządzenia” lub scenę z dolnego paska. Prześledź efekt na schemacie. Jeśli stan urządzenia jest nieznany, wybierz „Wynik” → „Stany początkowe” i powtórz próbę.' },
+    answer: 'Wybierz klawisz z listy „Obwody” lub scenę z dolnego paska. Prześledź efekt na schemacie. Jeśli stan urządzenia jest nieznany, rozwiń „Stany początkowe” i powtórz próbę.' },
   { step: 3, question: 'Czy symulacja steruje domem?',
     answer: 'Symulacja pokazuje przewidywany efekt w projekcie. Możesz zmienić warunki początkowe i powtórzyć próbę bez wysyłania poleceń do instalacji KNX.' },
   { step: 4, question: 'Jak wrócić do brakujących ustawień?',
@@ -115,7 +115,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
   }
   if (step === 3) return !p.points.length && !p.scenes.length && !p.homeDevices?.length
     ? { short: 'Pierwsza próba', title: 'Symulacja działania domu', text: 'Tutaj sprawdzisz reakcje na wybrane zdarzenia. W tym projekcie nie ma jeszcze urządzeń ani scen do wypróbowania.' }
-    : { short: 'Przetestuj dom', title: 'Sprawdź efekt na rzucie', text: 'W panelu „Urządzenia” wybierz zdarzenie. Prześledź połączenia na schemacie i porównaj je z widokiem „Rzut”.', to: 'simulation' };
+    : { short: 'Przetestuj dom', title: 'Sprawdź efekt na rzucie', text: 'Na liście po lewej wybierz zdarzenie. Prześledź połączenia na schemacie i porównaj je z widokiem „Rzut”.', to: 'simulation' };
   const first = reviewItems(p)[0];
   return first
     ? { short: 'Do ustalenia', title: 'Wróć do otwartej kwestii', text: first.label, to: first }

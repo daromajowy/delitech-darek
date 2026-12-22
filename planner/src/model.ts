@@ -555,7 +555,7 @@ export const attachmentUrl = (project: string, id: string) =>
   `index.php?api=file&project=${encodeURIComponent(project)}&id=${encodeURIComponent(id)}`;
 
 export const deviceTypes = ["Sensor KNX", "Przycisk", "Panel dotykowy", "Czujnik", "Inne"];
-export const keyActions = ["Włącz / wyłącz", "Włącz", "Wyłącz", "Ściemnianie", "Rozjaśnij", "Przyciemnij", "Otwórz / zamknij", "Otwórz", "Zamknij", "Stop", "Temperatura", temperatureUp, temperatureDown, "Uruchom scenę", "Inna funkcja", "Do ustalenia"];
+export const keyActions = ["Włącz / wyłącz", "Włącz", "Wyłącz", "Ściemnianie", "Rozjaśnij", "Przyciemnij", "Otwórz / stop", "Zamknij / stop", "Stop", "Temperatura", temperatureUp, temperatureDown, "Uruchom scenę", "Inna funkcja", "Do ustalenia"];
 
 // Assign once, so placing another circuit in an earlier room never changes a printed reference.
 export function numberPlacedCircuits(p: Project) {

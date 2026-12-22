@@ -455,7 +455,7 @@
       grid-template-areas:'tools map right' 'left map right' 'strip strip strip';
     }
     .app .orbit-workspace:has(.summary-devices:not([hidden])) > .stage-toolbar {
-      margin-right:var(--gap); display:grid; grid-template-columns:auto auto; justify-content:stretch; gap:6px;
+      margin-right:var(--gap); display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; gap:6px;
     }
     .app .orbit-workspace .stage-toolbar .quiet { padding-inline:6px; min-height:38px; justify-content:center; }
     .app .orbit-workspace .stage-toolbar .view-switch { grid-column:1/-1; }
@@ -487,7 +487,7 @@
   .app .trial-actions { display:flex; align-items:center; flex-shrink:0; gap:14px; font-size:13px; color:var(--muted); }
   .app .summary-devices .simulation-details {
     flex:none; grid-column:1/-1; min-width:0; overflow-wrap:anywhere;
-    border-bottom:1px solid var(--line); margin-bottom:12px; padding-bottom:12px;
+    border-top:1px solid var(--line); margin-top:12px; padding-top:12px;
   }
   .app .simulation-details .orbit-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
   .app .simulation-details .orbit-actions button { white-space:normal; font-size:12px; }

@@ -82,7 +82,9 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
     values = ['Włącz', 'Wyłącz'];
     if (!scene && !detector) values.unshift('Włącz / wyłącz');
     if (isDimmable(c)) values.push(...Array.from({ length: 11 }, (_, i) => `${i * 10}%`), ...(!scene && !detector ? ['Rozjaśnij', 'Przyciemnij', 'Ściemnianie'] : []));
-  } else if (c.kind === 'Osłony') values = [...(!scene && !detector ? ['Otwórz / zamknij'] : []), 'Otwórz', 'Zamknij', 'Stop'];
+  } else if (c.kind === 'Osłony') values = scene || detector
+    ? ['Otwórz', 'Zamknij', 'Stop']
+    : ['Otwórz / stop', 'Zamknij / stop', 'Stop'];
   else if (c.kind === 'Klimat') {
     values = climateCommands(c.control);
     if (!scene && !detector && hasSetpoint(c)) values.splice(2, 0, temperatureUp, temperatureDown);
@@ -96,6 +98,13 @@ function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolea
   if (detector && c.kind === 'Osłony') values.push(lockShades, unlockShades);
   return [...values, 'Do ustalenia'];
 }
+
+// Existing bindings retain their original semantics until the designer replaces them.
+export const legacyShadeKeys = new Map([
+  ['Otwórz', 'Tylko otwieranie'],
+  ['Zamknij', 'Tylko zamykanie'],
+  ['Otwórz / zamknij', 'Zmiana kierunku'],
+]);
 
 export const MAX_SCENE_ACTIONS = 100;
 export const canReceiveScene = (c: Circuit) => circuitActions(c, true, false).length > 1;
@@ -131,6 +140,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
         [command.delaySeconds, command.offAfterSeconds].some(t => t != null && (!Number.isInteger(t) || t < 0 || t > maxSeconds)))
       return 'Sprawdź czasy oświetlenia';
   }
+  if (!scene && !detector && c.kind === 'Osłony' && legacyShadeKeys.has(command.action)) return;
   if (hasShadePosition(c) && shadePosition(command.action, c.control === 'Markiza') !== undefined) return;
   if (isDimmable(c) && percentage.test(command.action)) return;
   const t = command.action.match(temperature);
@@ -251,6 +261,11 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
         break;
       case 'Otwórz': value = 'Otwarte'; break;
       case 'Zamknij': value = 'Zamknięte'; break;
+      case 'Otwórz / stop': case 'Zamknij / stop': {
+        const direction = cmd.action === 'Otwórz / stop' ? 'Otwieranie' : 'Zamykanie';
+        value = prev?.split(' · Lamele ')[0] === direction ? 'Zatrzymane · pozycja nieznana' : direction;
+        break;
+      }
       case 'Otwórz / zamknij':
         if (!prev || !['Otwarte', 'Zamknięte'].includes(prev.split(' · Lamele ')[0])) result.warnings.push(`${c.name}: ustal pozycję początkową`);
         else value = prev === 'Otwarte' ? 'Zamknięte' : 'Otwarte';

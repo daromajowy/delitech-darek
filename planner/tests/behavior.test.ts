@@ -3,6 +3,44 @@ import assert from 'node:assert/strict';
 import { actionOptions, actionProblem, reviewItems, sceneIdeaName, simulate, suggestedScene } from '../src/behavior';
 import { addControlPoint, detachDocument, duplicateRoom, exampleProject, newCircuit, newScene, normalizeProject, removeTargets } from '../src/model';
 
+test('shade keys offer two directional stops, while scenes and detector rules use absolute actions', () => {
+  const p = exampleProject(), c = p.rooms[0].circuits.find(c => c.kind === 'Osłony')!;
+  for (const control of ['Rolety', 'Żaluzje z lamelami', 'Zasłony', 'Markiza', 'Siłownik okna dachowego']) {
+    c.control = control;
+    assert.deepEqual(actionOptions(p, c.id), ['Otwórz / stop', 'Zamknij / stop', 'Stop', 'Do ustalenia']);
+    for (const [scene, detector] of [[true, false], [false, true]]) {
+      const options = actionOptions(p, c.id, scene, detector);
+      assert.deepEqual(options.slice(0, 3), ['Otwórz', 'Zamknij', 'Stop']);
+      assert.ok(!options.some(a => a.endsWith('/ stop')));
+      assert.ok(actionProblem(p, {target: c.id, action: 'Otwórz / stop'}, detector, scene));
+    }
+  }
+});
+
+test('each shade direction starts, stops on repeat and restarts, including multi-target keys', () => {
+  const p = exampleProject(), target = p.rooms[0].circuits.find(c => c.kind === 'Osłony')!.id;
+  const up = { target, action: 'Otwórz / stop' }, down = { target, action: 'Zamknij / stop' };
+  const first = simulate(p, [up, { target: p.rooms[0].circuits[0].id, action: 'Włącz' }]);
+  assert.deepEqual(first.warnings, []);
+  assert.equal(first.values[target], 'Otwieranie');
+  const stop = simulate(p, [up], first.values);
+  assert.match(stop.values[target], /^Zatrzymane/);
+  assert.equal(simulate(p, up, stop.values).values[target], 'Otwieranie');
+  const closing = simulate(p, down, first.values);
+  assert.equal(closing.values[target], 'Zamykanie');
+  assert.match(simulate(p, down, closing.values).values[target], /^Zatrzymane/);
+  assert.match(simulate(p, {target, action: 'Stop'}, first.values).values[target], /^Zatrzymane/);
+  assert.ok(actionProblem(p, {...down, target: p.rooms[0].circuits[0].id}));
+});
+
+test('previous shade assignments retain their meaning without being offered to new keys', () => {
+  const p = exampleProject(), target = p.rooms[0].circuits.find(c => c.kind === 'Osłony')!.id;
+  for (const [action, state] of [['Otwórz', 'Otwarte'], ['Zamknij', 'Zamknięte'], ['Otwórz / zamknij', 'Zamknięte']]) {
+    assert.ok(!actionOptions(p, target).includes(action));
+    assert.equal(simulate(p, {target, action}, {[target]: 'Otwarte'}).values[target], state);
+  }
+});
+
 test('one scene drives a key, preview and exports without altering project data', () => {
   const p = normalizeProject(exampleProject());
   const scene = p.scenes.find(s => s.name === 'Kino')!;

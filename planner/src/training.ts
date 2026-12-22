@@ -195,20 +195,16 @@ export function liveCue(scope: ParentNode, project: Project|null, step:number, r
       const missing='.key-initials[open] select[data-unset=true]';
       if (find(missing)) return cue(18,missing,'Ustaw wartość do próby','Wybierz stan i ponownie naciśnij klawisz na schemacie.');
       if (find('.orbit-workspace[data-played=true]')) return cue(18,'.key-initials summary','Rozwiń stany początkowe',
-        'Tutaj ustawisz stan urządzenia przed kolejną próbą.') ??
-        cue(18,'[data-guide="simulation-results"]','Sprawdź działanie na schemacie',
-          'Aby zobaczyć zmianę, otwórz „Wynik” i rozwiń „Stany początkowe”.');
+        'Tutaj ustawisz stan urządzenia przed kolejną próbą.');
     }
     if (!find('.orbit-workspace[data-played=true]')) return cue(18,'.home-trial button','Sprawdź odczyt','Ustaw wartość pomiaru i kliknij „Sprawdź odczyt”.') ??
       cue(18,'.orbit-selection[aria-pressed=true]','Sprawdź działanie','Kliknij wybrany klawisz, czujnik lub scenę. To symulacja.') ??
       cue(18,'.trial-actions .primary','Sprawdź działanie','Kliknij „Wypróbuj”, aby uruchomić symulację.') ??
       cue(18,'.orbit-selection[data-point-id],.simulation-strip .orbit-selection','Sprawdź działanie','Kliknij klawisz, czujnik lub scenę.') ??
       cue(18,'.orbit-selection','Wybierz pomiar','Kliknij pomiar, żeby wprowadzić odczyt.') ??
-      cue(18,'.orbit-workspace .stage-toolbar > button:first-child','Urządzenia do symulacji',
+      cue(18,'.orbit-workspace .summary-devices','Urządzenia do symulacji',
         'Panel urządzeń pokazuje dostępne klawisze, czujniki i pomiary. Do próby potrzebne jest przypisane działanie lub odczyt.');
-    return cue(19,'[data-guide="simulation-results"][aria-expanded=false]','Sprawdź wynik',
-      'Kliknij „Wynik”, aby sprawdzić, co zmieniło się po ostatniej próbie.') ??
-      cue(19,'.orbit-workspace .view-switch','Porównaj widoki',
+    return cue(19,'.orbit-workspace .view-switch','Porównaj widoki',
         'Przełączaj widok między schematem przepływu a rzutem, aby sprawdzić działanie w pomieszczeniach.');
   }
   return cue(20,'[data-guide="export"]','Otwórz dokumentację','Sprawdź podsumowanie, następnie otwórz „Eksport”.');

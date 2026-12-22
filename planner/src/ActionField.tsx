@@ -1,5 +1,5 @@
 import { canWrite, homePort, homePorts, ventilationLevels } from './home-devices';
-import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable } from './behavior';
+import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable, legacyShadeKeys } from './behavior';
 import { Field, Select } from './components';
 import { type Command } from './behavior';
 import { targets, type Project } from './model';
@@ -32,8 +32,9 @@ export function ActionField({ project, value, change, label, scene = false, dete
   const home = homePort(project, value.target);
   const options = actionOptions(project, value.target, scene, detector);
   const speeds = ventilationLevels.filter(level => options.includes(level));
-  const current = options.includes(value.action) ? options : [value.action, ...options];
   const c = findCircuit(project, value.target);
+  const legacy = !scene && !detector && c?.kind === 'Osłony' && legacyShadeKeys.get(value.action);
+  const current = legacy || options.includes(value.action) ? options : [value.action, ...options];
   const light = scene && c?.kind === 'Oświetlenie';
   const timing = light && (lightsOn(value.action) || lightsOff(value.action));
   const shade = scene && hasShadePosition(c);
@@ -73,7 +74,8 @@ export function ActionField({ project, value, change, label, scene = false, dete
     }}>{(!room || !value.target) && <option value="">Do ustalenia</option>}{choices.filter(t => t.id === value.target || (allowed ? allowed.has(t.id) : !usedTargets?.has(t.id))).map(t => <option key={t.id} value={t.id}>{room?.circuits.find(c => c.id === t.id)?.name ?? t.label}</option>)}</select></Field>
     {value.target && usedTargets?.has(value.target) && <small className="field-warning">Ten cel ma kilka działań w jednej scenie. Wybierz inny obwód lub usuń powtórzenie.</small>}
     {!(project.scenes.some(s => s.id === value.target) && value.action === 'Uruchom scenę') && <Field label="Działanie">
-      {shade ? <select aria-label={`${label}: działanie`} value={value.action} onChange={e => setAction(e.currentTarget.value)}>
+      {shade || legacy ? <select aria-label={`${label}: działanie`} value={value.action} onChange={e => setAction(e.currentTarget.value)}>
+        {legacy && <option hidden disabled value={value.action}>{legacy} (starsze ustawienie)</option>}
         {current.map(option => {
           const n = shadePosition(option, awning);
           return <option key={option} value={option}>{n !== undefined && option.includes('%') ? n + '%' : option}</option>;
