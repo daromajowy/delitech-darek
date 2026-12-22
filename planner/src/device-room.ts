@@ -15,9 +15,11 @@ export function moveRoomDevice(project: Project, deviceId: string, fromId: strin
   const index = from.circuits.findIndex(c => c.id === deviceId);
   const device = point ?? from.circuits[index];
   if (!device || (!point && to.circuits.length >= circuitLimit)) return false;
-  if (!keepPosition(project, from, to, device.placement, 'kind' in device && device.kind === 'Zewnętrzne')) {
+  if (!keepPosition(project, from, to, device.placement, 'kind' in device && device.kind === 'Zewnętrzne') ||
+    ('extraPlacements' in device && device.extraPlacements?.some(pos=>!keepPosition(project,from,to,pos,device.kind==='Zewnętrzne')))) {
     if (!clearPosition) return false;
     delete device.placement;
+    if ('extraPlacements' in device) delete device.extraPlacements;
   }
   if (point) point.roomId = to.id;
   else {

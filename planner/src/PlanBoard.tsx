@@ -1,3 +1,6 @@
+import { PlanLayers } from './InstallationFields';
+import { isRoute, layerOf, layers, pinCode, pins, type Layer } from './installation';
+import { circuitCodes } from './circuit-plan';
 import type { ControlChoice } from './control-palette';
 import { IntegrationPin, type PinTools } from './AccessPoints';
 import { integrationPins, accessPointRoom, type PinSource } from './access-points';
@@ -97,6 +100,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [visibleLayers,setVisibleLayers] = useState<Layer[]>([...layers]);
+  const show = (layer:Layer)=>reviewMode || visibleLayers.includes(layer);
   const [scale, setScale] = useState(1);
   const [size, setSize] = useState({ width: 640, height: 560 });
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
@@ -304,9 +309,9 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   });
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const floorRooms = new Set(project.rooms.filter(r => !floor || roomFloor(project, r)?.id === floor.id).map(r => r.id));
-  const markers = project.points.filter(p => (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
+  const markers = project.points.filter(p => show('KNX') && (floorRooms.has(p.roomId) || reviewFocus?.pointIds.includes(p.id)) && p.placement?.documentId === docId && p.placement.page === pageNumber);
   // Scenes share the floor's pins, even before a first scene exists. Only the circuits tab supplies editing tools.
-  const codes = circuits?.codes ?? sceneCircuitCodes;
+  const codes = circuits?.codes ?? sceneCircuitCodes ?? (!reviewMode && roomMode ? circuitCodes(project) : undefined);
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
   useLayoutEffect(() => {
     const node = sheet.current;
@@ -320,7 +325,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     node.querySelectorAll('.room-label, .plan-marker, .circuit-pin, .camera-handle').forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points, project.homeDevices,
-    pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, !!sceneCircuitCodes, circuits?.item?.id, circuits?.sensor?.id]);
+    visibleLayers, pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, !!sceneCircuitCodes, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : actionDescription(action)]));
@@ -505,7 +510,12 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
             </svg>
-            {project.homeDevices?.flatMap(device => (device.cameras ?? []).map(camera => {
+            {codes && circuitRooms.map(r=>r.circuits.filter(c=>isRoute(c) && show(layerOf(c)) && samePlan(c.placement,plan)).map(c=>
+              <svg key={c.id} className="route-line" width={pageWidth} height={pageHeight} aria-hidden="true">
+                <polyline fill="none" stroke="#159aaa" strokeWidth={2/scale} strokeDasharray={6/scale+' '+3/scale}
+                  points={pins(c).map(pos=>pos.x*pageWidth+','+pos.y*pageHeight).join(' ')}/>
+              </svg>))}
+            {show('Ochrona') && project.homeDevices?.flatMap(device => (device.cameras ?? []).map(camera => {
               const pos = camera.placement;
               if (!pos || (floor && pos.floorId !== floor.id) || !samePlan(pos, plan)) return null;
               const active = pinTools?.editor === device.id && pinTools.active === camera.id && !aiming;
@@ -526,14 +536,14 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
               : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
-            {codes && circuitRooms.map(r => r.circuits.map(c => c.placement && samePlan(c.placement, plan)
-              ? <CircuitPin key={c.id} source={{ roomId: r.id, kind: c.kind, control: c.control, circuitId: c.id }} name={c.name} code={codes.get(c.id)!} effect={preview.get(c.id)}
-                  position={c.placement} room={r} tools={circuits} scale={scale}/> : null))}
-            {project.homeDevices?.flatMap(d => integrationPins(d).map(item => item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
+            {codes && circuitRooms.map(r => r.circuits.filter(c=>show(layerOf(c)) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
+              <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
+                name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
+            {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
             {project.homeDevices?.map(d => {
               const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
-              if (!isRoomSensor(d.kind) || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
+              if (!show('KNX') || !isRoomSensor(d.kind) || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
               return <CircuitPin key={d.id} source={roomSensorSource(owner, d.kind, d.id)} name={d.name || homeCatalog[d.kind].title} code={d.code}
                 position={d.placement} room={owner} tools={circuits} scale={scale}/>;
             })}
@@ -542,12 +552,12 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
           </div>
         </TransformComponent>
       </TransformWrapper>}
-      {!docId && circuits && room && <div className="plan-empty no-pdf-drop" data-drop-room={room.id} data-drop-active={circuits.hover === room.id}>
+      {!docId && readOnly && circuits && room && <div className="plan-empty no-pdf-drop" data-drop-room={room.id} data-drop-active={circuits.hover === room.id}>
         <Icon name="Layers" size={32}/><h3>{room.name}</h3>
         <span>Upuść tutaj funkcję, aby dodać obwód.</span>
         <small>Po dodaniu PDF-u w kroku 01 możesz wskazać pozycję.</small>
       </div>}
-      {!docId && !(circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Bez PDF możesz pracować na liście pomieszczeń</small></>}</div>}
+      {!docId && !(readOnly && circuits && room) && <div className="plan-empty"><Icon name="FileUp" size={40}/><h3>{readOnly ? 'Pracujesz bez rzutu' : 'Rzut projektu'}</h3>{readOnly ? <small>PDF możesz dołączyć w kroku 1.</small> : <><button className="outline" disabled={busy} onClick={() => input.current?.click()}><Icon name="Upload"/>Wczytaj PDF</button><small>Bez PDF możesz pracować na liście pomieszczeń</small></>}</div>}
       {(loading || (page && !sheetReady)) && !failure && <div className="plan-message" role="status"><Icon name="LoaderCircle"/>Wczytywanie rzutu…</div>}
       {failure && <div className="plan-message error" role="alert">{failure}</div>}
       {pinTools?.placing && <div className="circuit-place-hint" role="status">
@@ -564,6 +574,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
         <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
         <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>
         <Tool icon="Scan" label={effectView ? 'Dopasuj obszar działania' : areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
+        {!reviewMode && <PlanLayers value={visibleLayers} change={setVisibleLayers}/>}
         <PlanToneSelect {...appearance}/>
       </div>}
     </div>

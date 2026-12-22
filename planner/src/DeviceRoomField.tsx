@@ -32,11 +32,12 @@ export function DeviceRoomField({ project, device, room, edit, moved }: {
   function change(id: string) {
     const to = project.rooms.find(r => r.id === id);
     if (!to || to.id === room.id || (circuit && to.circuits.length >= circuitLimit)) return;
-    const clear = !keepPosition(project, room, to, device.placement, circuit && device.kind === 'Zewnętrzne');
+    const clear = !keepPosition(project, room, to, device.placement, circuit && device.kind === 'Zewnętrzne') ||
+      (circuit && !!device.extraPlacements?.some(pos=>!keepPosition(project,room,to,pos,device.kind==='Zewnętrzne')));
     const plan = to.planArea ?? roomFloor(project, to)?.plan;
     if (clear) {
       const hint = plan ? 'Wskaż nowe miejsce na rzucie.' : 'Na tej kondygnacji nie ma jeszcze rzutu.';
-      if (!confirm(`Przenieść „${device.name}” do „${zoneName(to)}”? Poprzednia pozycja nie pasuje do tego pomieszczenia. Usuniemy tylko znacznik z rzutu. Ustawienia i powiązania pozostaną. ${hint}`)) return;
+      if (!confirm(`Przenieść „${device.name}” do „${zoneName(to)}”? Poprzednia pozycja nie pasuje do tego pomieszczenia. Zdejmiemy znaczniki tej pozycji z rzutu. Ustawienia i powiązania pozostaną. ${hint}`)) return;
     }
     edit(p => { moveRoomDevice(p, device.id, room.id, to.id, clear); });
     moved(to, clear && !!plan);

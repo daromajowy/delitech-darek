@@ -1,7 +1,8 @@
+import { canCommand, equipment, socketTypes, inAutomation } from './installation';
 import { roomFloor, roomLabels, samePlan } from './floors';
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
 import { detectorRuleLabel, pauseClimate, restoreClimate, lockShades, unlockShades } from './detector-config';
-import { isRoomSensor, mountingRoom, readingPorts, readingCommand, climateCommands, ventilationLevels, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
+import { coverage, isRoomSensor, mountingRoom, readingPorts, readingCommand, climateCommands, ventilationLevels, canWrite, deviceAction, homeName, homePort, homePorts, homeQuestions, legacyLabel } from './home-devices';
 import { commandsOf } from './key-commands';
 import { frameConflicts } from './sensor-layout';
 import { sceneRoomIds } from './scene-rooms';
@@ -51,15 +52,18 @@ const integrationStates: Record<string, string> = {
 };
 
 function integrationCommands(c: Circuit): string[] {
+  if (c.control === 'Przejście' && canCommand(c)) return ['Zwolnij elektrozaczep'];
+  if (['Pompa wody','Pompa ścieków','Uzdatnianie wody','Stacja ładowania kosiarki'].includes(c.control)) return ['Włącz','Wyłącz'];
   const group = Object.hasOwn(integrationActions, c.kind) ? integrationActions[c.kind] : undefined;
   return group && Object.hasOwn(group, c.control) ? group[c.control] : [];
 }
 
 const isSwitch = (c: Circuit) => c.kind === 'Oświetlenie' || isExteriorHeating(c) ||
+  (c.kind === 'Energia i ładowanie' && (equipment.includes(c.control) || socketTypes.slice(0,3).includes(c.control))) ||
   (c.kind === 'Pozostałe' && c.control === 'Gniazdo sterowane');
 
 export function initialStateOptions(c: Circuit): string[] {
-  if (c.control === 'Do ustalenia') return [];
+  if (!canCommand(c) || c.control === 'Do ustalenia') return [];
   if (c.kind === 'Osłony') return ['Otwarte', 'Zamknięte'];
   if (c.kind === 'Klimat') return hasSetpoint(c) || c.control === 'Wentylacja' ? climateCommands(c.control) : ['Komfort', 'Eco'];
   if (isSwitch(c)) return ['Wyłączone', 'Włączone', ...(isDimmable(c) ? ['10%', '20%', '50%', '100%'] : [])];
@@ -76,7 +80,7 @@ export function actionOptions(p: Project, target: string, scene = false, detecto
 }
 
 function circuitActions(c: Circuit | undefined, scene: boolean, detector: boolean): string[] {
-  if (!c || c.control === 'Do ustalenia') return ['Do ustalenia'];
+  if (!c || !canCommand(c) || c.control === 'Do ustalenia') return ['Do ustalenia'];
   let values: string[] = [];
   if (isSwitch(c)) {
     values = ['Włącz', 'Wyłącz'];
@@ -131,7 +135,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
     return;
   }
   const c = findCircuit(p, command.target);
-  if (!c) return 'Brak wskazanego obwodu';
+  if (!c || !canCommand(c)) return 'Brak wskazanego obwodu';
   if (command.action === 'Do ustalenia' || !command.action) return 'Ustal działanie';
   if (c.control === 'Do ustalenia') return 'Ustal rodzaj sterowania obwodem';
   if (command.delaySeconds || command.offAfterSeconds) {
@@ -171,8 +175,8 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
   const known = sceneIdeas.some(idea => idea.name === preset);
   const includeShades = ['Kino', 'Wieczór', 'Noc', 'Poranek', 'Relax'].includes(preset);
   const lightsOff = ['Wyjście', 'Wakacje'].includes(preset);
-  const needsLightChoice = ['Wieczór', 'Noc', 'Relax'].includes(preset) && !room.circuits.some(isDimmable);
-  const actions = room.circuits.filter(c => known && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && !isRoofWindow(c) && includeShades))).map(c => {
+  const needsLightChoice = ['Wieczór', 'Noc', 'Relax'].includes(preset) && !room.circuits.some(c => canCommand(c) && isDimmable(c));
+  const actions = room.circuits.filter(c => known && canCommand(c) && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && !isRoofWindow(c) && c.control !== 'Okno z napędem' && includeShades))).map(c => {
     let action = 'Do ustalenia';
     if (c.control !== 'Do ustalenia') {
       if (c.kind === 'Osłony') action = preset === 'Poranek' ? 'Otwórz' : 'Zamknij';
@@ -326,7 +330,7 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
 
 export function hasRoomFunction(p:Project,room:Room) {
   return !!room.circuits.length || p.points.some(pt=>pt.roomId===room.id && pt.detector)
-    || !!p.homeDevices?.some(d=>d.roomIds.includes(room.id) || (isRoomSensor(d.kind) && mountingRoom(p,d)?.id===room.id));
+    || !!p.homeDevices?.some(d=>coverage(d).includes(room.id) || (isRoomSensor(d.kind) && mountingRoom(p,d)?.id===room.id));
 }
 
 export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; homeId?: string; openScenes?: boolean }
@@ -357,7 +361,7 @@ export function reviewItems(p: Project): ReviewItem[] {
       const plan = roomFloor(p, r)?.plan;
       if (plan && !c.offPlan && !samePlan(c.placement, plan))
         add(`${roomLabel(r)}: ${c.name} — wskaż na rzucie lub wybierz „Poza rzutem”`, 1, link);
-      if (!c.spec.trim() || c.control === 'Do ustalenia') add(`${roomLabel(r)}: ${c.name} — parametry / model`, 1, link);
+      if (inAutomation(c) && (!c.spec.trim() || c.control === 'Do ustalenia')) add(`${roomLabel(r)}: ${c.name} — parametry / model`, 1, link);
     });
   });
   p.points.forEach(pt => {
@@ -403,7 +407,7 @@ export function reviewItems(p: Project): ReviewItem[] {
     });
     const actionTargets = new Set(s.actions.map(a => a.target));
     p.rooms.filter(r => s.roomIds?.includes(r.id) && !r.circuits.some(c => actionTargets.has(c.id))
-      && !ports.some(port => actionTargets.has(port.id) && port.device.roomIds.includes(r.id)))
+      && !ports.some(port => actionTargets.has(port.id) && coverage(port.device).includes(r.id)))
       .forEach(r => add(`${s.name}: ${roomLabel(r)} — wybierz działania`, 1, { sceneId: s.id, roomId: r.id }));
     const launches = (command?: Command) => command?.target === s.id && command.action === 'Uruchom scenę';
     const assigned = p.points.some(pt => pt.bindings.some(b => [...commandsOf(b), ...commandsOf(b.hold)].some(launches))

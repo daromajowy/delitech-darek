@@ -64,6 +64,43 @@ class Project extends Model
         });
     }
 
+    /** @return list<string> */
+    public function quotationScope(): array
+    {
+        $work = $this->payload['work'] ?? [];
+        if (! is_array($work) || ! $work) {
+            return [];
+        }
+        $totals = [];
+        foreach ($this->payload['rooms'] as $room) {
+            foreach ($room['circuits'] as $circuit) {
+                $scope = $circuit['scope'] ?? 'knx';
+                $area = ($circuit['details']['area'] ?? '') ?: match (true) {
+                    $circuit['control'] === 'Rozdzielnica' => 'Rozdzielnice',
+                    $circuit['control'] === 'Szafa RACK' => 'Szafy RACK',
+                    in_array($circuit['kind'], ['Zewnętrzne', 'Ogród i woda'], true),
+                    in_array($circuit['control'], ['Gniazdo ogrodowe', 'Gniazdo elewacyjne'], true) => 'Teren',
+                    $scope === 'plan' => 'Instalacje dodatkowe',
+                    default => 'Wnętrza',
+                };
+                $totals[$area][$scope] = ($totals[$area][$scope] ?? 0) + 1;
+            }
+        }
+        $lines = [];
+        foreach ($work as $area => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $counts = $totals[$area] ?? [];
+            $lines[] = $area.' · KNX '.($counts['knx'] ?? 0).' · Integracje '.($counts['integration'] ?? 0).' · Poza KNX '.($counts['plan'] ?? 0);
+            foreach (['Projekt', 'Dostawa', 'Montaż', 'Okablowanie', 'Integracja'] as $task) {
+                $lines[] = $task.' · '.(($row[$task] ?? '') ?: 'Do ustalenia');
+            }
+        }
+
+        return $lines;
+    }
+
     public function canEdit(User $user): bool
     {
         return $this->exists && self::accessibleTo($user)->whereKey($this->id)->exists();

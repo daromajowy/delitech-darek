@@ -1,3 +1,4 @@
+import { inAutomation, outsideHeating, movableShades, garden, alerts, planGroups, passive, signals, type Scope } from './installation';
 import { controls, newCircuit, type Category, type Circuit, type DetectorKind, type Placement, type Project, type Room } from './model';
 import { isContact } from './detector-config';
 import { isBlind, tiltOnly } from './scene-timing';
@@ -21,6 +22,12 @@ export function circuitChoices(kind: Category, current?: string) {
   return choices;
 }
 
+export function expandedChoices(kind: Category, control?: string) {
+  const extra = kind === 'Zewnętrzne' ? outsideHeating : kind === 'Osłony' ? movableShades :
+    kind === 'Ogród i woda' ? garden : kind === 'Ochrona i dostęp' ? ['Przejście',...alerts] : [];
+  return [...new Set([...circuitChoices(kind,control).filter(k=>k !== 'Do ustalenia'), ...extra, ...(controls[kind].includes('Do ustalenia') ? ['Do ustalenia'] : [])])];
+}
+
 export function offersMulti(kind: Category): kind is 'Klimat' | 'Oświetlenie' {
   return kind === 'Klimat' || kind === 'Oświetlenie';
 }
@@ -28,7 +35,7 @@ export function offersMulti(kind: Category): kind is 'Klimat' | 'Oświetlenie' {
 function circuitName(room: Room, item: Circuit) {
   const {kind, control} = item;
   const temperature = kind === 'Klimat' && control === temperatureControl;
-  const specific = temperature || ((kind === 'Zewnętrzne' || isIntegration(kind)) && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
+  const specific = !controls[kind].includes(control) || temperature || ((kind === 'Zewnętrzne' || isIntegration(kind)) && control !== 'Do ustalenia') || (kind === 'Osłony' && control === roofWindow);
   const base = temperature ? 'Temperatura' : specific ? control : kind === 'Zewnętrzne' ? 'Obwód zewnętrzny' :
     kind === 'Klimat' ? 'Strefa' : kind === 'Osłony' ? 'Osłona' : kind === 'Pozostałe' ? 'Obwód' : categoryLabels[kind];
   const names = new Set(room.circuits.filter(c => c.id !== item.id).map(c => c.name.trim().toLocaleLowerCase('pl')));
@@ -38,9 +45,12 @@ function circuitName(room: Room, item: Circuit) {
   return `${base} ${i}`;
 }
 
-export function createRoomCircuit(room: Room, kind: Category, control?: string): Circuit {
+export function createRoomCircuit(room: Room, kind: Category, control?: string, scope?: Scope): Circuit {
   const item = newCircuit(kind);
-  if (control && controls[kind].includes(control)) item.control = control;
+  if (control && (expandedChoices(kind).includes(control) || planGroups.some(([,k,options])=>k===kind && options.includes(control)))) item.control = control;
+  if (scope) item.scope = scope;
+  if (passive.includes(item.control)) item.scope = 'plan';
+  else if (!scope && (signals.includes(item.control) || item.control === 'Przejście' || kind === 'Muzyka i kino')) item.scope = 'integration';
   item.name = circuitName(room, item);
   return item;
 }
@@ -65,7 +75,7 @@ type FunctionDetector = Exclude<DetectorKind, 'motion'>;
 export function isFunctionDetector(kind?: DetectorKind): kind is FunctionDetector {
   return kind === 'multi' || kind === 'presence' || isContact(kind);
 }
-export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; control?: string; sensor?: { kind: RoomSensor | FunctionDetector; id?: string } };
+export type CircuitSource = { kind: Category; roomId: string; circuitId?: string; pin?: number; scope?: Scope; control?: string; sensor?: { kind: RoomSensor | FunctionDetector; id?: string } };
 function detectorCategory(detector: FunctionDetector): Category {
   return isContact(detector) ? 'Ochrona i dostęp' : detector === 'presence' ? 'Oświetlenie' : 'Klimat';
 }
@@ -115,9 +125,10 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
     const matches = rooms.filter(r => r.planArea && samePlan(r.planArea, target)
       && pointInPolygon(target, roomVertices(r.planArea)));
     room = matches.includes(owner) ? owner : matches.length === 1 ? matches[0] : undefined;
+    if (source.control === 'Trasa teletechniczna' || owner.circuits.some(c=>c.id===source.circuitId && c.control==='Trasa teletechniczna')) room=owner;
     if (matches.length > 1 && !room) return { error: 'Obrysy nakładają się. Wybierz pokój i spróbuj ponownie.' };
     // Doors and windows often sit on the wall just outside the room outline.
-    if (source.kind === 'Zewnętrzne' || (sensor && !isRoomSensor(sensor.kind) && isContact(sensor.kind))) {
+    if (source.kind === 'Zewnętrzne' || source.scope==='plan' || owner.circuits.some(c=>c.id===source.circuitId && !inAutomation(c)) || (sensor && !isRoomSensor(sensor.kind) && isContact(sensor.kind))) {
       const plan = owner.planArea ?? (project && roomFloor(project, owner)?.plan);
       if ((plan && !samePlan(target, plan)) || ('floorId' in target && target.floorId && owner.floorId && target.floorId !== owner.floorId))
         return { error: 'Wybierz rzut właściwej kondygnacji.' };
@@ -142,5 +153,5 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
 // Codes identify the same placed circuits in the drawing and its accompanying tables.
 export function circuitCodes(project: Project) {
   const placed = project.rooms.flatMap(r => r.circuits).filter(c => c.placement);
-  return new Map(placed.map(c => [c.id, 'O-' + String(c.planNumber).padStart(2, '0')]));
+  return new Map(placed.map(c => [c.id, (inAutomation(c) ? 'O-' : 'I-') + String(c.planNumber).padStart(2, '0')]));
 }

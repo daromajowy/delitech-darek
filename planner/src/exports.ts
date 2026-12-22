@@ -1,3 +1,5 @@
+import { areaName, cabinetNames, cabinetRows, cameraFields, circuitInfo, inAutomation, installations, layerOf,
+  lightingRows, parties, pinCode, pins, projectInfo, responsibilityRows, scopeNames, scopeOf } from './installation';
 import { briefPoint, briefPointGroups } from './brief-point';
 import { roomLabels } from './floors';
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
@@ -183,6 +185,10 @@ export async function buildPdf(p: Project): Promise<Blob> {
   );
   y += 3;
   const s = summary(p);
+  const cabinets=cabinetNames(p);
+  const scope=responsibilityRows(p);
+  const lighting=lightingRows(p);
+  const outside=installations(p).filter(({c})=>!inAutomation(c));
   const codes = circuitCodes(p);
   table(
     ["Pomieszczenia", "Obwody", "Punkty sterowania", "Sceny"],
@@ -199,6 +205,8 @@ export async function buildPdf(p: Project): Promise<Blob> {
       ],
       ["Budżet / priorytet", `${p.budget} · ${p.priority}`],
       ["Zakres", p.scope.join(", ") || "Do ustalenia"],
+      ...projectInfo(p),
+      ...(outside.length ? [['Poza KNX · punkty instalacyjne',outside.length]] : []),
       ["Aktory", "JUNG; dobór po weryfikacji obwodów"],
     ],
   );
@@ -213,10 +221,18 @@ export async function buildPdf(p: Project): Promise<Blob> {
       r.name,
       r.floor,
       r.area ?? "—",
-      r.circuits.length,
+      r.circuits.filter(inAutomation).length,
       p.points.filter((pt) => pt.roomId === r.id).length,
     ]),
   );
+  if(scope.length) {
+    title('Zakres do wyceny i odpowiedzialność');
+    table(['Część',...parties],scope,true);
+  }
+  if(lighting.length) {
+    title('Oświetlenie');
+    table(['Pomieszczenie','Zakres','Obwody sterowane','Oprawy'],lighting,true);
+  }
   page();
   title("Przyciski, czujniki i punkty sterowania");
   const launches = sceneLaunchLabels(p);
@@ -331,18 +347,30 @@ export async function buildPdf(p: Project): Promise<Blob> {
   // A small points section can share the page with the room summary.
   ensure(140);
   title("Zestawienie funkcji pomieszczeń");
-  for (const r of p.rooms.filter((r) => r.circuits.length || r.notes)) {
+  for (const r of p.rooms.filter((r) => r.circuits.some(inAutomation) || r.notes)) {
     title(`${r.name} · ${r.floor}`);
     table(
       ["Obwód", "Zakres / sterowanie", "Priorytet", "Parametry"],
-      r.circuits.map((c) => [
+      r.circuits.filter(inAutomation).map((c) => [
         codes.has(c.id) ? `${codes.get(c.id)} · ${c.name}` : c.name,
-        `${c.kind}\n${c.control}`,
+        `${scopeNames[scopeOf(c)]} · ${c.kind}\n${c.control}`,
         c.priority,
-        [c.spec || 'Do ustalenia', c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
+        [c.spec, circuitInfo(c,cabinets), c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
       ]),
     );
     if (r.notes) text(r.notes, 8);
+  }
+  if(outside.length) {
+    title('Poza KNX · punkty instalacyjne');
+    text('Pozycje informacyjne. Bez sterowania, scen i doboru aktorów KNX.',8);
+    table(['Kondygnacja / pokój','Punkt','Rodzaj','Ustalenia'],outside.map(({room,c})=>[
+      room.floor+' · '+room.name,[codes.get(c.id),c.name].filter(Boolean).join(' · '),c.control,
+      [circuitInfo(c,cabinets),c.spec,c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · ') || 'Do ustalenia',
+    ]),true);
+  }
+  if(cabinets.size) {
+    title('Rozdzielnice i szafy RACK');
+    table(['Szafa','Połączenie / zakres'],cabinetRows(p,cabinets),true);
   }
   page();
   title("Sceny i scenariusze");
@@ -451,6 +479,11 @@ export async function buildPdf(p: Project): Promise<Blob> {
   return appendPlans(doc.output("blob"), p);
 }
 export async function buildXlsx(p: Project): Promise<Blob> {
+  const cabinets=cabinetNames(p);
+  const work=responsibilityRows(p);
+  const lighting=lightingRows(p);
+  const all=installations(p);
+  const outside=all.filter(({c})=>!inAutomation(c));
   const codes = circuitCodes(p);
   const labels = roomLabels(p);
   const { default: ExcelJS } = await import("exceljs");
@@ -505,6 +538,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     ["Pole", "Wartość"],
     [
       ["Projekt", p.name],
+      ...projectInfo(p),
       ["Pracownia", p.studio],
       ["Kontakt", p.contact],
       ["E-mail", p.email],
@@ -536,9 +570,10 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       "Priorytet",
       "Parametry",
       ...(codes.size ? ['Kod na rzucie', 'Rzut PDF', 'Strona'] : []),
+      "Zakres", "Część wyceny", "Parametry instalacji",
     ],
     p.rooms.flatMap((r) =>
-      r.circuits.map((c) => [
+      r.circuits.filter(inAutomation).map((c) => [
         labels.get(r.id) ?? r.name,
         c.name,
         c.kind,
@@ -546,9 +581,18 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         c.priority,
         [c.spec || 'Do ustalenia', c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
         ...(codes.size ? [codes.get(c.id) ?? '', p.attachments.find(a => a.id === c.placement?.documentId)?.name ?? '', c.placement?.page ?? ''] : []),
+        scopeNames[scopeOf(c)],c.details?.area||areaName(c),circuitInfo(c,cabinets),
       ]),
     ),
   );
+  if(outside.length) sheet('Poza KNX',['Pomieszczenie','Nazwa','Rodzaj','Warstwa','Kod','Parametry','Uwagi','Część wyceny'],outside.map(({room,c})=>
+    [labels.get(room.id)??room.name,c.name,c.control,layerOf(c),codes.get(c.id)??'',circuitInfo(c,cabinets),c.spec,c.details?.area||areaName(c)]));
+  if (work.length) sheet('Odpowiedzialność',['Część',...parties],work);
+  if (lighting.length) sheet('Oświetlenie',['Pomieszczenie','Zakres','Obwody sterowane','Oprawy'],lighting);
+  if (cabinets.size) sheet('Szafy',['Szafa','Połączenie / zakres'],cabinetRows(p,cabinets));
+  if (codes.size) sheet('Znaczniki obwodów',['Kod','Nazwa','Zakres','Pomieszczenie','Warstwa','Plik','Strona','X','Y'],
+    all.flatMap(({room,c})=>pins(c).map((pos,i)=>[pinCode(codes.get(c.id)!,i),c.name,scopeNames[scopeOf(c)],labels.get(room.id)??room.name,
+      layerOf(c),p.attachments.find(a=>a.id===pos.documentId)?.name??'',pos.page,pos.x,pos.y])));
   sheet(
     "Sterowanie",
     [
@@ -644,9 +688,9 @@ export async function buildXlsx(p: Project): Promise<Blob> {
       ap.placement?.x ?? '', ap.placement?.y ?? '']));
   const cameras = (p.homeDevices ?? []).flatMap(d => (d.cameras ?? []).map(camera =>
     [camera.code, camera.name, homeName(d), accessPointLocation(p, camera), camera.model, camera.notes,
-     camera.direction, camera.fov, camera.placement?.x ?? '', camera.placement?.y ?? '']));
+     camera.direction, camera.fov, camera.placement?.x ?? '', camera.placement?.y ?? '', ...cameraFields.map(([key])=>camera.details?.[key]??'')]));
   if (cameras.length) sheet('Kamery', ['Numer', 'Nazwa', 'Integracja', 'Lokalizacja', 'Model', 'Montaż i zasilanie',
-    'Kierunek (° od góry, zgodnie z ruchem wskazówek zegara)', 'Kąt widzenia (°)', 'X', 'Y'], cameras);
+    'Kierunek (° od góry, zgodnie z ruchem wskazówek zegara)', 'Kąt widzenia (°)', 'X', 'Y', ...cameraFields.map(([,label])=>label)], cameras);
   if (aps.length) sheet('Punkty dostępowe', ['Numer', 'Nazwa', 'Sieć', 'Lokalizacja', 'Model', 'Montaż i zasilanie', 'X', 'Y'], aps);
   sheet(
     "Do ustalenia",

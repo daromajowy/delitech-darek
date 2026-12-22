@@ -1,4 +1,4 @@
-import { deviceAction, homeName, homePort, homePorts, readingPorts, readingCommand, readingDestination, zoneStateId, ruleText, type ReadingPort } from './home-devices';
+import { coverage, zoneLabel, deviceAction, homeName, homePort, homePorts, readingPorts, readingCommand, readingDestination, zoneStateId, ruleText, type ReadingPort } from './home-devices';
 import { commandsOf, keyPressId, type KeyPress } from './key-commands';
 import { isTemperatureStep, temperatureUp } from './circuit-catalog';
 import { actionProblem, type Command } from './behavior';
@@ -231,7 +231,7 @@ export function orbitRoomGroups(project: Project, options: OrbitOption[]) {
   const points = new Map(project.points.map(point => [point.id,point.roomId]));
   const scenes = new Map(project.scenes.map(scene => [scene.id,scene]));
   for (const device of project.homeDevices ?? []) {
-    const ids = device.roomIds.length ? device.roomIds : device.locationRoomId ? [device.locationRoomId] : [];
+    const ids = device.zones?.length ? coverage(device) : device.roomIds.length ? device.roomIds : device.locationRoomId ? [device.locationRoomId] : [];
     for (const channel of device.channels) targets.set(channel.id,ids);
   }
   for (const option of options) {
@@ -309,10 +309,10 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
         ? executed ? result.values[stateId] || 'Poprzedni tryb nieznany'
           : ['Bez zmiany', result.values[stateId]].filter(Boolean).join(' · ')
         : [...actions.get(port.id)!].map(action => deviceAction(port,action)).join(' · ');
-      const label = zoneRoom ? port.field.name + ' · Strefa ' + roomName(project, zoneRoom) : port.field.name;
+      const label = device.zones?.length ? port.field.name+' · '+zoneLabel(project,device,zone) : zoneRoom ? port.field.name + ' · Strefa ' + roomName(project, zoneRoom) : port.field.name;
       return { label, category: port.category, value, icon: port.icon, executed };
     });
-    if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: zone ? [zone] : device.roomIds, icon: effects[0].icon, effects});
+    if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: coverage(device,zone), icon: effects[0].icon, effects});
   }
   return { kind: selected.kind, ...(group ? {group} : {}), ...(scene ? {scene} : {}),
     title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,

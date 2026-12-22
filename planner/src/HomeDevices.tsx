@@ -1,3 +1,5 @@
+import { BriefFields, UnitFields } from './InstallationFields';
+import { canCommand } from './installation';
 import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
 import { useState } from 'react';
@@ -34,6 +36,7 @@ function MeasurementAction({ project, port, rule, change, edit }: {
   const fans = project.homeDevices?.filter(d => d.kind === 'ventilation') ?? [];
   const ready = functions.filter(item => item.device?.kind === 'ventilation');
   const boost = rule.command?.action === 'Przewietrzanie';
+  const unit=ready.find(v=>v.target===rule.command?.target)?.device;
   const empty = !rule.command && !rule.sceneId;
   const shortcut = fans.length === 0 ? (project.homeDevices?.length ?? 0) < 250
     : fans.length === 1 && fans[0].channels.some(c => c.key === 'mode' && c.access === 'pending');
@@ -72,7 +75,7 @@ function MeasurementAction({ project, port, rule, change, edit }: {
         change({...rule,command});
       }}>
       <option value="unit">Cała centrala</option>
-      <option value="room">Pomieszczenie czujnika · {port.place}</option>
+      <option value="room" disabled={unit?.details?.distribution==='Jednostrefowa' || (!!unit?.zones?.length && !unit.zones.some(z=>z.rooms.includes(port.roomId??'')))}>Pomieszczenie czujnika · {port.place}</option>
     </select></Field>}
     {rule.command && <small className="measurement-choice">{readingDestination(project,port)}</small>}
   </>;
@@ -219,6 +222,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
       {!network && !tablet && <><Field label="Interfejs"><select value={d.connection} onChange={e => update(item => {item.connection=e.target.value})}>{connectionOptions.map(c => <option key={c}>{c}</option>)}</select></Field>
       {input('gateway','Bramka / moduł pośredni','Jeśli jest potrzebna')}</>}
     </div>
+    <UnitFields project={project} device={d} update={update}/>
     {!wide && <><details className="flow-details">
       <summary>Strefy · {d.roomIds.length} z {project.rooms.length}<Icon name="ChevronDown" size={15}/></summary>
       <div className="home-choices">
@@ -256,7 +260,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
     <details className="flow-details">
       <summary>Powiązane obwody · {d.circuitIds.length}<Icon name="ChevronDown" size={15}/></summary>
       <p className="small muted">Powiąż obiegi, jednostki pokojowe lub inne istniejące obwody. Ich działania definiujesz w scenie.</p>
-      <div className="home-choices">{project.rooms.flatMap(r => r.circuits.map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
+      <div className="home-choices">{project.rooms.flatMap(r => r.circuits.filter(canCommand).map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
         onChange={on => update(item => {item.circuitIds=toggle(item.circuitIds,c.id,on)})}/>))}</div>
     </details>
     </>}
@@ -318,6 +322,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
       <h4>Integracje projektu</h4>
       <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
       <div className="home-grid integration-grid">{projectIntegrations.map(tile)}</div>
+      <BriefFields project={project} edit={edit} backup/>
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
       <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>

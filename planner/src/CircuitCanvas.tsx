@@ -88,15 +88,15 @@ export function CircuitPin({ source, name, code, position: pos, room, tools, sca
   source: CircuitSource; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number; effect?: string;
 }) {
   const sensor = source.sensor;
-  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
+  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
   const label = `${code} · ${name} · ${room.name}`;
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
   const content = <><Icon name={icon} size={14}/><span>{code}</span></>;
-  if (!tools) return <span className="circuit-pin" data-circuit-id={source.circuitId} data-home-id={sensor?.id}
+  if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;
-  return <button type="button" className="circuit-pin" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
+  return <button type="button" className="circuit-pin" data-scope={source.scope} ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     data-circuit-id={source.circuitId} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}
     aria-pressed={sensor ? tools.sensor?.id === sensor.id : tools.item?.id === source.circuitId} style={style}
     onClick={event => { event.stopPropagation(); tools.select(source); }}

@@ -352,7 +352,7 @@ class PlannerController extends Controller
             foreach ($data['rooms'] as &$room) {
                 foreach ($room['circuits'] as &$circuit) {
                     if (($circuit['placement']['documentId'] ?? null) === $d->id) {
-                        unset($circuit['placement']);
+                        unset($circuit['placement'], $circuit['extraPlacements']);
                     }
                 }
                 unset($circuit);

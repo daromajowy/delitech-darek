@@ -1,3 +1,4 @@
+import { canCommand } from './installation';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { circuitCodes } from './circuit-plan';
@@ -25,7 +26,7 @@ function groupedTargets(project: Project, roomId: string): Group[] {
   }))};
   const rooms = [...project.rooms].sort((a,b) => Number(b.id === roomId) - Number(a.id === roomId));
   for (const room of rooms) {
-    const rows = room.circuits.map(c => ({ id: c.id, name: c.name, icon: circuitIcon(c), detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
+    const rows = room.circuits.filter(canCommand).map(c => ({ id: c.id, name: c.name, icon: circuitIcon(c), detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
     groups.push({ id: room.id, title: room.name + ' · ' + room.floor, kind: 'Obwody', rows });
   }
   groups.splice(rooms[0]?.id === roomId ? 1 : 0, 0, sceneGroup);

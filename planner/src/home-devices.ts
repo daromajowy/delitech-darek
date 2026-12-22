@@ -1,3 +1,4 @@
+import { canCommand, acFields, cameraFields, describeFields, type Details } from './installation';
 import { commandsOf } from './key-commands';
 import { setpoints } from './circuit-catalog';
 import { supportsClimateReadings } from './detector-config';
@@ -16,6 +17,8 @@ export type ReadingRule = {
 };
 export type HomeChannel = { id: string; key: string; access: Access; rule?: ReadingRule };
 export type HomeDevice = {
+  details?: Details;
+  zones?: { name: string; rooms: string[] }[];
   id: string; code: string; kind: HomeKind; name: string; location: string; locationRoomId?: string | null;
   manufacturer: string; model: string; gateway: string; connection: string;
   roomIds: string[]; circuitIds: string[]; channels: HomeChannel[];
@@ -126,7 +129,9 @@ export function homePorts(p: Project) {
   return (p.homeDevices ?? []).flatMap(device => {
     const spec = homeCatalog[device.kind];
     return device.channels.map(channel => {
-      const field = spec.channels[channel.key];
+      const base = spec.channels[channel.key];
+      const field = device.kind==='ac' && channel.key==='mode' && device.details
+        ? {...base,commands:base.commands?.filter(m=>device.details?.[m]!=='Nie')} : base;
       return { id: channel.id, device, channel, field, label: homeName(device) + ' · ' + field.name,
         icon: spec.icon, category: spec.sector as Category };
     });
@@ -192,9 +197,19 @@ export function measurementFunctions(p: Project) {
     ...homePorts(p).filter(port => canWrite(port) && port.device.kind !== 'valve').map(port => ({
       target: port.id, title: port.label, actions: port.field.commands!, device: port.device,
     })),
-    ...p.rooms.flatMap(r => r.circuits.filter(c => c.kind === 'Klimat' && c.control !== 'Do ustalenia')
+    ...p.rooms.flatMap(r => r.circuits.filter(c => canCommand(c) && c.kind === 'Klimat' && c.control !== 'Do ustalenia')
       .map(c => ({target:c.id, title:zoneName(r) + ' · ' + c.name, actions:climateCommands(c.control), device:undefined}))),
   ];
+}
+
+export function coverage(d:HomeDevice, room?:string) {
+  if (!d.zones?.length) return room ? [room] : d.roomIds;
+  return d.zones.filter(z=>!room || z.rooms.includes(room)).flatMap(z=>z.rooms);
+}
+export function zoneLabel(p:Project,d:HomeDevice,room?:string) {
+  const ids = coverage(d,room);
+  const name = room ? d.zones?.find(z=>z.rooms.includes(room))?.name : d.kind==='ac' ? 'Jednostka' : 'Cała centrala';
+  return [name,p.rooms.filter(r=>ids.includes(r.id)).map(zoneName).join(', ') || 'Brak przypisanych pomieszczeń'].filter(Boolean).join(' · ');
 }
 
 export function readingCommand(p: Project, port: ReadingPort): MeasurementCommand | undefined {
@@ -209,6 +224,9 @@ export function readingCommand(p: Project, port: ReadingPort): MeasurementComman
   const output = measurementFunctions(p).find(item => item.target === command.target);
   if (!output?.actions.includes(command.action)) return;
   if (command.scope && (command.scope !== 'room' || command.action !== 'Przewietrzanie' || !port.roomId)) return;
+  if (command.action==='Przewietrzanie' && output.device?.zones?.length &&
+      (!coverage(output.device, command.scope==='room' ? port.roomId : undefined).length ||
+       (command.scope==='room' && output.device.details?.distribution==='Jednostrefowa'))) return;
   return command;
 }
 
@@ -219,7 +237,7 @@ export function readingDestination(p: Project, port: ReadingPort) {
   const output = measurementFunctions(p).find(item => item.target === command.target);
   if (!output || !readingCommand(p, port)) return 'Wybierz funkcję lub scenę';
   if (command.action === 'Przewietrzanie') {
-    const scope = command.scope === 'room' ? 'Strefa czujnika · ' + port.place + ' (wymaga sterowania strefowego)' : 'Cała centrala';
+    const scope = output.device?.zones?.length ? zoneLabel(p,output.device,command.scope==='room'?port.roomId:undefined) : command.scope === 'room' ? 'Strefa czujnika · ' + port.place + ' (wymaga sterowania strefowego)' : 'Cała centrala';
     return [output.title, command.action + ' · ' + output.device!.boostMinutes + ' min', scope].join(' · ');
   }
   return output.title + ' · ' + command.action;
@@ -289,6 +307,7 @@ export function portInUse(p: Project, id: string) {
 
 export function homeQuestions(p: Project, d: HomeDevice) {
   const questions: string[] = [];
+  if (d.zones?.some(z=>!z.rooms.length || !z.name.trim())) questions.push('nazwij strefy i przypisz do nich pomieszczenia');
   if (isIntegration(d)) {
     if (!d.name.trim()) questions.push('nazwa integracji');
   } else {
@@ -334,6 +353,12 @@ export function homeDetails(p: Project, d: HomeDevice) {
     if (d.placement) add('Rzut', `${d.code} · str. ${d.placement.page}`);
     add('Strefy', p.rooms.filter(r => d.roomIds.includes(r.id)).map(zoneName).join(', ') || (isIntegration(d) ? '' : 'Do ustalenia'));
   }
+  if (d.kind==='ac') {
+    add('Jednostka',describeFields(acFields,d.details).join(' · '));
+    add('Tryby',ports.find(v=>v.device.id===d.id && v.channel.key==='mode')?.field.commands?.join(', ') ?? '');
+  }
+  if (d.kind==='ventilation') add('Centrala',d.details?.distribution||'');
+  for (const zone of d.zones??[]) add(zone.name || 'Strefa',p.rooms.filter(r=>zone.rooms.includes(r.id)).map(zoneName).join(', ') || 'Bez pomieszczeń');
   if (d.kind === 'tablet') {
     add('Funkcje na tablecie', tabletScope(d) || 'Do ustalenia');
     add('Tablet', [d.manufacturer, d.model].filter(Boolean).join(' · '));
@@ -349,7 +374,7 @@ export function homeDetails(p: Project, d: HomeDevice) {
   }
   for (const camera of d.cameras ?? []) {
     add(camera.code, [camera.name || 'Kamera', accessPointLocation(p, camera), 'kierunek ' + camera.direction + '°',
-      'kąt widzenia ' + camera.fov + '°', camera.model, camera.notes].filter(Boolean).join(' · '));
+      'kąt widzenia ' + camera.fov + '°', camera.model, camera.notes, ...describeFields(cameraFields,camera.details)].filter(Boolean).join(' · '));
   }
   if (d.cameras?.length) add('Pola widzenia', '0° oznacza górę rzutu, 90° prawo. Długość sektora jest umowna, bez uwzględnienia przeszkód.');
   add('Powiązane obwody', p.rooms.flatMap(r => r.circuits.filter(c => d.circuitIds.includes(c.id)).map(c => zoneName(r) + ' · ' + c.name)).join(', '));

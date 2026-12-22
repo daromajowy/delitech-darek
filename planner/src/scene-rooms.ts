@@ -1,4 +1,4 @@
-import { homePorts, projectWide } from './home-devices';
+import { coverage, homePorts, projectWide } from './home-devices';
 import type { Binding, Project, Scene } from './model';
 
 export const actionRoomId = (project: Project, action: Pick<Binding, 'target'>) =>
@@ -17,7 +17,7 @@ export function sceneRoomIds(project: Project, scene: Scene): string[] {
 export function affectedRoomIds(project: Project, scene: Scene): string[] {
   const ids = new Set(sceneRoomIds(project, scene));
   const actions = new Set(scene.actions.map(a => a.target));
-  for (const port of homePorts(project)) if (actions.has(port.id)) port.device.roomIds.forEach(id => ids.add(id));
+  for (const port of homePorts(project)) if (actions.has(port.id)) coverage(port.device).forEach(id => ids.add(id));
   return project.rooms.filter(r => ids.has(r.id)).map(r => r.id);
 }
 

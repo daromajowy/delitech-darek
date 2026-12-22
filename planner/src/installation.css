@@ -1,0 +1,67 @@
+.app {
+  --trade: color-mix(in srgb, #26a4cb 59%, var(--ink));
+  --trade-tint: color-mix(in srgb, var(--trade) 8%, var(--surface));
+  --trade-line: color-mix(in srgb, var(--trade) 44%, var(--line));
+}
+.app .agreements-group[data-outside] { background:var(--trade-tint); padding:10px; border-left:3px solid var(--trade); }
+.app .agreements-group[data-outside] h5 { color:var(--trade); }
+.app .function-panel .outside-list .circuit-choice:is(button) > :is(svg,small),
+.app .function-panel .outside-panel .circuit-preset svg { color:var(--trade); }
+.app .function-panel .outside-panel .circuit-preset { background:var(--trade-tint); }
+.app .function-panel .outside-panel .circuit-preset:hover { background:var(--tile); border-color:var(--trade); }
+.app .outside-panel, .app .outside-list, .app .circuit-spec[data-scope=plan] {
+  border-radius: 9px;
+  background: var(--trade-tint);
+  border: 1px solid var(--trade-line);
+  padding: 9px;
+  margin-block: 10px;
+  min-width: 0;
+}
+.app .outside-panel > summary, .app .outside-list h3, .app .outside-panel .circuit-preset,
+.app .outside-panel .plan-group > summary, .app .circuit-spec[data-scope=plan] > :is(strong,small) { color:var(--trade); }
+.app .outside-panel .circuit-preset { border-color:var(--trade-line); }
+.app .outside-panel > summary,.app .plan-group > summary,.app .export-layers > summary,.app .work-scope > summary {
+  display:flex; align-items:center; gap:7px; cursor:pointer; font-size:13px; font-weight:500;
+  min-height:30px; text-align:left; list-style:none; justify-content:flex-start;
+}
+.app :is(.outside-panel,.plan-group,.export-layers,.work-scope) > summary svg:last-child { margin-left:auto; }
+.app :is(.outside-panel,.plan-group,.export-layers,.work-scope)[open] > summary svg:last-child { transform:rotate(180deg); }
+.app .outside-panel .plan-group { border-top:1px solid var(--trade-line); padding:4px 0; }
+.app .outside-panel .plan-group > summary { font-size:12px; color:var(--ink); }
+.app .outside-panel .circuit-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding-block:5px; }
+.app .outside-panel .circuit-preset { font-size:12px; white-space:normal; overflow-wrap:anywhere; min-width:0; text-align:left; }
+.app .outside-panel .circuit-preset > svg { flex:none; }
+.app .outside-list .circuit-list-title { margin:0 0 7px; }
+.app .outside-list .circuit-choice[aria-expanded=true] { border-color:var(--trade); color:var(--trade); background:var(--surface); }
+.app .circuit-pin[data-scope=plan] { border-style:dashed; border-width:2px; }
+.app .route-line { position:absolute; inset:0; pointer-events:none; }
+.app .circuit-spec, .app .project-spec, .app .unit-fields, .app .zone-names { display:grid; gap:8px; min-width:0; }
+.app .unit-fields { margin:10px 0; padding:10px; background:var(--bg); border-radius:9px; }
+.app .scope-choice { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; padding:3px; background:var(--bg); border-radius:8px; }
+.app .scope-choice button { font-size:11px; line-height:1.2; min-width:0; background:transparent; color:var(--muted); border:1px solid transparent; padding:5px 3px; min-height:36px; border-radius:6px; white-space:normal; }
+.app .scope-choice button[aria-pressed=true] { border-color:var(--accent); background:var(--soft); color:var(--accent); }
+.app .scope-choice button:last-child[aria-pressed=true] { border-color:var(--trade); background:var(--trade-tint); color:var(--trade); }
+.app .spec-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:8px; margin-block:5px; align-items:end; }
+.app .spec-fields .field { font-size:12px; min-width:0; margin:0; }
+.app .spec-fields .field :is(input, select) { width:100%; min-width:0; max-width:100%; text-overflow:ellipsis; font-size:13px; padding:6px; min-height:34px; }
+.app .work-scope,.app .export-layers { border:1px solid var(--line); background:var(--surface); border-radius:9px; margin-bottom:12px; padding:10px 14px; }
+.app .work-sections { display:grid; gap:10px; margin-top:10px; }
+.app .work-sections > div { background:var(--bg); border-radius:8px; padding:10px; }
+.app .work-sections .spec-fields { margin:10px 0 0; }
+.app .plan-layers { position:relative; }
+.app .plan-layers .layer-choices {
+  position:absolute; inset:auto -28px calc(100% + 10px) auto; width:165px; z-index:12;
+  padding:12px; border-radius:9px; box-shadow:var(--lift); background:var(--surface);
+  max-height:min(230px,40vh); overflow:auto; border:1px solid var(--line);
+}
+.app .plan-layers .tool[aria-expanded=true] { color:var(--accent); background:var(--soft); }
+.app .layer-choices { display:grid; gap:7px; text-align:left; font-size:13px; }
+.app .layer-choices label { padding:2px; cursor:pointer; }
+.app .export-layers .layer-choices { grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:10px; }
+.app .pin-row { flex-wrap:wrap; gap:5px; font-size:12px; }
+.app :is(.scope-choice,.spec-fields,.plan-group,.layer-choices,.work-sections) :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:480px) {
+  .app .plan-canvas .plan-floating-tools { max-width:calc(100% - 3px); flex-wrap:wrap; }
+  .app .outside-panel .circuit-presets { grid-template-columns:repeat(auto-fit,minmax(min(133px,100%),1fr)); }
+  .app .spec-fields { grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr)); }
+}

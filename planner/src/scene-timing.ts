@@ -4,7 +4,7 @@ export type LightTiming = { delaySeconds?: number; offAfterSeconds?: number };
 export type SceneSettings = LightTiming & { slatAngle?: number };
 export const tiltOnly = 'Tylko lamele';
 export const hasShadePosition = (c?: Circuit) => c?.kind === 'Osłony' &&
-  ['Rolety', 'Żaluzje z lamelami', 'Zasłony', 'Markiza'].includes(c.control);
+  ['Rolety', 'Żaluzje z lamelami', 'Zasłony', 'Markiza','Pergola · osłona boczna','Pergola · dach','Okiennice','Moskitiery'].includes(c.control);
 export const maxSeconds = 86400;
 export const isBlind = (c?: Circuit) => c?.kind === 'Osłony' && c.control === 'Żaluzje z lamelami';
 export const blindPosition = (action: string) => /^Zamknij na (100|[1-9]?\d)%$/.exec(action)?.[1];

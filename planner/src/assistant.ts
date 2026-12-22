@@ -1,3 +1,4 @@
+import { canCommand } from './installation';
 import { hasRoomFunction, reviewItems, type ReviewItem } from './behavior';
 import { namedRoom, roomChecks, roomFloor, samePlan } from './floors';
 import { canWrite, homePorts } from './home-devices';
@@ -97,7 +98,7 @@ export function suggestion(p: Project | null, step: number, roomId: string, poin
       text: hasPlan ? 'Przeciągnij kafelek „Światło” na rzut. Nadaj obwodowi nazwę, po której rozpoznasz go przy układaniu scen.'
         : 'Wybierz kafelek „Światło” i dodaj pierwszy obwód. Nadaj mu nazwę, po której rozpoznasz go przy układaniu scen.', to: 'circuits' };
   if (step === 1) {
-    const targets = p.rooms.some(r => r.circuits.length) || homePorts(p).some(canWrite);
+    const targets = p.rooms.some(r => r.circuits.some(canCommand)) || homePorts(p).some(canWrite);
     if (!targets && !p.scenes.length && !p.points.length) return { short: 'Zacznij od funkcji', title: 'Co ma robić dom?',
       text: 'Dodaj obwód lub wybierz urządzenie domu. Wtedy będzie można przypisać działanie do klawisza lub sceny.', to: room ? 'circuits' : 'rooms' };
   }

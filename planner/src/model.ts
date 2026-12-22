@@ -1,3 +1,4 @@
+import { inAutomation, canCommand, clearPins, type Scope, type Details } from './installation';
 import { homePorts, canWrite, detachHomeReferences, type ReadingRule, type HomeDevice } from './home-devices';
 import { detachCommands, type KeyPress } from './key-commands';
 import { reviewItems } from './behavior';
@@ -15,6 +16,10 @@ export { finishes } from './panel-finishes';
 export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Zewnętrzne" | "Pozostałe";
 export type Priority = "Konieczne" | "Opcjonalne";
 export interface Circuit {
+  scope?: Scope;
+  details?: Details;
+  cabinetId?: string;
+  extraPlacements?: Placement[];
   id: string;
   name: string;
   kind: Category;
@@ -142,6 +147,8 @@ export interface Attachment {
   mime: string;
 }
 export interface Project {
+  brief?: Details;
+  work?: Record<string, Details>;
   id: string;
   revision: number;
   updatedAt: string;
@@ -483,9 +490,10 @@ export function duplicateRoom(p: Project, roomId: string): Project {
     const id = uid();
     ids.set(c.id, id);
     c.id = id;
-    delete c.placement;
+    clearPins(c);
     delete c.planNumber;
   });
+  for (const c of room.circuits) if (c.cabinetId && ids.has(c.cabinetId)) c.cabinetId=ids.get(c.cabinetId);
   copy.rooms.push(room);
   copy.points.push(
     ...p.points
@@ -505,6 +513,11 @@ export function removeTargets(p: Project, ids: string[]): Project {
   const n = structuredClone(p),
     invalid = new Set(ids);
   detachHomeReferences(n, invalid);
+  for (const r of n.rooms) for (const c of r.circuits) if (c.cabinetId && invalid.has(c.cabinetId)) delete c.cabinetId;
+  for (const d of n.homeDevices ?? []) {
+    for (const pin of [...d.accessPoints ?? [], ...d.cameras ?? []]) if (pin.cabinetId && invalid.has(pin.cabinetId)) delete pin.cabinetId;
+    for (const z of d.zones ?? []) z.rooms = z.rooms.filter(id => !invalid.has(id));
+  }
   n.points.forEach((pt) =>
     [...pt.bindings, ...(pt.detector?.rules.flatMap(r => r.actions) ?? [])].forEach((b) => {
       detachCommands(b, invalid);
@@ -528,14 +541,14 @@ export function targets(p: Project) {
   const labels = roomLabels(p);
   return [
     ...p.rooms.flatMap((r) =>
-      r.circuits.map((c) => ({ id: c.id, label: `${labels.get(r.id)} · ${c.name}` })),
+      r.circuits.filter(canCommand).map((c) => ({ id: c.id, label: `${labels.get(r.id)} · ${c.name}` })),
     ),
     ...homePorts(p).filter(canWrite).map(port => ({ id: port.id, label: port.label })),
     ...Array.from(sceneChoiceLabels(p), ([id, name]) => ({ id, label: `Scena · ${name}` })),
   ];
 }
 export function summary(p: Project) {
-  const circuits = p.rooms.flatMap((r) => r.circuits);
+  const circuits = p.rooms.flatMap((r) => r.circuits).filter(inAutomation);
   return {
     rooms: p.rooms.length,
     circuits: circuits.length,
@@ -576,6 +589,8 @@ export function numberPlacedCircuits(p: Project) {
 export function normalizeProject(source: Project): Project {
   const p = structuredClone(source);
   normalizeFloors(p);
+  // An empty associative array is encoded as [] by older PHP saves.
+  if (Array.isArray(p.work)) delete p.work;
   for (const room of p.rooms) for (const circuit of room.circuits) {
     if (circuit.kind === 'Klimat' && circuit.control === 'Grzejnik') circuit.control = temperatureControl;
   }
@@ -621,7 +636,7 @@ export function detachDocument(p: Project, id: string) {
   p.floors?.forEach(f => { if (f.plan?.documentId === id) delete f.plan; });
   p.rooms.forEach(r => {
     if (r.planArea?.documentId === id) delete r.planArea;
-    r.circuits.forEach(c => { if (c.placement?.documentId === id) delete c.placement; });
+    r.circuits.forEach(c => { if (c.placement?.documentId === id) clearPins(c); });
   });
   p.points.forEach(pt => {
     if (pt.placement?.documentId === id) delete pt.placement;

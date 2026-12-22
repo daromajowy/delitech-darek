@@ -1,3 +1,4 @@
+import { BriefFields } from './InstallationFields';
 import { Field, NumberInput, Select, Check, Icon } from './components';
 import type { Project } from './model';
 export function ProjectDetails({project, edit}: {project:Project; edit:(fn:(p:Project)=>void)=>void}) {
@@ -155,6 +156,7 @@ export function ProjectDetails({project, edit}: {project:Project; edit:(fn:(p:Pr
                         ))}
                       </div>
                     </div>
+                    <BriefFields project={project} edit={edit}/>
                     <Field label="Założenia i uwagi" wide>
                       <textarea
                         value={project.notes}

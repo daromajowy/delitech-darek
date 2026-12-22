@@ -1,3 +1,5 @@
+import { pins } from './installation';
+import { samePlan } from './floors';
 import { useEffect, useState } from 'react';
 import { addHomeDevice, assignMountingRoom, isRoomSensor, mountingRoom } from './home-devices';
 import { circuitCodes, createRoomCircuit, roomSensorSource, resolveCircuitDrop, type CircuitSource } from './circuit-plan';
@@ -93,7 +95,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       setNotice(`${device.code} · ${destination.name} · ${position ? 'Ustawiono na rzucie' : 'Dodano czujnik'}`);
       return;
     }
-    const created = !source.circuitId ? createRoomCircuit(destination, source.kind, source.control) : undefined;
+    const created = !source.circuitId ? createRoomCircuit(destination, source.kind, source.control, source.scope) : undefined;
     const circuitId = created?.id ?? source.circuitId;
     edit(p => {
       const r = p.rooms.find(r => r.id === destination.id);
@@ -101,7 +103,13 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       if (created) r.circuits.push({ ...created });
       const circuit = r.circuits.find(c => c.id === circuitId);
       if (circuit && position) {
-        circuit.placement = position;
+        if (source.pin) {
+          if (!samePlan(circuit.placement,position) || source.pin>pins(circuit).length || source.pin>=500) return;
+          (circuit.extraPlacements??=[])[source.pin-1]=position;
+        } else {
+          if (circuit.extraPlacements?.length && !samePlan(circuit.placement,position)) return;
+          circuit.placement = position;
+        }
         delete circuit.offPlan;
         if (!circuit.planNumber) numberPlacedCircuits(p);
       }
@@ -110,10 +118,11 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     setNotice(`${created ? 'Dodano' : 'Ustawiono na rzucie'} · ${destination.name}`);
   }
 
-  function startPlacing() {
+  function startPlacing(pin?:number) {
+    setSelection(s=>s && {...s,pin,rename:false});
     setNotice('');
     setPlacing(true);
-    const canvas = document.querySelector<HTMLElement>('.flow-step-1 .plan-canvas');
+    const canvas = document.querySelector<HTMLElement>('.plan-stage .plan-canvas');
     canvas?.focus({ preventScroll: true });
     canvas?.scrollIntoView({ block: 'nearest' });
   }

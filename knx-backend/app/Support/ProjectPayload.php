@@ -43,6 +43,62 @@ final class ProjectPayload
         }
     }
 
+    private static function details(mixed $values): void
+    {
+        if (! is_array($values) || count($values) > 65) {
+            self::fail('Nieprawidłowe parametry instalacji.');
+        }
+        foreach ($values as $key => $value) {
+            if (! is_string($key) || ! preg_match('/^[\pL][\pL\d ]{0,47}$/uD', $key)
+                || in_array($key, ['constructor', 'prototype'], true) || ! is_string($value) || mb_strlen($value) > 150) {
+                self::fail('Nieprawidłowe pole instalacji.');
+            }
+        }
+        foreach (['fixtures' => 500, 'sockets' => 100, 'switched' => 100, 'height' => 10000, 'powerSockets' => 40, 'lan' => 48, 'supply' => 16] as $key => $limit) {
+            $number = $values[$key] ?? '';
+            $min = in_array($key, ['sockets', 'switched', 'fixtures'], true) ? 1 : 0;
+            if ($number !== '' && (! ctype_digit($number) || (int) $number < $min || (int) $number > $limit)) {
+                self::fail('Sprawdź liczbę punktów i wysokość montażu.');
+            }
+        }
+        if ((int) ($values['switched'] ?? 0) > max(1, (int) ($values['sockets'] ?? 1))) {
+            self::fail('Liczba gniazd sterowanych przekracza liczbę gniazd.');
+        }
+    }
+
+    private static function validateZones(array $device, array $roomIds): void
+    {
+        if (! array_key_exists('zones', $device)) {
+            return;
+        }
+        $zones = $device['zones'];
+        $multi = $device['kind'] === 'ventilation' && ($device['details']['distribution'] ?? null) === 'Wielostrefowa';
+        if (! in_array($device['kind'], ['ventilation', 'ac'], true) || ! is_array($zones) ||
+            ! array_is_list($zones) || count($zones) > ($multi ? 100 : 1)) {
+            self::fail('Nieprawidłowy podział na strefy.');
+        }
+        $seen = [];
+        foreach ($zones as $zone) {
+            if (! is_array($zone) || ! is_string($zone['name'] ?? null) || mb_strlen($zone['name']) > 80 ||
+                ! is_array($zone['rooms'] ?? null) || ! array_is_list($zone['rooms'])) {
+                self::fail('Nieprawidłowa strefa.');
+            }
+            foreach ($zone['rooms'] as $room) {
+                if (! is_string($room) || ! isset($roomIds[$room]) || isset($seen[$room])) {
+                    self::fail('Pokój nie istnieje lub należy do kilku stref jednej centrali.');
+                }
+                $seen[$room] = true;
+            }
+        }
+    }
+
+    private static function checkCabinet(array $item, array $cabinets): void
+    {
+        if (isset($item['cabinetId']) && (! is_string($item['cabinetId']) || ! isset($cabinets[$item['cabinetId']]) || isset($cabinets[$item['id']]))) {
+            self::fail('Wybierz rozdzielnicę lub szafę RACK z tego projektu.');
+        }
+    }
+
     public static function validate(array $p, array $savedPoints = []): void
     {
         if (array_key_exists('studioLogo', $p)) {
@@ -110,6 +166,21 @@ final class ProjectPayload
                 self::fail('Nieprawidłowy zakres.');
             }
         }
+        if (array_key_exists('brief', $p)) {
+            self::details($p['brief']);
+        }
+        if (array_key_exists('work', $p)) {
+            if (! is_array($p['work']) || array_diff(array_keys($p['work']), ['Wnętrza', 'Teren', 'Instalacje dodatkowe', 'Rozdzielnice', 'Szafy RACK'])) {
+                self::fail('Nieprawidłowy zakres wyceny.');
+            }
+            foreach ($p['work'] as $assignments) {
+                self::details($assignments);
+                if (array_diff(array_keys($assignments), ['Projekt', 'Dostawa', 'Montaż', 'Okablowanie', 'Integracja'])) {
+                    self::fail('Nieprawidłowy zakres odpowiedzialności.');
+                }
+            }
+        }
+        $cabinets = [];
         $ids = [];
         $roomIds = [];
         $targets = [];
@@ -162,8 +233,28 @@ final class ProjectPayload
             }
             foreach ($r['circuits'] as $c) {
                 $addId($c['id'] ?? null);
-                $targets[$c['id']] = true;
                 $text($c, ['name', 'kind', 'control', 'priority', 'spec']);
+                if (array_key_exists('details', $c)) {
+                    self::details($c['details']);
+                }
+                $scope = $c['scope'] ?? 'knx';
+                if (! in_array($scope, ['knx', 'integration', 'plan'], true)) {
+                    self::fail('Nieprawidłowy zakres punktu.');
+                }
+                $passive = in_array($c['control'], ['Rozdzielnica', 'Szafa RACK', 'Przyłącze', 'Przepust', 'Trasa teletechniczna',
+                    'Punkt TV', 'RJ45', 'Głośnik', 'Para stereo', 'Subwoofer', 'Punkt sprzętowy'], true);
+                if ($passive && $scope !== 'plan') {
+                    self::fail('Punkt instalacyjny wymaga zakresu poza KNX.');
+                }
+                if (in_array($c['control'], ['Rozdzielnica', 'Szafa RACK'], true)) {
+                    $cabinets[$c['id']] = true;
+                }
+                $readOnly = in_array($c['control'], ['Zbicie szyby', 'Tlenek węgla (CO)', 'Gaz ziemny', 'Gaz płynny (LPG)', 'Poziom zbiornika'], true)
+                    || ($c['details']['write'] ?? null) === 'Nie'
+                    || ($c['control'] === 'Przejście' && ($c['details']['write'] ?? null) !== 'Tak');
+                if ($scope !== 'plan' && ! $readOnly) {
+                    $targets[$c['id']] = true;
+                }
                 if ($c['kind'] === 'Osłony' && $c['control'] === 'Żaluzje z lamelami') {
                     $blinds[$c['id']] = true;
                 }
@@ -278,6 +369,10 @@ final class ProjectPayload
         $rooms = array_column($p['rooms'], null, 'id');
         $pinNumbers = ['accessPoints' => [], 'cameras' => []];
         foreach ($p['homeDevices'] ?? [] as $device) {
+            if (array_key_exists('details', $device)) {
+                self::details($device['details']);
+            }
+            self::validateZones($device, $roomIds);
             foreach (['accessPoints' => 'AP', 'cameras' => 'K'] as $group => $prefix) {
                 if (! array_key_exists($group, $device)) {
                     continue;
@@ -292,6 +387,10 @@ final class ProjectPayload
                     }
                     $addId($pin['id'] ?? null);
                     $text($pin, ['code', 'name', 'model', 'notes']);
+                    self::checkCabinet($pin, $cabinets);
+                    if (array_key_exists('details', $pin)) {
+                        self::details($pin['details']);
+                    }
                     if (! preg_match('/^'.$prefix.'-([0-9]{2,6})$/D', $pin['code'], $matches)) {
                         self::fail('Nieprawidłowy numer punktu integracji.');
                     }
@@ -341,6 +440,22 @@ final class ProjectPayload
         }
         foreach ($p['rooms'] as $room) {
             foreach ($room['circuits'] as $circuit) {
+                self::checkCabinet($circuit, $cabinets);
+                if (array_key_exists('extraPlacements', $circuit)) {
+                    $pins = $circuit['extraPlacements'];
+                    if (! is_array($pins) || ! array_is_list($pins) || count($pins) >= 500 ||
+                        ! isset($circuit['placement']) || ($circuit['kind'] !== 'Oświetlenie' && $circuit['control'] !== 'Trasa teletechniczna')) {
+                        self::fail('Nieprawidłowa lista znaczników.');
+                    }
+                    foreach ($pins as $pos) {
+                        $position($pos);
+                        foreach (['documentId', 'page'] as $key) {
+                            if ($pos[$key] !== ($circuit['placement'][$key] ?? null)) {
+                                self::fail('Wszystkie znaczniki muszą być na tej samej stronie rzutu.');
+                            }
+                        }
+                    }
+                }
                 if (isset($circuit['placement']) && ($circuit['offPlan'] ?? false)) {
                     self::fail('Obwód poza rzutem nie może mieć znacznika.');
                 }

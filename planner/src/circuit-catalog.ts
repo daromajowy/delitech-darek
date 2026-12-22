@@ -1,3 +1,4 @@
+import { outsideHeating, signals, socketTypes } from './installation';
 import type { Category, Circuit } from './model';
 import type { iconMap } from './icons';
 
@@ -26,9 +27,13 @@ const exteriorIcons: Record<typeof exteriorControls[number], keyof typeof iconMa
 
 export const isRoofWindow = (c: Pick<Circuit, 'kind' | 'control'>) => c.kind === 'Osłony' && c.control === roofWindow;
 export const isExteriorHeating = (c: Circuit) => c.kind === 'Zewnętrzne' &&
-  (c.control === 'Podgrzewanie podjazdu' || c.control === 'Podgrzewanie schodów');
+  (outsideHeating.includes(c.control) || c.control === 'Podgrzewanie podjazdu' || c.control === 'Podgrzewanie schodów');
 
 export function circuitIcon({kind, control}: {kind: Category; control?: string}) {
+  if (control && Object.hasOwn(installationIcons,control)) return installationIcons[control];
+  if (control && socketTypes.slice(0,3).includes(control)) return 'PlugZap';
+  if (control && signals.includes(control)) return 'ShieldCheck';
+  if (control && outsideHeating.includes(control)) return 'ThermometerSun';
   if (kind === 'Osłony' && control === roofWindow) return 'PanelTopOpen';
   if (kind === 'Energia i ładowanie' && control === 'Floorbox') return 'SquarePower';
   if (kind === 'Zewnętrzne' && control && Object.hasOwn(exteriorIcons, control))
@@ -38,6 +43,12 @@ export function circuitIcon({kind, control}: {kind: Category; control?: string})
 
 // Keep the familiar category symbols in diagrams and on keys. In the picker
 // distinguish the individual types, including matching devices in two categories.
+const installationIcons: Record<string, keyof typeof iconMap> = {
+  'Punkt TV':'Tv', RJ45:'Network', Rozdzielnica:'Cpu', 'Szafa RACK':'Network',
+  'Trasa teletechniczna':'Waypoints', 'Przyłącze':'PlugZap', 'Przejście':'DoorOpen', 'Okno z napędem':'PanelTopOpen',
+  'Głośnik':'Speaker','Para stereo':'Speaker',Subwoofer:'Speaker','Punkt sprzętowy':'Music',
+  'Pompa wody':'Droplet','Pompa ścieków':'Waves','Uzdatnianie wody':'Droplets','Stacja ładowania kosiarki':'BatteryCharging',
+};
 const presetIcons: Record<string, keyof typeof iconMap> = {
   'Włącz / wyłącz': 'Lightbulb', 'Ściemnianie': 'SunDim', DALI: 'LampCeiling', RGBW: 'Palette',
   Rolety: 'GalleryVerticalEnd', 'Żaluzje z lamelami': 'Blinds', 'Zasłony': 'SquareSplitHorizontal', Markiza: 'CloudSun',
@@ -51,5 +62,5 @@ const presetIcons: Record<string, keyof typeof iconMap> = {
 };
 
 export function presetIcon(kind: Category, control: string) {
-  return Object.hasOwn(presetIcons, control) ? presetIcons[control] : categoryIcon[kind];
+  return Object.hasOwn(presetIcons, control) ? presetIcons[control] : circuitIcon({kind,control});
 }

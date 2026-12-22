@@ -1,3 +1,4 @@
+import { canCommand } from './installation';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { initialStateOptions, reviewItems, type ReviewItem } from './behavior';
 import { Field, Icon } from './components';
@@ -54,7 +55,7 @@ export function ReviewFloorPlan({ project, roomId, selection, simulation, upload
   }, [hasPdf]);
   const unplaced = project.rooms.filter(room => targets.unplacedRoomIds.includes(room.id));
   const issues = useMemo(() => reviewItems(project), [project]);
-  const configurableRooms = project.rooms.filter(room => room.circuits.length);
+  const configurableRooms = project.rooms.filter(room => room.circuits.some(canCommand));
   const settingsRoom = configurableRooms.find(room => room.id === settingsRoomId)
     ?? configurableRooms.find(room => page?.roomIds.includes(room.id)) ?? configurableRooms[0];
 
@@ -81,7 +82,7 @@ export function ReviewFloorPlan({ project, roomId, selection, simulation, upload
       <Field label="Pomieszczenie"><select value={settingsRoom.id} onChange={event => setSettingsRoomId(event.target.value)}>
         {configurableRooms.map(room => <option key={room.id} value={room.id}>{room.name}{room.floor ? ' · ' + room.floor : ''}</option>)}
       </select></Field>
-      {settingsRoom.circuits.map(circuit => <Field label={circuit.name} key={circuit.id}><select value={simulation.values[circuit.id] ?? ''}
+      {settingsRoom.circuits.filter(canCommand).map(circuit => <Field label={circuit.name} key={circuit.id}><select value={simulation.values[circuit.id] ?? ''}
         onChange={event => selection.setInitialState(circuit.id, event.target.value)}>
         <option value="">Stan nieustalony</option>
         {[...new Set([...initialStateOptions(circuit), simulation.values[circuit.id]].filter(Boolean))].map(value => <option key={value}>{value}</option>)}

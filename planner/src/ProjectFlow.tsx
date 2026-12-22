@@ -8,12 +8,12 @@ import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useStat
 import type { Destination } from './assistant';
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { roomSensorSource } from './circuit-plan';
-import { CircuitPalette } from './CircuitPalette';
+import { CircuitPalette, PlanCatalog } from './CircuitPalette';
 import { CircuitOverlay } from './CircuitCanvas';
 import { HomeDevicesPanel, HomeSceneActions } from './HomeDevices';
 import { type ReadingContext, simulateReading, cancelReturn } from './detector-behavior';
 import { affectedRoomIds } from './scene-rooms';
-import { homePort, homePorts, canWrite, legacyKind, legacyLabel, projectWide, isRoomSensor, mountingRoom, homeName } from './home-devices';
+import { coverage, homePort, homePorts, canWrite, legacyKind, legacyLabel, projectWide, isRoomSensor, mountingRoom, homeName } from './home-devices';
 import { useCircuitTools, type CircuitTools } from './useCircuitTools';
 import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
@@ -154,7 +154,7 @@ export function ProjectFlow(props: FlowProps) {
   const showFunctions = () => { setTools('functions'); setDetails(true); };
   const rooms = project.rooms.filter(r => roomFloor(project, r)?.id === floor?.id);
   const circuits = useCircuitTools(project, rooms, room, edit, chooseRoom,
-    () => setInspectors(previous => ({ ...previous, functions: true })), step === 1 && tools === 'functions');
+    () => step===0 ? setProperties(true) : setInspectors(previous => ({ ...previous, functions: true })), step === 0 || (step === 1 && tools === 'functions'));
   const jump = (item: ReviewItem) => {
     if (item.step === 0 && !item.roomId && project.rooms.length) { props.openDetails(); return; }
     if (item.roomId) setRoomId(item.roomId);
@@ -252,7 +252,7 @@ export function ProjectFlow(props: FlowProps) {
     {review && asideOpen && <div className="stage-toolbar">{review}</div>}
     <section className="stage-map">
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
-        circuits={step === 1 && tools === 'functions' ? circuits : undefined}
+        circuits={(step === 1 && tools === 'functions') || (step === 0 && properties && room) ? circuits : undefined}
         sceneCircuitCodes={step === 1 && tools === 'scenes' ? circuits.codes : undefined}
         selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
         toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
@@ -265,6 +265,10 @@ export function ProjectFlow(props: FlowProps) {
     </section>
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
+      <PlanCatalog room={room} tools={circuits} space/>
+      {circuits.item && <button className="outline full" type="button" onClick={()=>{showFunctions();go(1);}}>
+        <Icon name="Pencil" size={15}/>{circuits.item.name} · ustawienia</button>}
+      {circuits.notice && <small role="status">{circuits.notice}</small>}
     </aside>}
     {step === 1 && details && tools === 'home' && <HomeDevicesPanel pinTools={pinTools}
       project={project} edit={edit} room={room} selected={homeId} select={id => {
@@ -281,7 +285,7 @@ export function ProjectFlow(props: FlowProps) {
       }}/>}
     {step === 1 && <FunctionsStep {...props} openHome={openHome} circuits={circuits} room={room} sceneId={currentScene?.id ?? ''} mode={details ? tools : null} showFunctions={showFunctions}/>}
     {roomNavigation}
-  </div>{step === 1 && pinTools.drag && <PinOverlay tools={pinTools}/>}{step === 1 && tools === 'functions' && !pinTools.drag && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
+  </div>{step === 1 && pinTools.drag && <PinOverlay tools={pinTools}/>}{(step === 0 || (step === 1 && tools === 'functions')) && !pinTools.drag && <CircuitOverlay tools={circuits} rooms={rooms}/>}</DndContext>;
 }
 
 // Scroll only the scene sidebar on desktop, keeping the floor plan in place.
@@ -399,7 +403,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
     {[...rooms].sort((a, b) => Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId)).map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
       const available = availableSceneCircuits(room, scene);
-      const shared = homePorts(project).filter(port => canWrite(port) && port.device.roomIds.includes(room.id));
+      const shared = homePorts(project).filter(port => canWrite(port) && coverage(port.device).includes(room.id));
       const viaDevice = shared.some(port => scene.actions.some(a => a.target === port.id));
       const expanded = openRoomId === room.id;
       const panelId = `${id}-${room.id}`;
@@ -427,7 +431,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
   </section>;
 }
 
-function ReviewStep({ project, roomId, step, go, upload, busy, logoControl, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
@@ -459,7 +463,7 @@ function ReviewStep({ project, roomId, step, go, upload, busy, logoControl, open
     cancelLight(next, id);
     return next;
   });
-  if (step === 4) return <ProjectAgreements project={project} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
+  if (step === 4) return <ProjectAgreements project={project} edit={edit} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
   return <OrbitReview markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     advance={() => setSimulation(previous => advanceLights(previous, previous.scheduled?.[0]?.seconds ?? 0))}

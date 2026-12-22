@@ -1,3 +1,4 @@
+import { clearPins } from './installation';
 import type { FloorPlan, Placement, Project, Room } from './model';
 import { pointInPolygon, roomVertices } from './room-geometry';
 
@@ -83,7 +84,7 @@ function clearOtherPlacements(p: Project, roomIds: string[], plan?: FloorPlan) {
   p.rooms.forEach(r => {
     if (!ids.has(r.id)) return;
     if (r.planArea && !samePlan(r.planArea, plan)) delete r.planArea;
-    r.circuits.forEach(c => { if (c.placement && !samePlan(c.placement, plan)) delete c.placement; });
+    r.circuits.forEach(c => { if (c.placement && !samePlan(c.placement, plan)) clearPins(c); });
   });
   p.homeDevices?.forEach(d => {
     if (d.locationRoomId && ids.has(d.locationRoomId) && d.placement && !samePlan(d.placement, plan)) delete d.placement;

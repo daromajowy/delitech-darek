@@ -1,3 +1,5 @@
+import { Responsibility } from './InstallationFields';
+import { inAutomation } from './installation';
 import { reviewItems, type ReviewItem } from './behavior';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from './components';
@@ -20,14 +22,15 @@ function Fields({ fields, resolve }: { fields: AgreementField[]; resolve?: (inde
 function EntryBody({ entry, resolve }: { entry: AgreementEntry; resolve: (index: number) => void }) {
   return <div className="agreements-entry-body">
     <Fields fields={entry.fields} resolve={resolve}/>
-    {entry.groups.map((group, index) => <section key={index} className="agreements-group">
+    {entry.groups.map((group, index) => <section key={index} className="agreements-group" data-outside={group.title.startsWith('Poza KNX') || undefined}>
       <h5>{group.icon && <Icon name={group.icon} size={15}/>} {group.title}</h5>
       <Fields fields={group.fields}/>
     </section>)}
   </div>;
 }
 
-export function ProjectAgreements({ project, logoControl, openHandoff, jump, openPlan, showScene }: {
+export function ProjectAgreements({ project, edit, logoControl, openHandoff, jump, openPlan, showScene }: {
+  edit:(fn:(p:Project)=>void)=>void;
   logoControl: React.ReactNode;
   project: Project; openHandoff: () => void; jump: (item: ReviewItem) => void; openPlan: () => void; showScene: (id: string) => void;
 }) {
@@ -89,9 +92,11 @@ export function ProjectAgreements({ project, logoControl, openHandoff, jump, ope
   const foldable = ['rooms', 'scenes', 'pending'];
   const hasDetails = sections.some(section =>
     foldable.includes(section.id) && section.entries.some(e => e.fields.length || e.groups.length));
+  const outsideCount=project.rooms.reduce((n,r)=>n+r.circuits.filter(c=>!inAutomation(c)).length,0);
   const counts = [
     { label: 'Pomieszczenia', icon: 'DoorOpen', value: project.rooms.length },
-    { label: 'Obwody', icon: 'Lightbulb', value: project.rooms.reduce((n, r) => n + r.circuits.length, 0) },
+    { label: 'Obwody', icon: 'Lightbulb', value: project.rooms.reduce((n, r) => n + r.circuits.filter(inAutomation).length, 0) },
+    ...(outsideCount ? [{label:'Poza KNX',icon:'Layers',value:outsideCount}] : []),
     { label: 'Punkty i czujniki', icon: 'PanelTop', value: project.points.length },
     { label: 'Sceny', icon: 'Clapperboard', value: project.scenes.length },
   ];
@@ -110,6 +115,7 @@ export function ProjectAgreements({ project, logoControl, openHandoff, jump, ope
         <button className="quiet" data-guide="export" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button>
       </div>
     </header>
+    <Responsibility project={project} edit={edit}/>
     <div className="project-overview">
       <section><h3><Icon name="Clapperboard"/>Sceny</h3>
         {project.scenes.slice(0, 3).map(scene => <button key={scene.id} onClick={() => showScene(scene.id)}>

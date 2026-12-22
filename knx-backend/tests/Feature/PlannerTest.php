@@ -46,6 +46,62 @@ class PlannerTest extends TestCase
         return $this->save($this->payload())->assertOk()->json('project');
     }
 
+    public function test_installer_scope_keeps_the_cabinet_and_responsibility_without_creating_a_command_target(): void
+    {
+        $p = $this->payload();
+        $p['brief'] = ['document' => 'Projekt wykonawczy', 'heatSource' => 'Pompa ciepła'];
+        $p['work'] = ['Szafy RACK' => ['Montaż' => 'Elektryk'], 'Instalacje dodatkowe' => ['Dostawa' => 'Inwestor']];
+        $cabinet = (string) Str::uuid();
+        $socket = (string) Str::uuid();
+        $copy = ['kind' => 'Energia i ładowanie', 'scope' => 'plan', 'priority' => 'Konieczne', 'spec' => ''];
+        $p['rooms'][0]['circuits'][] = $copy + ['id' => $cabinet, 'name' => 'R1', 'control' => 'Szafa RACK'];
+        $p['rooms'][0]['circuits'][] = $copy + ['id' => $socket, 'name' => 'TV', 'control' => 'Punkt TV', 'cabinetId' => $cabinet, 'details' => ['lan' => '2']];
+        $saved = $this->save($p)->assertOk()->json('project');
+        $this->getJson('/api?api=project&id='.$p['id'])->assertOk()
+            ->assertJsonPath('project.brief.document', 'Projekt wykonawczy')
+            ->assertJsonPath('project.work.Szafy RACK.Montaż', 'Elektryk');
+        $row = Project::findOrFail($p['id'])->quotationScope();
+        $this->assertContains('Szafy RACK · KNX 0 · Integracje 0 · Poza KNX 1', $row);
+        $this->assertContains('Montaż · Elektryk', $row);
+
+        $bad = $saved;
+        $bad['points'][0]['bindings'][0]['target'] = $socket;
+        $this->save($bad)->assertUnprocessable();
+        $bad = $saved;
+        $bad['scenes'][0]['actions'][0]['target'] = $socket;
+        $this->save($bad)->assertUnprocessable();
+        $bad = $saved;
+        $last = array_key_last($bad['rooms'][0]['circuits']);
+        $bad['rooms'][0]['circuits'][$last]['cabinetId'] = (string) Str::uuid();
+        $this->save($bad)->assertUnprocessable();
+        $bad = $saved;
+        $bad['rooms'][0]['circuits'][$last]['details'] = ['sockets' => '2', 'switched' => '3'];
+        $this->save($bad)->assertUnprocessable();
+        $this->assertDatabaseCount('project_revisions', 1);
+    }
+
+    public function test_additional_light_positions_stay_on_the_assigned_sheet_and_zone_membership_is_unambiguous(): void
+    {
+        $p = $this->save($this->homePayload())->assertOk()->json('project');
+        $document = Document::create(['id' => (string) Str::uuid(), 'project_id' => $p['id'], 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'size' => 100, 'path' => 'plan']);
+        $p['rooms'][0]['circuits'][0]['kind'] = 'Oświetlenie';
+        $pos = ['documentId' => $document->id, 'page' => 1, 'x' => 0.1, 'y' => 0.5];
+        $p['rooms'][0]['circuits'][0]['placement'] = $pos;
+        $p['rooms'][0]['circuits'][0]['extraPlacements'] = [['x' => 0.5] + $pos];
+        $i = array_search('ventilation', array_column($p['homeDevices'], 'kind'), true);
+        $this->assertNotFalse($i);
+        $p['homeDevices'][$i]['details'] = ['distribution' => 'Wielostrefowa'];
+        $zone = ['name' => 'Dzień', 'rooms' => [$p['rooms'][0]['id']]];
+        $p['homeDevices'][$i]['zones'] = [$zone];
+        $saved = $this->save($p)->assertOk()->assertJsonPath('project.rooms.0.circuits.0.extraPlacements.0.x', 0.5)->json('project');
+        $invalid = $saved;
+        $invalid['rooms'][0]['circuits'][0]['extraPlacements'][0]['page'] = 2;
+        $this->save($invalid)->assertUnprocessable();
+        $invalid = $saved;
+        $invalid['homeDevices'][$i]['zones'][] = $zone;
+        $this->save($invalid)->assertUnprocessable();
+    }
+
     public function test_frame_and_rockers_keep_layout_and_key_assignments_on_reload(): void
     {
         $p = $this->payload();

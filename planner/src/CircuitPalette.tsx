@@ -1,3 +1,6 @@
+import { CircuitDetails } from './InstallationFields';
+import { building, clearPins, inAutomation, passive, planGroups, equipment, pins, scopeOf, signals, socketTypes } from './installation';
+import { portInUse } from './home-devices';
 import { useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Field, Icon, Select, TileText, Tool } from './components';
@@ -5,7 +8,7 @@ import { homeCatalog, isRoomSensor, mountingRoom, type HomeDevice } from './home
 import { changeContact, detectorKinds, isContact, supportsClimateReadings } from './detector-config';
 import type { Point } from './model';
 import { circuitIcon, presetIcon, roofWindow, temperatureControl } from './circuit-catalog';
-import { categoryLabels, changeCircuitControl, circuitChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
+import { categoryLabels, changeCircuitControl, expandedChoices, circuitLimit, detectorSource, roomSensorSource, isFunctionDetector, multiSource, offersMulti, isIntegration } from './circuit-plan';
 import { categories, categoryIcon, controls, type Category, type Circuit, type Project, type Room } from './model';
 import { roomFloor } from './floors';
 import { DeviceRoomField } from './DeviceRoomField';
@@ -54,16 +57,16 @@ function SensorTile({ room, tools, device, kind, disabled }: Pick<Props, 'room' 
   </button>;
 }
 
-function CircuitPreset({ kind, control, room, tools }: Pick<Props, 'room' | 'tools'> & { kind: Category; control: string }) {
-  const source = { roomId: room.id, kind, control };
+function CircuitPreset({ kind, control, room, tools, plan, icon }: Pick<Props, 'room' | 'tools'> & { kind: Category; control: string; plan?:boolean; icon?:string }) {
+  const source = { roomId: room.id, kind, control, scope: plan ? 'plan' as const : undefined };
   const full = room.circuits.length >= circuitLimit;
-  const drag = useDraggable({ id: 'preset-' + kind + '-' + control, data: { circuit: source }, disabled: full });
+  const drag = useDraggable({ id: 'preset-' + (plan?'plan-':'') + kind + '-' + control, data: { circuit: source }, disabled: full });
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className="outline circuit-preset" data-control={control} data-dragging={drag.isDragging} disabled={full}
     aria-current={kind === 'Klimat' && control === controls.Klimat[0] ? true : undefined}
-    aria-label={'Dodaj · ' + control} title={control + '. Kliknij lub przeciągnij na rzut.'}
+    aria-label={(plan?'Poza KNX · ':'Dodaj · ') + control} title={control + '. Kliknij lub przeciągnij na rzut.'}
     onClick={() => tools.put(source, room.id)}>
-    <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span><Icon name="Plus" size={13}/>
+    <Icon name={icon ?? presetIcon(kind, control)} size={18}/><span>{plan && kind==='Oświetlenie' ? 'Punkt świetlny' : control}</span><Icon name="Plus" size={13}/>
   </button>;
 }
 
@@ -71,12 +74,12 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
   const source = { roomId: room.id, kind, circuitId: item?.id };
   const drag = useDraggable({ id: item ? 'circuit-' + item.id : 'kind-' + kind, data: { circuit: source } });
   const selected = tools.current?.kind === kind && (item ? tools.item?.id === item.id : !tools.item && !tools.sensor);
-  const count = room.circuits.filter(c => c.kind === kind).length + extra;
+  const count = room.circuits.filter(c => inAutomation(c) && c.kind === kind).length + extra;
   const code = item && tools.codes.get(item.id);
   const title = item ? `${item.name} · ${item.control} · ${code || (item.offPlan ? 'Poza rzutem' : 'Bez pozycji')}` : kind;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
-    data-kind={kind} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
+    data-kind={kind} data-scope={item && scopeOf(item)} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
     onClick={() => tools.select(selected ? undefined : source)}>
     <Icon name="GripVertical" size={12}/>
     <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
@@ -84,6 +87,19 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
     {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || (item.offPlan ? 'Poza rzutem' : 'Na rzut')}</small>
       : <small>{count || <Icon name="Plus" size={12}/>}</small>}
   </button>;
+}
+
+export function PlanCatalog({room,tools,space=false}:{room:Room;tools:CircuitTools;space?:boolean}) {
+  return <details className="outside-panel flow-details">
+    <summary><Icon name="Layers" size={16}/>Poza KNX · {space?'szafy i przyłącza':'punkty instalacyjne'}<Icon name="ChevronDown" size={15}/></summary>
+    <p className="small muted">Tylko na rzucie i w zestawieniu. Kliknij lub przeciągnij punkt.</p>
+    {planGroups.filter(([, ,options])=>!space || options===building).map(([label,kind,options,icon])=>
+      <details className="plan-group" key={label} open={space||undefined}>
+        {!space && <summary><Icon name={icon} size={16}/>{label}<Icon name="ChevronDown" size={14}/></summary>}
+        <div className="circuit-presets">{options.map(control=>
+          <CircuitPreset key={control} kind={kind} control={control} room={room} tools={tools} icon={icon} plan/>)}</div>
+      </details>)}
+  </details>;
 }
 
 export function CircuitPalette({ project, room, edit, tools, openHome }: Props & { openHome: (id: string) => void }) {
@@ -94,7 +110,10 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
   const detectors = project.points.filter(pt => pt.roomId === room.id && isFunctionDetector(pt.detector?.kind));
   const multiCount = detectors.filter(pt => pt.detector?.kind === 'multi').length;
   const sensors = [...readings, ...detectors];
-  const devices = [...room.circuits, ...sensors];
+  const managed = room.circuits.filter(inAutomation);
+  const outside = room.circuits.filter(c=>!inAutomation(c));
+  const devices = [...managed, ...sensors];
+  const specialized = item && (passive.includes(item.control) || equipment.includes(item.control) || socketTypes.slice(0,3).includes(item.control));
   const detector = sensor && 'detector' in sensor ? sensor.detector : undefined;
   const leak = sensor && 'kind' in sensor && sensor.kind === 'leak';
   const full = project.points.length >= 500;
@@ -128,7 +147,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
   }
 
   const placeButton = canPlace && <button className="quiet place-circuit" type="button" aria-pressed={tools.placing}
-    onClick={tools.placing ? tools.cancel : tools.startPlacing}>
+    onClick={tools.placing ? tools.cancel : () => tools.startPlacing()}>
     <Icon name="MapPinPlus" size={15}/>{tools.placing ? 'Anuluj' : (item?.placement || sensor?.placement) ? 'Przesuń' : 'Wskaż na rzucie'}
   </button>;
 
@@ -152,18 +171,23 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       <p className="small muted">{canPlace ? 'Kliknij lub przeciągnij na rzut.' : 'Kliknij kafelek, aby dodać do pomieszczenia.'}
         {kind === 'Zewnętrzne' && canPlace && ' Poza obrysem obwód pozostanie przypisany do wybranego pomieszczenia.'}</p>
       <div className="circuit-presets" role="group" aria-label={`Dodaj · ${kind}`}>
-        {circuitChoices(kind).map(control => <CircuitPreset key={control} kind={kind} control={control} room={room} tools={tools}/>)}
+        {expandedChoices(kind).map(control => <CircuitPreset key={control} kind={kind} control={control} room={room} tools={tools}/>)}
         {offersMulti(kind) && <SensorTile room={room} tools={tools} kind={kind} disabled={full}/>}
         {(kind === 'Ochrona i dostęp' || kind === 'Pozostałe') && <SensorTile room={room} tools={tools} kind={kind} disabled={devicesFull}/>}
       </div>
     </div>}
+    <PlanCatalog room={room} tools={tools}/>
     <div className="circuit-list-title"><h3>Obwody i urządzenia <span>{devices.length}</span></h3>
-      {canPlace && devices.length > 0 && <span>Na rzucie {devices.filter(c => c.placement).length}/{devices.length - room.circuits.filter(c => c.offPlan).length}</span>}
+      {canPlace && devices.length > 0 && <span>Na rzucie {devices.filter(c => c.placement).length}/{devices.length - managed.filter(c => c.offPlan).length}</span>}
     </div>
     <div className="circuit-grid" role="group" aria-label="Obwody i urządzenia pomieszczenia">
-      {room.circuits.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
+      {managed.map(c => <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}
       {sensors.map(d => <SensorTile key={d.id} device={d} room={room} tools={tools}/>)}
     </div>
+    {!!outside.length && <div className="outside-list"><div className="circuit-list-title"><h3>Poza KNX <span>{outside.length}</span></h3>
+      <span>Na rzucie {outside.filter(c=>c.placement).length}/{outside.length}</span></div>
+      <div className="circuit-grid" role="group" aria-label="Punkty poza KNX">{outside.map(c=>
+        <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}</div></div>}
     {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
       <div className="circuit-editor-heading"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
         <Tool icon="Trash2" label={`Usuń czujnik ${sensor.code} · ${sensor.name}`} onClick={remove}/>
@@ -194,11 +218,11 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
       </div>
       {!canPlace && <small>Dodaj rzut PDF w kroku 01, aby wskazać pozycję.</small>}
     </div>}
-    {!devices.length && <p className="empty-inline">Zacznij od funkcji powyżej. Dodane obwody wykorzystasz w scenach.</p>}
+    {!devices.length && !outside.length && <p className="empty-inline">Zacznij od funkcji powyżej. Dodane obwody wykorzystasz w scenach.</p>}
     {room.circuits.length >= circuitLimit && <p className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</p>}
     {item && kind && <div className="circuit-editor" key={item.id} ref={editor}>
       <div className="circuit-row" role="group" aria-label={`Ustawienia · ${item.name}`}>
-        <div className="circuit-editor-heading"><h3>{kind}</h3>
+        <div className="circuit-editor-heading"><h3>{inAutomation(item) ? kind : 'Poza KNX'} · {item.control}</h3>
           <Tool icon="Trash2" label={`Usuń ${integrated ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
           <Tool icon="X" label="Zamknij ustawienia obwodu" onClick={() => tools.select()}/></div>
         <div className="row circuit-heading">
@@ -211,22 +235,29 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
           if (reposition) tools.startPlacing();
           tools.setNotice(`Nowe pomieszczenie · ${to.name} · ${to.floor}`);
         }}/>
-        <div className="control-options">
+        <CircuitDetails project={project} item={item} tools={tools} update={update} canPlace={canPlace}/>
+        {!specialized && <div className="control-options">
           <span>{controlLabel}</span>
           <div className="circuit-presets" role="group" aria-label={controlLabel}>
-            {circuitChoices(kind, item.control).map(control => {
+            {expandedChoices(kind, item.control).map(control => {
               const selected = control === item.control;
               return <button type="button" className="outline circuit-preset" key={control} data-control={control}
-                aria-pressed={selected} onClick={() => { if (!selected) update((c, p) => changeCircuitControl(room, c, control, p.scenes)); }}>
+                aria-pressed={selected} disabled={!selected && (signals.includes(control)||control==='Przejście') && (portInUse(project,item.id)||!!project.homeDevices?.some(d=>d.circuitIds.includes(item.id)))}
+                onClick={() => { if (!selected) update((c, p) => {
+                  changeCircuitControl(room,c,control,p.scenes);
+                  if (c.details && !(control.startsWith('Brama ')||control==='Furtka'||control==='Przejście')) delete c.details.write;
+                  if ((signals.includes(control) || control==='Przejście') && inAutomation(c)) c.scope='integration';
+                  if (control==='DALI') (c.details??={}).method='DALI';
+                }); }}>
                 <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span>{selected && <Icon name="Check" size={14}/>}
               </button>;
             })}
           </div>
-        </div>
+        </div>}
         {kind === 'Zewnętrzne' && item.control === 'Furtka' && <p className="small muted">Otwarcie wysyła impuls do elektrozaczepu. Stan furtki wymaga osobnego sygnału.</p>}
         {kind === 'Osłony' && item.control === roofWindow && <p className="small muted">Otwórz, zamknij lub zatrzymaj okno. Do scen dodaj je osobno.</p>}
         {kind === 'Klimat' && item.control === temperatureControl && <p className="small muted">W kroku 03 przypisz klawiszom +1°C i −1°C lub ustaw konkretną temperaturę.</p>}
-        {integrated && <p className="small muted">Zakres sterowania zależy od wybranego modelu i sposobu połączenia.</p>}
+        {integrated && inAutomation(item) && <p className="small muted">Zakres sterowania zależy od wybranego modelu i sposobu połączenia.</p>}
         <details className="flow-details compact" open={current.parameters || undefined}>
           <summary>Parametry i priorytet<Icon name="ChevronDown" size={14}/></summary>
           <Field label="Model / parametry"><input value={item.spec} placeholder="Do ustalenia" maxLength={3000} onChange={e => update(c => { c.spec = e.target.value; })}/></Field>
@@ -236,7 +267,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome }: Props &
           {!item.placement && <label className="check"><input type="checkbox" checked={!!item.offPlan}
             onChange={e => { tools.cancel(); update(c => { if (e.target.checked) c.offPlan = true; else delete c.offPlan; }); }}/>
             <span>Poza rzutem</span></label>}
-          {item.placement && <button type="button" className="quiet" onClick={() => { tools.cancel(); update(c => { delete c.placement; }); }}><Icon name="MapPinOff" size={15}/>Zdejmij z rzutu</button>}
+          {item.placement && <button type="button" className="quiet" onClick={() => { if (pins(item).length>1 && !confirm('Zdjąć wszystkie znaczniki tej pozycji?')) return; tools.cancel(); update(clearPins); }}><Icon name="MapPinOff" size={15}/>Zdejmij z rzutu</button>}
         </div>}
       </div>
     </div>}

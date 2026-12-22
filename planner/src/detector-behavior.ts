@@ -1,4 +1,4 @@
-import { readingPorts, homePort, readingCommand, zoneStateId, deviceAction } from './home-devices';
+import { coverage, readingPorts, homePort, readingCommand, zoneStateId, deviceAction } from './home-devices';
 import type { DetectorEvent, Point, Project } from './model';
 import { actionProblem, findCircuit, simulate, type Command, type Simulation } from './behavior';
 import { awningPosition, blindPosition, cancelLight } from './scene-timing';
@@ -154,8 +154,11 @@ export function simulateReading(project: Project, id: string, context: ReadingCo
     if (zone) {
       // The room channel has an independent state. Never issue a global boost for a zone.
       const fan = homePort(project, command.target)!;
-      result.values[zone] = deviceAction(fan, command.action);
-      result.changed.push(zone);
+      for (const id of coverage(fan.device,port.roomId)) {
+        const state=zoneStateId(command.target,id);
+        result.values[state]=deviceAction(fan,command.action);
+        result.changed.push(state);
+      }
     } else {
       const apply = automationCommands(project, id, manual, result);
       apply(command, new Set());

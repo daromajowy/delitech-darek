@@ -339,19 +339,19 @@ export function App() {
       setBusy(false);
     }
   }
-  async function exportFile(format: "pdf" | "xlsx") {
+  async function exportFile(format: "pdf" | "xlsx" | "plans", visible?: import('./installation').Layer[]) {
     try {
       const p = await persist();
       setBusy(true);
       const exports = await import("./exports");
-      const blob =
+      const blob = format === 'plans' ? await (await import('./plan-export')).appendPlans(null,p,visible) :
         format === "pdf"
           ? await exports.buildPdf(p)
           : await exports.buildXlsx(p);
-      download(blob, `${p.name.replace(/[^\p{L}\d_-]/gu, "_")}-KNX.${format}`);
+      download(blob, `${p.name.replace(/[^\p{L}\d_-]/gu, "_")}-KNX.${format==='plans'?'rzuty-'+visible?.join('-')+'.pdf':format}`);
       setExported(count => count + 1);
       markActivity('file');
-      setNotice(`Przygotowano plik ${format.toUpperCase()}.`);
+      setNotice(`Przygotowano plik ${format==='plans'?'PDF':format.toUpperCase()}.`);
     } catch (e) {
       report(e);
     } finally {

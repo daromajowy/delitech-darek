@@ -1,3 +1,5 @@
+import { CabinetField, DetailFields } from './InstallationFields';
+import { cameraFields } from './installation';
 import { requestRemoval } from './plan-removal';
 import { useEffect, useState } from 'react';
 import { useDraggable, DragOverlay } from '@dnd-kit/core';
@@ -94,6 +96,9 @@ export function IntegrationPinList({ project, device, tools, edit }: { project: 
           <Field label={camera ? 'Nazwa kamery' : 'Nazwa AP'}><input maxLength={100} value={item.name} onChange={e => { const name = e.target.value; update(item.id,a => { a.name = name; }); }}/></Field>
           <Field label={camera ? 'Model kamery' : 'Model AP'}><input maxLength={160} value={item.model} onChange={e => { const model = e.target.value; update(item.id,a => { a.model = model; }); }}/></Field>
           <Field label="Montaż i zasilanie"><input maxLength={500} placeholder="Np. sufit, PoE" value={item.notes} onChange={e => { const notes = e.target.value; update(item.id,a => { a.notes = notes; }); }}/></Field>
+          {lens && <div className="outside-panel"><small>Poza KNX · instalacja kamery</small>
+            <DetailFields fields={cameraFields} data={item.details} change={(k,v)=>update(item.id,pin=>{(pin.details??={})[k]=v;})}/></div>}
+          <CabinetField project={project} value={item.cabinetId} change={id=>update(item.id,pin=>{pin.cabinetId=id||undefined;})}/>
           {tools.floor?.plan && <PinHandle source={{...source, pinId:item.id}} tools={tools} item={item}/>}
           <div className="row spread">
             {item.placement && <button className="quiet" type="button" onClick={() => { tools.cancel(); update(item.id,a => {delete a.placement;}); }}>Zdejmij z rzutu</button>}

@@ -4,12 +4,12 @@ import { isRoomSensor, portInUse } from './home-devices';
 import { removeTargets, type Project } from './model';
 
 export type PlanItem =
-  | { kind: 'circuit'; id: string; roomId: string }
+  | { kind: 'circuit'; id: string; roomId: string; pin?: number }
   | { kind: 'point' | 'sensor'; id: string }
   | { kind: 'camera' | 'ap'; id: string; deviceId: string };
 
 export function circuitItem(source?: CircuitSource): PlanItem | undefined {
-  if (source?.circuitId) return {kind:'circuit', id:source.circuitId, roomId:source.roomId};
+  if (source?.circuitId) return {kind:'circuit', id:source.circuitId, roomId:source.roomId, ...(source.pin !== undefined ? {pin:source.pin} : {})};
   if (source?.sensor?.id) return {kind:isRoomSensor(source.sensor.kind) ? 'sensor' : 'point', id:source.sensor.id};
 }
 
@@ -33,6 +33,11 @@ export function removePlanItem(p: Project, target: PlanItem) {
   if (!item) return;
   switch (target.kind) {
     case 'circuit': {
+      if (target.pin !== undefined && 'extraPlacements' in item && item.extraPlacements?.length) {
+        if (target.pin) item.extraPlacements.splice(target.pin-1,1);
+        else item.placement=item.extraPlacements.shift();
+        return;
+      }
       const next = removeTargets(p,[target.id]);
       const owner = next.rooms.find(r => r.id === target.roomId)!;
       owner.circuits = owner.circuits.filter(c => c.id !== target.id);
@@ -61,6 +66,11 @@ export function requestRemoval(project: Project, target: PlanItem, edit: (fn: (p
   if (!item) return false;
   const room = target.kind === 'circuit' && project.rooms.find(r => r.id === target.roomId);
   const label = ['code' in item && item.code, item.name || 'Bez nazwy', room && room.name, room && room.floor].filter(Boolean).join(' · ');
+  if (target.kind==='circuit' && target.pin!==undefined && 'extraPlacements' in item && item.extraPlacements?.length) {
+    if(!confirm('Usunąć tylko ten znacznik z rzutu? Pozostałe punkty i sterowanie zostaną.')) return false;
+    edit(p=>removePlanItem(p,target));
+    return true;
+  }
   const impact = target.kind === 'circuit' && portInUse(project,target.id)
     ? ' Powiązane sceny, klawisze lub reguły mogą wymagać uzupełnienia.'
     : target.kind === 'point' || target.kind === 'sensor' ? ' Usuniesz również ustawienia i przypisania tego urządzenia.' : '';

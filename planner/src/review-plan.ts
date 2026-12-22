@@ -1,6 +1,6 @@
 import type { DetectorSimulation } from './detector-behavior';
 import { pendingLight } from './scene-timing';
-import { homePorts, zoneStateId } from './home-devices';
+import { coverage, homePorts, zoneStateId } from './home-devices';
 import { roomFloor } from './floors';
 import type { FloorPlan, Project, Room } from './model';
 
@@ -54,7 +54,7 @@ export function reviewPlanTargets(project: Project, result?: DetectorSimulation,
       ...room.circuits.filter(circuit => executed.has(circuit.id)),
       ...zoned.filter(port => executed.has(zoneStateId(port.id,room.id)))
         .map(port => ({id:zoneStateId(port.id,room.id),name:'Rekuperacja · ' + port.device.code})),
-      ...shared.filter(port => port.device.roomIds.includes(room.id)).map(port => ({ id: port.id, name: port.label })),
+      ...shared.filter(port => coverage(port.device).includes(room.id)).map(port => ({ id: port.id, name: port.label })),
     ];
     if (!circuits.length) continue;
     const area = room.planArea;

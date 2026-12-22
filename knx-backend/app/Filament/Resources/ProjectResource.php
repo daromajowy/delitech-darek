@@ -39,6 +39,9 @@ class ProjectResource extends Resource
             TextColumn::make('backoffice_shared_at')->label('Dostęp Delitech')
                 ->dateTime('d.m.Y H:i')->placeholder('Nie udostępniono'),
             TextColumn::make('status')->label('Status')->formatStateUsing(fn ($state) => $state === 'submitted' ? 'Brief przekazany' : 'W opracowaniu')->badge(),
+            TextColumn::make('quotation_scope')->label('Zakres do wyceny · obwody i punkty')
+                ->state(fn (Project $record): array => $record->quotationScope())
+                ->placeholder('Brak uzgodnień')->listWithLineBreaks()->limitList(1)->expandableLimitedList()->wrap(),
             TextColumn::make('revision')->label('Wersja'),
             TextColumn::make('submissions_count')->counts('submissions')->label('Briefy'),
             TextColumn::make('updated_at')->label('Ostatni zapis')->dateTime('d.m.Y H:i')->sortable(),

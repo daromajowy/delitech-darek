@@ -134,7 +134,7 @@ final class HomeDevices
         }
         foreach ($project['rooms'] as $room) {
             foreach ($room['circuits'] as $circuit) {
-                if ($circuit['kind'] === 'Klimat' && $circuit['control'] !== 'Do ustalenia') {
+                if (($circuit['scope'] ?? 'knx') !== 'plan' && $circuit['kind'] === 'Klimat' && $circuit['control'] !== 'Do ustalenia') {
                     $settings = $circuit['control'] === 'Wentylacja'
                         ? ['Bieg 1', 'Bieg 2', 'Bieg 3']
                         : array_map(fn (int $value) => $value.'°C', range(10, 30));

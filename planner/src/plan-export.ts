@@ -1,3 +1,4 @@
+import { layers, layerOf, isRoute, pins, pinCode, type Layer } from './installation';
 import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
@@ -13,21 +14,22 @@ function pdfColor(hex: string) {
   return rgb((value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 }
 
-export async function appendPlans(brief: Blob, project: Project): Promise<Blob> {
+export async function appendPlans(brief: Blob | null, project: Project, visible:readonly Layer[]=layers): Promise<Blob> {
   const codes = circuitCodes(project);
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
-  const placedCameras = cameras(project).filter(camera => camera.placement);
+  const placedCameras = cameras(project).filter(camera => visible.includes('Ochrona') && camera.placement);
+  const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>visible.includes(layerOf(c)));
   const markers = [
-    ...project.rooms.flatMap(r => r.circuits.filter(c => c.placement).map(c => ({
-      placement: c.placement, code: codes.get(c.id), colors: markerColors(r, 'circuit'), detector: false,
-    }))),
-    ...(project.homeDevices ?? []).filter(d => isRoomSensor(d.kind) && d.placement).map(d => ({
+    ...project.rooms.flatMap(r => r.circuits.filter(c => visible.includes(layerOf(c))).flatMap(c=>pins(c).map((placement,i)=>({
+      placement, code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
+    })))),
+    ...(project.homeDevices ?? []).filter(d => visible.includes('KNX') && isRoomSensor(d.kind) && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
     })),
-    ...[...accessPoints(project), ...placedCameras].filter(ap => ap.placement).map(ap => ({
+    ...[...(visible.includes('Sieć') ? accessPoints(project) : []), ...placedCameras].filter(ap => ap.placement).map(ap => ({
       placement: ap.placement, code: ap.code, colors: markerColors(accessPointRoom(project, ap), 'point'), detector: false,
     })),
-    ...project.points.map(p => ({
+    ...project.points.filter(()=>visible.includes('KNX')).map(p => ({
       placement: p.placement, code: p.code, colors: markerColors(roomsById.get(p.roomId), 'point'), detector: !!p.detector,
     })),
   ];
@@ -35,8 +37,11 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
   project.rooms.forEach(room => { if (room.planArea) documents.add(room.planArea.documentId); });
   project.floors?.forEach(floor => { if (floor.plan) documents.add(floor.plan.documentId); });
   if (project.planView) documents.add(project.planView.documentId);
-  if (!documents.size) return brief;
-  const result = await PDFDocument.load(await brief.arrayBuffer());
+  if (!documents.size) {
+    if (brief) return brief;
+    throw new Error('Najpierw przypisz rzut PDF do kondygnacji.');
+  }
+  const result = brief ? await PDFDocument.load(await brief.arrayBuffer()) : await PDFDocument.create();
   const font = await result.embedFont(StandardFonts.HelveticaBold);
   for (const id of documents) {
     const data = await (await documentBlob(project.id, id)).arrayBuffer();
@@ -65,6 +70,13 @@ export async function appendPlans(brief: Blob, project: Project): Promise<Blob> 
         const rotation = copy.getRotation().angle;
         const angle = rotation * Math.PI / 180;
         // Draw fields below all labels. Use viewport coordinates so direction follows rotated or cropped plans.
+        for (const c of circuits.filter(c=>isRoute(c) && c.placement?.documentId===id && c.placement.page===n+1)) {
+          const points=pins(c).map(pos=>{
+            const [x,y]=view.convertToPdfPoint(pos.x*view.width,pos.y*view.height);
+            return {x,y};
+          });
+          points.slice(1).forEach((end,i)=>copy.drawLine({start:points[i],end,color:pdfColor('#15889b'),thickness:1,dashArray:[4,2]}));
+        }
         for (const camera of placedCameras) {
           const pos = camera.placement!;
           if (pos.documentId !== id || pos.page !== n + 1) continue;

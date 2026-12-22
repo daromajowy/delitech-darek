@@ -5,6 +5,7 @@ import { roomFloor, samePlan } from './floors';
 import { pointInPolygon, roomVertices } from './room-geometry';
 
 export type AccessPoint = {
+  cabinetId?: string; details?: import('./installation').Details;
   id: string; code: string; name: string; model: string; notes: string;
   placement?: Placement & { floorId: string };
 };

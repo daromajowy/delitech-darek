@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { LayerChoices } from './InstallationFields';
+import { inAutomation, installations, layers, type Layer } from './installation';
 import { isIntegration } from './home-devices';
 import { accessPoints, cameras } from './access-points';
 import { Brand, Check, Files, Icon } from './components';
@@ -32,8 +35,11 @@ function SelectedSensors({project}: {project: Project}) {
 
 export function Handoff({project,logoControl,support,exportFile,downloadJson,upload,removeFile,busy,consent,setConsent,setPendingSubmit}: {
  logoControl: React.ReactNode;
- project:Project; support:boolean; exportFile:(format:'pdf'|'xlsx')=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
-}) { return (<div className="brief-layout">
+ project:Project; support:boolean; exportFile:(format:'pdf'|'xlsx'|'plans',visible?:Layer[])=>void; downloadJson:(p:Project)=>void; upload:(f:File)=>void; removeFile:(id:string)=>void; busy:boolean; consent:boolean; setConsent:(v:boolean)=>void; setPendingSubmit:(v:boolean)=>void;
+}) {
+  const [visible,setVisible]=useState<Layer[]>([...layers]);
+  const outside=installations(project).filter(({c})=>!inAutomation(c)).length;
+  return (<div className="brief-layout">
                 <section className="brief-preview">
                   <div className="row spread">
                     <h3>Podsumowanie projektu</h3>
@@ -75,6 +81,7 @@ export function Handoff({project,logoControl,support,exportFile,downloadJson,upl
                       {Object.entries({
                         Pomieszczenia: summary(project).rooms,
                         Obwody: summary(project).circuits,
+                        ...(outside ? {'Poza KNX':outside} : {}),
                         ...(project.homeDevices?.some(d => !isIntegration(d)) ? { 'Urządzenia domu': project.homeDevices.filter(d => !isIntegration(d)).length } : {}),
                         ...(project.homeDevices?.some(isIntegration) ? { 'Integracje projektu': project.homeDevices.filter(isIntegration).length } : {}),
                         ...(cameras(project).length ? { Kamery: cameras(project).length } : {}),
@@ -106,7 +113,7 @@ export function Handoff({project,logoControl,support,exportFile,downloadJson,upl
                                 {r.floor} · {r.area ?? "—"} m²
                               </small>
                             </td>
-                            <td>{r.circuits.length}</td>
+                            <td>{r.circuits.filter(inAutomation).length}</td>
                             <td>
                               {
                                 project.points.filter(
@@ -138,6 +145,14 @@ export function Handoff({project,logoControl,support,exportFile,downloadJson,upl
                 </section>
                 <aside className="right-panel brief-aside">
                   <h2>Gotowe do rozmowy</h2>
+                  <details className="flow-details export-layers">
+                    <summary><Icon name="Layers" size={16}/>Rzuty dla wykonawcy<Icon name="ChevronDown" size={15}/></summary>
+                    <p className="small muted">Osobny PDF bez briefu. Filtr dotyczy dodanych znaczników. Oryginalny podkład pozostaje widoczny.</p>
+                    <LayerChoices value={visible} change={setVisible}/>
+                    <button className="outline" type="button" disabled={busy || !visible.length} onClick={()=>exportFile('plans',visible)}>
+                      <Icon name="Download" size={15}/>Pobierz rzuty PDF
+                    </button>
+                  </details>
                   <div className="document-actions">
                     <button onClick={() => exportFile("pdf")} disabled={busy}>
                       <Icon name="FileText" />

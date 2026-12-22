@@ -1,3 +1,4 @@
+import { cabinetNames, cabinetRows, circuitInfo, inAutomation, projectInfo, scopeNames, scopeOf } from './installation';
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { commandsOf } from './key-commands';
 import { readingPorts, measurementText, pointReadings, isIntegration, legacyLabel, homeCatalog, homeDetails, homeFunctionDescription, homeName, homePorts, ruleText } from './home-devices';
@@ -143,11 +144,12 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   const describe: DescribeCommand = command => command.target
     ? join(targets.get(command.target) || 'Brak wskazanego odbiornika w projekcie', actionDescription(command) || pending)
     : 'Odbiornik do ustalenia';
+  const cabinets=cabinetNames(p);
   const roomEntries: AgreementEntry[] = p.rooms.map(room => {
     const circuitsByKind = new Map<Category, AgreementField[]>();
-    for (const circuit of room.circuits) {
+    for (const circuit of room.circuits.filter(inAutomation)) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
-      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.priority, circuit.spec, circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
+      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.scope && scopeNames[scopeOf(circuit)], circuit.priority, circuit.spec, circuitInfo(circuit,cabinets), circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
       circuitsByKind.set(circuit.kind, list);
     }
     return {
@@ -156,6 +158,9 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
         ['Kolor na rzucie', room.color && (roomPalette.find(c => c.fill === room.color)?.name ?? room.color)]),
       groups: [
         ...Array.from(circuitsByKind, ([title, fields]) => ({ title, fields, icon: categoryIcon[title] })),
+        ...(room.circuits.some(c=>!inAutomation(c)) ? [{title:scopeNames.plan,icon:'Layers',fields:room.circuits.filter(c=>!inAutomation(c)).map(c=>({
+          label:join(codes.get(c.id),c.name),value:join(c.control,circuitInfo(c,cabinets),c.spec,plan(c.placement)),
+        }))}] : []),
         ...p.points.filter(pt => pt.roomId === room.id).map(pt => pointGroup(p, pt, file, describe)),
       ],
     };
@@ -186,11 +191,14 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   }
 
   return [
-    { id: 'investment', title: 'Inwestycja', icon: 'House', empty: '', entries: [{ title: 'Założenia projektu', groups: [], fields: details(
+    { id: 'investment', title: 'Inwestycja', icon: 'House', empty: '', entries: [{ title: 'Założenia projektu', fields: details(
       ['Typ inwestycji', p.type], ['Miejscowość', p.city], ['Powierzchnia', measure(p.area, 'm²')], ['Etap projektu', p.stage],
       ['Planowane uruchomienie', plannedMonth(p.date)], ['Budżet automatyki', p.budget], ['Najważniejsze dla inwestora', p.priority],
       ['Zakres automatyki', p.scope.join(', ')], ['Założenia i uwagi', p.notes], ['Pracownia', p.studio], ['Osoba kontaktowa', p.contact], ['E-mail do kontaktu', p.email],
-    ) }] },
+    ), groups:[
+      ...(p.brief ? [{title:'Zakres opracowania',fields:projectInfo(p).map(([label,value])=>({label,value}))}]:[]),
+      ...(cabinets.size ? [{title:'Poza KNX · rozdzielnice i RACK',fields:cabinetRows(p,cabinets).map(([label,value])=>({label,value}))}]:[]),
+    ] }] },
     { id: 'floors', title: 'Kondygnacje i rzuty', icon: 'Map', empty: 'Brak kondygnacji w projekcie.', entries: floors.map(f => ({
       title: f.name, groups: [], fields: details(['Rzut kondygnacji', plan(f.plan) ?? 'Brak przypisanego rzutu'],
         ['Pomieszczenia', p.rooms.filter(r => (roomFloor(p, r)?.name || r.floor) === f.name).map(r => r.name).join(', ')]),
