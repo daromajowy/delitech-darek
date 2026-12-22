@@ -1,4 +1,4 @@
-import { briefPoint } from './brief-point';
+import { briefPoint, briefPointGroups } from './brief-point';
 import { roomLabels } from './floors';
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { actionDescription } from './scene-timing';
@@ -184,7 +184,6 @@ export async function buildPdf(p: Project): Promise<Blob> {
   y += 3;
   const s = summary(p);
   const codes = circuitCodes(p);
-  const labels = roomLabels(p);
   table(
     ["Pomieszczenia", "Obwody", "Punkty sterowania", "Sceny"],
     [[s.rooms, s.circuits, s.points, s.scenes]],
@@ -222,7 +221,9 @@ export async function buildPdf(p: Project): Promise<Blob> {
   title("Przyciski, czujniki i punkty sterowania");
   const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
-  for (const pt of p.points) {
+  let lastFloor = '', groupPage = 0;
+  for (const group of briefPointGroups(p)) for (const pt of group.points) {
+    const targetLabel = (id: string) => group.localTargets.get(id) || lookup.get(id) || 'Do ustalenia';
     const detector = pt.detector;
     const { name, details, pending, rules } = briefPoint(p, pt);
     const photo = detector ? undefined : await pointPhoto(p, pt);
@@ -237,7 +238,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
       return doc.splitTextToSize(value, max);
     };
     const status = wrap(pt.status, 8, false, 32);
-    const heading = wrap([pt.code, labels.get(pt.roomId), name].filter(Boolean).join(' · '), 10.5, true, width - 36);
+    const heading = wrap([pt.code, name].filter(Boolean).join(' · '), 10.5, true, width - 36);
 
     // Keep short fields together and wrap long model and file names within the text column.
     const lines: string[] = [];
@@ -255,10 +256,39 @@ export async function buildPdf(p: Project): Promise<Blob> {
     const following = detector ? (detector.rules.length ? 21 : rules.length || pt.notes ? 8 : 0)
       : Math.min(115, 10 + Math.max(1, rows) * 9);
     const padding = 2.75;
-    ensure(height + 2 * padding + following);
+    // Reserve both headings together with the first point and the start of its table.
+    const first = pt === group.points[0];
+    const newPage = groupPage !== doc.getNumberOfPages();
+    const floorGap = !newPage && lastFloor !== group.floor ? 3 : 0;
+    const floorLines = wrap(group.floor.toLocaleUpperCase('pl'), 9, true, 174);
+    const roomLines = wrap(group.room, 10.5, true, 140);
+    const floorHeight = 4 * floorLines.length + 3;
+    const roomHeight = 5 * roomLines.length + 4;
+    const reserved = (newPage || lastFloor !== group.floor ? floorHeight + floorGap : 0)
+      + (first || newPage ? roomHeight : 0);
+    ensure(reserved + height + 2 * padding + following);
+    const pageStart = groupPage !== doc.getNumberOfPages();
+    if (pageStart || lastFloor !== group.floor) {
+      if (!pageStart) y += floorGap;
+      doc.setFont('Noto', 'bold'); doc.setFontSize(9); doc.setTextColor('#08768a');
+      doc.text(floorLines, 18, y + 3, {lineHeightFactor: 1.25});
+      y += floorHeight;
+      lastFloor = group.floor;
+    }
+    if (first || pageStart) {
+      doc.setFillColor('#eaf3f5');
+      doc.roundedRect(18, y, 174, roomHeight, 1, 1, 'F');
+      doc.setFont('Noto', 'bold'); doc.setFontSize(10.5); doc.setTextColor('#20333d');
+      doc.text(roomLines, 21, y + 5.7, {lineHeightFactor: 1.32});
+      doc.setFont('Noto', 'normal'); doc.setFontSize(8); doc.setTextColor('#1d6070');
+      doc.text(first ? 'Punkty: ' + group.points.length : 'ciąg dalszy', 189, y + 5.7, {align: 'right'});
+      y += roomHeight;
+      groupPage = doc.getNumberOfPages();
+    } else {
+      doc.setDrawColor('#dce4e9');
+      doc.line(18, y, 192, y);
+    }
     const top = y + padding;
-    doc.setDrawColor('#dce4e9');
-    doc.line(18, y, 192, y);
     if (art) doc.addImage(art, 'PNG', 18 + (imageColumn - size) / 2, top + (height - size) / 2, size, size);
     const baseline = top + (height - contentHeight) / 2 + 3.4;
     doc.setFont('Noto', 'bold'); doc.setFontSize(10.5); doc.setTextColor('#20333d');
@@ -271,7 +301,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     if (pt.detector) {
       if (pt.detector.rules.length) table(['Zdarzenie i warunek', 'Obwód / scena', 'Reakcja'], pt.detector.rules.flatMap(rule =>
         (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
-          [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action])), true);
+          [detectorRuleLabel(rule), targetLabel(action.target), action.action])), true);
       for (const port of rules) text(pdfCondition(measurementText(p, port)), 8);
       if (pt.notes) text(pt.notes, 8);
       continue;
@@ -291,14 +321,15 @@ export async function buildPdf(p: Project): Promise<Blob> {
         return commands.map((cmd, i) => [
           name,
           (gesture ? 'Długie' : 'Krótkie') + (commands.length > 1 ? ' · ' + (i + 1) + '/' + commands.length : ''),
-          (lookup.get(cmd.target) ?? 'Do ustalenia') + '\n' + cmd.action + (!gesture && !i && binding.notes ? '\n' + binding.notes : ''),
+          targetLabel(cmd.target) + '\n' + cmd.action + (!gesture && !i && binding.notes ? '\n' + binding.notes : ''),
         ]);
       });
     }), true);
     if (pt.notes) text(pt.notes, 8);
   }
   if (!p.points.length) text("Punkty sterowania do ustalenia.");
-  if (y > 110) page();
+  // A small points section can share the page with the room summary.
+  ensure(140);
   title("Zestawienie funkcji pomieszczeń");
   for (const r of p.rooms.filter((r) => r.circuits.length || r.notes)) {
     title(`${r.name} · ${r.floor}`);

@@ -122,7 +122,7 @@ export function planChangeMessage(count: number) {
   return `Zmiana rzutu usunie oznaczenia pomieszczeń, obwodów, czujników, punktów sterowania, AP i kamer z poprzedniego rzutu tej kondygnacji (łącznie ${count}). Pokoje, obwody i funkcje pozostaną. Kontynuować?`;
 }
 
-export function roomLabels(p:Project) {
+export function roomLabels(p:Project, scope: 'project' | 'floor' = 'project') {
   const groups = new Map<string,Room[]>();
   for (const room of p.rooms) {
     const key = room.name.trim().toLocaleLowerCase('pl');
@@ -138,7 +138,7 @@ export function roomLabels(p:Project) {
       byFloor.get(floor)!.push(room);
     }
     for (const [floor,rooms] of byFloor) rooms.forEach((room,i) =>
-      labels.set(room.id,[room.name, group.length > 1 && floor, rooms.length > 1 && '#' + (i+1)].filter(Boolean).join(' · ')));
+      labels.set(room.id,[room.name, scope === 'project' && group.length > 1 && floor, rooms.length > 1 && '#' + (i+1)].filter(Boolean).join(' · ')));
   }
   return labels;
 }
