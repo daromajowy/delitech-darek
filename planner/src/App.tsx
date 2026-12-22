@@ -31,7 +31,7 @@ import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
 import { PlanAppearanceProvider } from './PlanAppearance';
 import { LayerContext } from './LayerContext';
 import { PlanLayers } from './InstallationFields';
-import type { Layer } from './installation';
+import { layers, type Layer } from './installation';
 import './plan-actions.css';
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
@@ -101,9 +101,9 @@ export function App() {
     }
     if (e instanceof ApiError && e.status === 409) setPaused(true);
   };
-  const [visibleLayers, setVisibleLayers] = useState<Layer[]>(['KNX']);
+  const [visibleLayers, setVisibleLayers] = useState<Layer[]>(()=>[...layers]);
   const adopt = (p: Project) => {
-    setVisibleLayers(['KNX']);
+    setVisibleLayers([...layers]);
     p = normalizeProject(p);
     setActivity({});
     setCheckFloor(undefined);

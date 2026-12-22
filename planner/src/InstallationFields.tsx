@@ -212,7 +212,8 @@ export function PlanLayers({value,change}:{value:Layer[];change:(v:Layer[])=>voi
     if(e.key==='Escape' && open){e.stopPropagation();setOpen(false);anchor.current?.querySelector('button')?.focus();}
   }}>
     <button type="button" className="tool" title={'Warstwy rzutu · '+(value.join(', ')||'Brak widocznych warstw')} aria-label="Warstwy rzutu" aria-expanded={open} onClick={()=>setOpen(!open)}>
-      <Icon name="Layers" size={19}/>{value.length!==1 && <small>{value.length}</small>}
+      <Icon name="Layers" size={19}/><span className="layers-label">Warstwy</span>
+      {value.length!==layers.length && <small>{value.length}</small>}
     </button>
     {open && <div className="layer-popover" role="group" aria-label="Widoczność na rzucie i w panelu">
       <strong>Warstwy rzutu</strong>
