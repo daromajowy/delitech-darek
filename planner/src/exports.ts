@@ -1,3 +1,4 @@
+import { briefPoint } from './brief-point';
 import { roomLabels } from './floors';
 import { keyLabel, sensorLabel, isScreen } from './sensor-layout';
 import { actionDescription } from './scene-timing';
@@ -222,36 +223,56 @@ export async function buildPdf(p: Project): Promise<Blob> {
   const launches = sceneLaunchLabels(p);
   const lookup = new Map(targets(p).map((t) => [t.id, t.label]));
   for (const pt of p.points) {
-    const rows = pt.bindings.reduce((n, b) => n + commandsOf(b).length + commandsOf(b.hold).length + Math.ceil((b.notes?.length ?? 0) / 95), 0);
-    ensure(Math.min(230, 63 + rows * 9));
-    title(`${pt.code} · ${labels.get(pt.roomId)} · ${pt.name}`);
-    const top = y;
-    const photo = pt.detector ? undefined : await pointPhoto(p, pt);
-    if (pt.detector) doc.addImage(await sceneIcon(pointIcon(pt)), "PNG", 24, top + 4, 22, 22);
-    if (photo) {
-      try { doc.addImage(await raster(photo.url), "PNG", 18, top, 33, 33); }
-      finally { photo.release(); }
+    const detector = pt.detector;
+    const { name, details, pending, rules } = briefPoint(p, pt);
+    const photo = detector ? undefined : await pointPhoto(p, pt);
+    const art = detector ? await sceneIcon(pointIcon(pt)) : photo ? await raster(photo.url).finally(photo.release) : undefined;
+    const size = detector ? 11.5 : pt.frame?.length ? 26 : 18;
+    const imageColumn = Math.max(19, size);
+    const x = art ? 18 + imageColumn + 4 : 18;
+    const width = 192 - x;
+    const wrap = (value: string, fontSize: number, bold = false, max = width): string[] => {
+      doc.setFont('Noto', bold ? 'bold' : 'normal');
+      doc.setFontSize(fontSize);
+      return doc.splitTextToSize(value, max);
+    };
+    const status = wrap(pt.status, 8, false, 32);
+    const heading = wrap([pt.code, labels.get(pt.roomId), name].filter(Boolean).join(' · '), 10.5, true, width - 36);
+
+    // Keep short fields together and wrap long model and file names within the text column.
+    const lines: string[] = [];
+    for (const field of details) {
+      const last = lines.at(-1);
+      const joined = last && last + '  ·  ' + field;
+      if (joined && wrap(joined, 8.3).length === 1) lines[lines.length - 1] = joined;
+      else lines.push(...wrap(field, 8.3));
     }
-    doc.setFont("Noto", "bold"); doc.setFontSize(10); doc.setTextColor("#20333d");
-    const device = doc.splitTextToSize(sensorLabel(pt), 124);
-    doc.text(device, 66, top + 6);
-    doc.setFont("Noto", "normal"); doc.setFontSize(8); doc.setTextColor("#647984");
-    const meta = [pt.deviceType || "Sensor KNX", `Wykończenie: ${pt.finish}`, `Montaż: ${pt.height ?? "do ustalenia"} cm · ${pt.status}`,
-      pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name} · strona ${pt.placement.page}` : "Pozycja na rzucie: do ustalenia"];
-    let my = top + 9 + device.length * 5;
-    for (const line of meta) { const lines = doc.splitTextToSize(line, 124); doc.text(lines, 66, my); my += lines.length * 4 + 2; }
-    y = Math.max(top + 37, my + 3);
+    if (pending.length) lines.push(...wrap('Do ustalenia: ' + pending.join(', '), 8.3));
+    const titleHeight = Math.max(heading.length * 5, status.length * 4) + 0.8;
+    const contentHeight = titleHeight + lines.length * 4.1;
+    const height = Math.max(art ? size : 0, contentHeight);
+    const rows = pt.bindings.reduce((n, b) => n + commandsOf(b).length + commandsOf(b.hold).length + Math.ceil((b.notes?.length ?? 0) / 95), 0);
+    const following = detector ? (detector.rules.length ? 21 : rules.length || pt.notes ? 8 : 0)
+      : Math.min(115, 10 + Math.max(1, rows) * 9);
+    const padding = 2.75;
+    ensure(height + 2 * padding + following);
+    const top = y + padding;
+    doc.setDrawColor('#dce4e9');
+    doc.line(18, y, 192, y);
+    if (art) doc.addImage(art, 'PNG', 18 + (imageColumn - size) / 2, top + (height - size) / 2, size, size);
+    const baseline = top + (height - contentHeight) / 2 + 3.4;
+    doc.setFont('Noto', 'bold'); doc.setFontSize(10.5); doc.setTextColor('#20333d');
+    doc.text(heading, x, baseline, {lineHeightFactor: 1.32});
+    doc.setFont('Noto', 'normal'); doc.setFontSize(8); doc.setTextColor('#08768a');
+    doc.text(status, 192, baseline, {align: 'right', lineHeightFactor: 1.4});
+    doc.setFontSize(8.3); doc.setTextColor('#455f6b');
+    doc.text(lines, x, baseline + titleHeight, {lineHeightFactor: 1.4});
+    y = top + height + padding;
     if (pt.detector) {
-      text(`Podłączenie: ${detectorConnections[pt.detector.connection]} · Ręczne pierwszeństwo: ${pt.detector.manualOverride ? 'tak' : 'nie'}`, 8);
       if (pt.detector.rules.length) table(['Zdarzenie i warunek', 'Obwód / scena', 'Reakcja'], pt.detector.rules.flatMap(rule =>
         (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
           [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action])), true);
-      const readings = pointReadings(p, pt);
-      if (!pt.detector.rules.length && !readings.some(port => port.channel.rule)) text('Reakcje do ustalenia.', 8);
-      for (const port of readings) {
-        const description = pdfCondition(measurementText(p, port));
-        text(port.channel.rule ? description : port.field.name + ' · ' + description, 8);
-      }
+      for (const port of rules) text(pdfCondition(measurementText(p, port)), 8);
       if (pt.notes) text(pt.notes, 8);
       continue;
     }
