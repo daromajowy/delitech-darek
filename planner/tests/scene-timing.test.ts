@@ -7,7 +7,7 @@ import { simulateDetector, simulateManual } from '../src/detector-behavior';
 import { newDetectorRule, lockShades } from '../src/detector-config';
 import { addSceneRoom, removeSceneRoom, sceneRoomIds } from '../src/scene-rooms';
 import { changeCircuitControl } from '../src/circuit-plan';
-import { updateSceneTrials, recordTrials } from '../src/scene-trials';
+import { updateSceneTrials } from '../src/scene-trials';
 import { actionDescription, advanceLights, tiltOnly } from '../src/scene-timing';
 import { orbitModel, orbitOptions } from '../src/orbit-model';
 import { projectAgreements } from '../src/agreements';
@@ -121,11 +121,11 @@ test('blind slats work independently and in a single position command, including
   assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).scenes, p.scenes);
 });
 
-test('only the edited scene needs a retest after changing the angle', () => {
+test('changing the angle invalidates only the affected legacy record', () => {
   const {p, scene} = fixture();
   const second = {...newScene(), actions:[{...scene.actions[1],id:'second-blind'}]};
   p.scenes.push(second);
-  recordTrials(p,[scene.id,second.id],{},100);
+  for (const s of [scene,second]) s.trial = {testedAt:100, ok:true};
   const old = structuredClone(p);
   scene.actions[1].slatAngle=0;
   updateSceneTrials(old,p);

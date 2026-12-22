@@ -16,22 +16,3 @@ button.version:hover strong { color:var(--accent) }
   .knx-history section:first-child { max-height:24vh }
   .knx-history section:last-child { max-height:none }
 }
-
-.trial-start { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin:9px 0 }
-.trial-start select { width:auto; min-width:110px }
-.trial-timeline { padding:0; list-style:none }
-.trial-timeline li { display:grid; grid-template-columns:66px 1fr; border-left:2px solid var(--accent); padding:7px 10px; line-height:1.55 }
-.trial-timeline strong { font-weight:500; color:var(--accent) }
-.trial-count { white-space:nowrap }
-
-.trial-head { flex-wrap:wrap; gap:8px }
-.trial-head [role=status] { white-space:nowrap }
-@media (min-width:961px) and (min-height:531px) {
-  .app .orbit-workspace:has(.summary-devices:not([hidden])) > .stage-toolbar .trial-count { grid-column:1/-1 }
-}
-
-.app .simulation-strip .orbit-selection { position:relative }
-.app .scene-test-mark { position:absolute; right:4px; top:4px; width:17px; line-height:17px; border-radius:50%;
-  font-size:12px; font-style:normal; background:#badd49; color:#15210a; border:1px solid #1b2b1470 }
-.app .scene-test-mark[data-status="Z uwagami"] { background:#ffc066 }
-.app .scene-test-mark[data-status="Do ponownego testu"] { background:#e2e4e6; color:#383c3e }

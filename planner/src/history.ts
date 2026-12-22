@@ -8,7 +8,7 @@ const fields = {
 const sections = {floors:'Kondygnacja',rooms:'Pokój',points:'Sterowanie',scenes:'Scena',
   integrations:'Integracja',homeDevices:'Urządzenie',attachments:'Plik'} as const;
 const names: Record<string,string> = {
-  ...fields, trial:'wynik testu', name:'nazwa', area:'obszar', actions:'działania', bindings:'klawisze', detector:'reakcje czujnika',
+  ...fields, name:'nazwa', area:'obszar', actions:'działania', bindings:'klawisze', detector:'reakcje czujnika',
   placement:'pozycja', planArea:'obrys', plan:'rzut', roomIds:'pokoje', roomId:'pokój', triggers:'wyzwalanie',
   height:'wysokość', control:'sterowanie', spec:'parametry', channels:'funkcje', frame:'ramka', finish:'wykończenie',
   offPlan:'poza rzutem', roomsConfirmed:'potwierdzenie pomieszczeń', floor:'kondygnacja', floorId:'kondygnacja',
@@ -32,7 +32,7 @@ export function compareProjects(previous: Project, current: Project) {
       const label = [title, item.code, item.name || item.kind || id].filter(Boolean).join(' · ');
       if (!a || !b) { changes.push(label + (b ? ' · dodano' : ' · usunięto')); continue; }
       const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-      const diff = [...keys].filter(k => k !== 'circuits' && !same(Reflect.get(a,k), Reflect.get(b,k)));
+      const diff = [...keys].filter(k => k !== 'circuits' && k !== 'trial' && !same(Reflect.get(a,k), Reflect.get(b,k)));
       if (diff.length) changes.push(label + ' · ' + [...new Set(diff.map(k => names[k] || k))].join(', '));
       if (keys.has('circuits')) compare(label + ' · obwód', Reflect.get(a,'circuits') ?? [], Reflect.get(b,'circuits') ?? []);
     }

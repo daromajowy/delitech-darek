@@ -12,7 +12,7 @@ import {
 } from "./api";
 import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
-import { updateSceneTrials, sceneDefinition } from './scene-trials';
+import { updateSceneTrials } from './scene-trials';
 import { ProjectFlow } from './ProjectFlow';
 import { roomChecks, updateRoomChecks } from './floors';
 import { PlannerAssistant } from './PlannerAssistant';
@@ -174,13 +174,9 @@ export function App() {
   }, []);
   const projectData = React.useMemo(() => project && businessData(project), [project]);
   const dirty = !!project && !access?.closed && projectData !== saved;
-  // Recording a test must not reset the guide while the simulation is running.
-  const design = React.useMemo(() => project && businessData({...project, scenes:project.scenes.map(sceneDefinition)}),[project]);
-  const trialRecords = React.useMemo(() => JSON.stringify(project?.scenes.map(s=>s.trial)),[project]);
-  const lastTrials = useRef(trialRecords);
   useEffect(() => {
     setActivity(previous => Object.keys(previous).length ? {} : previous);
-  }, [design]);
+  }, [projectData]);
   useEffect(() => {
     const prevent = (e: BeforeUnloadEvent) => {
       if (dirty) {
@@ -230,13 +226,12 @@ export function App() {
     }
   }
   useEffect(() => {
-    if (!dirty) { lastTrials.current = trialRecords; return; }
-    if (!ready || busy || paused) return;
+    if (!dirty || !ready || busy || paused) return;
     const timer = setTimeout(() => {
       persist().catch(report);
-    }, lastTrials.current !== trialRecords && step === 3 ? 150 : 1800);
+    }, 1800);
     return () => clearTimeout(timer);
-  }, [project, ready, busy, paused, dirty, trialRecords, step]);
+  }, [project, ready, busy, paused, dirty]);
   const edit = (fn: (p: Project) => void) =>
     setProject((p) => {
       if (!p) return p;

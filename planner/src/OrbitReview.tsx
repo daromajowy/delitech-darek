@@ -1,6 +1,4 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { SceneTrials } from './SceneTrials';
-import { trialStatus, type RunTrials } from './scene-trials';
 import { Play } from 'lucide-react';
 import { Icon } from './components';
 import { ruleText } from './home-devices';
@@ -9,7 +7,7 @@ import { Field, Check } from './components';
 import { findCircuit, initialStateOptions, type Command } from './behavior';
 import { DetectorConditions, defaultDetectorContext } from './DetectorEditor';
 import type { DetectorContext, DetectorSimulation } from './detector-behavior';
-import type { DetectorEvent, Point, Project, Scene } from './model';
+import type { DetectorEvent, Point, Project } from './model';
 import { useSidebarViewport } from './useSidebarViewport';
 import { useHorizontalWheel } from './useHorizontalWheel';
 import type { MarkActivity } from './guide-progress';
@@ -29,14 +27,13 @@ export interface OrbitPlanSelection {
 }
 
 interface Props {
-  runTrials: RunTrials;
   markActivity: MarkActivity;
   project: Project;
   sceneId: string;
   setSceneId: (id: string) => void;
   editRoom: (id: string, scene?: string) => void;
   simulation: DetectorSimulation;
-  run: (commands: Command | Command[], initial?: DetectorSimulation['values']) => void;
+  run: (commands: Command | Command[]) => void;
   runReading: (id: string, context: ReadingContext) => void;
   runDetector: (point: Point, event: DetectorEvent, context: DetectorContext) => void;
   reset: () => void;
@@ -47,22 +44,18 @@ interface Props {
   renderPlan: (selection: OrbitPlanSelection) => ReactNode;
 }
 
-function ChoiceList({ project, tested, label, items, selected, choose, empty, inspected, rowRef }: {
-  project?:Project; tested?:Scene[]; label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
+function ChoiceList({ project, label, items, selected, choose, empty, inspected, rowRef }: {
+  project?:Project; label: string; items: OrbitOption[]; selected?: OrbitOption; choose: (option: OrbitOption) => void; empty: string;
   inspected?: string; rowRef?: RefObject<HTMLDivElement | null>;
 }) {
   const groups = useMemo(() => project && orbitRoomGroups(project,items), [project,items]);
   const renderChoice = (option: OrbitOption) => {
     const sensor = option.kind === 'sensor';
     const scene = option.kind === 'scene';
-    const entry = tested?.find(s => s.id === option.id);
-    const status = entry && trialStatus(entry);
     const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
     return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
       data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
-      data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle + ' · ' + status : undefined} onClick={() => choose(option)}>
-      {entry?.trial && <i className="scene-test-mark" aria-label={status} data-status={status}>
-        {entry.trial.stale ? '↻' : entry.trial.ok ? '✓' : '!'}</i>}
+      data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle : undefined} onClick={() => choose(option)}>
       <Icon name={option.icon} size={scene ? 21 : 17}/><span><strong>{scene ? option.tileTitle : option.title}</strong>{!scene && <small>{option.detail}</small>}</span>
     </button>;
   };
@@ -93,7 +86,7 @@ function Outcome({ model, warnings }: { model: OrbitModel; warnings: string[] })
   </section>;
 }
 
-export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, advance, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
+export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation, run, runDetector, runReading, reset, advance, setInitial, openHandoff, openAgreements, renderPlan, markActivity }: Props) {
 
   const deviceSidebar = useSidebarViewport(1051);
   const options = useMemo(() => orbitOptions(project), [project]);
@@ -153,7 +146,7 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
     markActivity(plan ? 'plan' : 'diagram');
   }, [played, needsInitial, plan, markActivity]);
 
-  function launch(option: OrbitOption, selectionId = option.id, initial?: DetectorSimulation['values']) {
+  function launch(option: OrbitOption, selectionId = option.id) {
     setInspected('');
     setPanelNotice('');
     if (option.kind === 'reading') {
@@ -164,10 +157,9 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
       if (!point?.detector) return;
       runDetector(point, option.event, context);
     } else {
-      if (option.kind === 'scene' && !initial) runTrials([option.id],simulation.values);
-      run(option.kind === 'key' && option.commands ? option.commands : option.command, initial);
+      run(option.kind === 'key' && option.commands ? option.commands : option.command);
     }
-    setTrial({ option: selectionId, source: option.source?.id ?? null, sequence: ++playNumber.current, before: initial ?? simulation.values });
+    setTrial({ option: selectionId, source: option.source?.id ?? null, sequence: ++playNumber.current, before: simulation.values });
   }
 
   function choose(option: OrbitOption) {
@@ -210,16 +202,6 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
   const targetScene = selected && !model?.group && selected.kind !== 'sensor' && project.scenes.find(s => s.id === selected.command.target);
   return <section className="orbit-workspace" data-played={played} data-needs-initial={needsInitial} aria-label="Symulacja działania domu">
     <div className="stage-toolbar">
-      <SceneTrials project={project} selected={selected?.id} runTrials={runTrials} openDiagram={id => {
-        const option = scenes.find(s => s.id === id);
-        if (option) {
-          const scene = project.scenes.find(s => s.id === id);
-          setPlan(false);
-          setPicked(id);
-          setSceneId(id);
-          launch(option,id,Object.fromEntries(scene?.trial?.initial ?? []));
-        }
-      }}/>
       <div className="view-switch">
         <button aria-pressed={!plan} onClick={() => setPlan(false)}><Icon name="Network" size={16}/>Przepływ</button>
         <button aria-pressed={plan} onClick={() => setPlan(true)}><Icon name="Map" size={16}/>Rzut</button>
@@ -292,7 +274,7 @@ export function OrbitReview({ runTrials, project, sceneId, setSceneId, editRoom,
         </details>}
       </div>
       <footer className="simulation-strip work-strip">
-        <ChoiceList tested={project.scenes} label="Sceny" items={scenes} selected={selected} choose={choose} rowRef={sceneRow} empty="Brak scen w projekcie."/>
+        <ChoiceList label="Sceny" items={scenes} selected={selected} choose={choose} rowRef={sceneRow} empty="Brak scen w projekcie."/>
         {selected && model && <div className="trial-actions">
           {!!simulation.scheduled?.length && <button className="outline" type="button" onClick={advance}
             title="Przewiń symulację do kolejnej zmiany światła">Przewiń +{simulation.scheduled[0].seconds} s</button>}
