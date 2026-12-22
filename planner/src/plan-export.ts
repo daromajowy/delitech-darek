@@ -1,4 +1,5 @@
-import { isSwitch, moduleLayer } from './wall-set';
+import { electricalSymbols } from './electrical-symbols';
+import { moduleLayer } from './wall-set';
 import { layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
 import { PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
@@ -104,15 +105,15 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
             ...(point.outside ? {borderDashArray:[3,2]} : {}) });
           if (point.set) {
             const {slots,direction}=point.set;
-            const vertical=direction==='vertical', size=12;
+            const vertical=direction==='vertical', size=15;
             const offset=(u:number,v:number)=>({x:x+u*Math.cos(angle)-v*Math.sin(angle),y:y+u*Math.sin(angle)+v*Math.cos(angle)});
             slots.forEach(({type},i)=>{
               const u=vertical ? width/2+2 : (i-slots.length/2)*size;
               const v=vertical ? (slots.length/2-1-i)*size : -height/2-size-2;
-              const tag=isSwitch(type)?'W':type==='Gniazdo 230 V'?'G':type.includes('RJ45')?'RJ':type==='TV / SAT'?'TV':type==='USB'?'U':type==='Zaślepka'?'-':'?';
-              const selected=visible.includes(moduleLayer(type));
               copy.drawRectangle({...offset(u,v),width:size,height:size,rotate:degrees(rotation),color:rgb(1,1,1),borderColor,borderWidth:.7});
-              if(selected) copy.drawText(tag,{...offset(u+(size-font.widthOfTextAtSize(tag,7))/2,v+3.5),size:7,font,rotate:degrees(rotation),color:borderColor});
+              if(visible.includes(moduleLayer(type))) copy.drawSvgPath(electricalSymbols[type],{
+                ...offset(u+1,v+size-1),scale:(size-2)/24,rotate:degrees(rotation),borderWidth:1.75,borderColor,
+              });
             });
           }
           // A narrow stripe distinguishes detectors even in a monochrome print.

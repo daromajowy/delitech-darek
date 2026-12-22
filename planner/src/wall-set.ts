@@ -4,6 +4,10 @@ import type { Layer } from './installation';
 export const frameControl = 'Ramka wielokrotna';
 export const switchControl = 'Włącznik analogowy';
 export const wallControls = [frameControl, switchControl];
+export function wallOptions(visible:readonly Layer[]){
+  if (visible.includes('Elektryka')) return wallControls;
+  return visible.includes('Sieć') || visible.includes('AV') ? [frameControl] : [];
+}
 export const switches = ['Jednobiegunowy','Świecznikowy','Schodowy','Schodowy podwójny','Krzyżowy','Przycisk chwilowy','Roletowy'] as const;
 export const inserts = ['Gniazdo 230 V','RJ45','Podwójne RJ45','TV / SAT','USB','Zaślepka','Inny osprzęt'] as const;
 export type Insert = typeof switches[number] | typeof inserts[number];
@@ -18,11 +22,14 @@ export function defaultSet(control: string): WallSet {
     ? {direction:'vertical',slots:[{type:'Jednobiegunowy'}]}
     : {direction:'horizontal',slots:[{type:'Gniazdo 230 V'},{type:'Gniazdo 230 V'}]};
 }
-export function resizeSet(c: Circuit, count: number) {
+export function defaultInsert(visible:readonly Layer[]):Insert {
+  return visible.includes('Elektryka')?'Gniazdo 230 V':visible.includes('Sieć')?'RJ45':'TV / SAT';
+}
+export function resizeSet(c: Circuit, count: number, type:Insert='Gniazdo 230 V') {
   const set=c.wallSet;
   if (!set || !Number.isInteger(count) || count>5 || count<1 || (count===1 && !isSwitch(set.slots[0].type))) return;
   set.slots.splice(count);
-  while (set.slots.length<count) set.slots.push({type:'Gniazdo 230 V'});
+  while (set.slots.length<count) set.slots.push({type});
   const next=count===1?switchControl:frameControl;
   if (c.name===c.control && c.control!==next) c.name=next;
   c.control=next;

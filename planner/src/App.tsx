@@ -29,6 +29,10 @@ import { StudioLogo } from './StudioLogo';
 import { prepareStudioLogo } from './studio-logo';
 import { ThemeSwitch, usePlannerTheme } from './PlannerTheme';
 import { PlanAppearanceProvider } from './PlanAppearance';
+import { LayerContext } from './LayerContext';
+import { PlanLayers } from './InstallationFields';
+import type { Layer } from './installation';
+import './plan-actions.css';
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 type ProjectRow = Pick<
@@ -97,7 +101,9 @@ export function App() {
     }
     if (e instanceof ApiError && e.status === 409) setPaused(true);
   };
+  const [visibleLayers, setVisibleLayers] = useState<Layer[]>(['KNX']);
   const adopt = (p: Project) => {
+    setVisibleLayers(['KNX']);
     p = normalizeProject(p);
     setActivity({});
     setCheckFloor(undefined);
@@ -477,6 +483,7 @@ export function App() {
               <span title={project.studio || "Pracownia do uzupełnienia"}>
                 {access?.support ? 'Delitech · dostęp do edycji' : project.studio || "Pracownia do uzupełnienia"}
               </span>
+              {step <= 2 && <PlanLayers value={visibleLayers} change={setVisibleLayers}/>}
               <Tool icon="Pencil" label="Ustawienia projektu" onClick={() => setShowProjectDetails(true)}/>
             </div>
             <div className="save-area">
@@ -634,11 +641,13 @@ export function App() {
 
           </div>
           <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
+            <LayerContext.Provider value={visibleLayers}>
             <PlanAppearanceProvider key={project.id}>
               <ProjectFlow logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                 edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
             </PlanAppearanceProvider>
+            </LayerContext.Provider>
           </main>
         </>
       )}

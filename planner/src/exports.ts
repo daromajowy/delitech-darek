@@ -374,7 +374,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     ensure(145);
     title('Poza KNX · ramki i włączniki analogowe');
     text('Pola liczymy od lewej lub od góry. Przerywany obrys (I-) oznacza punkt poza KNX. O- oznacza obwód KNX lub integrację.',8);
-    text('G · gniazdo, W · włącznik, RJ · sieć, TV · TV/SAT, U · USB, - · zaślepka, ? · inny osprzęt.',8);
+    text('Symbole w ramkach odpowiadają kolejnym polom tabeli. Puste pole na rzucie oznacza ukrytą warstwę.',8);
     table(['Pomieszczenie','Punkt','Ramka','Pole','Mechanizm','Opis / sterowanie'],fittings,true);
   }
   if(cabinets.size) {

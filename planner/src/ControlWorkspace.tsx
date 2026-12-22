@@ -1,3 +1,5 @@
+import { usePlanLayers } from './LayerContext';
+import { wallOptions } from './wall-set';
 import { useCircuitTools } from './useCircuitTools';
 import { roomFloor } from './floors';
 import { CircuitOverlay } from './CircuitCanvas';
@@ -34,7 +36,8 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   const [addingIn,setAddingIn] = useState<string>();
   const [dragChoice,setDragChoice] = useState<ControlChoice>();
   const room = project.rooms.find(r => r.id === roomId);
-  const roomPoints = project.points.filter(p => p.roomId === room?.id);
+  const visible=usePlanLayers(), knx=visible.includes('KNX');
+  const roomPoints = knx ? project.points.filter(p => p.roomId === room?.id) : [];
   const floorRooms=project.rooms.filter(r=>roomFloor(project,r)?.id===floorId);
   const fittings=useCircuitTools(project,floorRooms,room,edit,selectRoom,()=>{setAddingIn('');revealEditor();},true);
   const wall=fittings.item?.wallSet;
@@ -89,9 +92,9 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
       </section>
       <aside hidden={!showEditor} ref={editorSidebar} className="right-panel control-editor">
         <div ref={editorContent} className="control-sidebar-content" role="region" aria-label="Urządzenia i ustawienia sterowania" tabIndex={0}>
-        {room && <ControlPalette key={room.id} room={room} points={roomPoints} selected={point?.id} choose={choosePoint}
+        {knx && room && <ControlPalette key={room.id} room={room} points={roomPoints} selected={point?.id} choose={choosePoint}
           disabled={busy || project.points.length>=500} open={open} toggle={()=>{fittings.select();setAddingIn(open ? '' : room.id);}} create={insert}/>}
-        {room && <WallLibrary room={room} tools={fittings} open={open}/>}
+        {room && <WallLibrary room={room} tools={fittings} open={open||!knx}/>}
         {room && wall ? <CircuitPalette wallOnly project={project} room={room} edit={edit} tools={fittings} openHome={choosePoint}/> :
         point && !open ? <div className="point-settings" key={point.id}>
           <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={!!conflicts.length || busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => requestRemoval(project,{kind:'point',id:point.id},edit)}/></div></div>
@@ -147,6 +150,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           </>}</>
           </div>
         : !room ? <div className="empty-inline"><h3>Wybierz pomieszczenie</h3><p>Wskaż pokój na dolnym pasku lub dodaj go plusem.</p></div>
+        : !knx ? !wallOptions(visible).length && <p className="small muted">Włącz KNX, aby dodać sensor, lub Elektrykę, aby dodać osprzęt.</p>
         : !open && <p className="small muted">Rozwiń „Dodaj urządzenie”, aby wybrać przycisk lub czujnik.</p>}
         </div>
       </aside>

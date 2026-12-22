@@ -1,4 +1,5 @@
-import { canCommand } from './installation';
+import { canCommand, homeLayer, visibleCircuit, type Layer } from './installation';
+import { usePlanLayers } from './LayerContext';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { circuitCodes } from './circuit-plan';
@@ -17,7 +18,7 @@ type Filter = typeof filters[number];
 type Choice = { id: string; name: string; icon: string; detail: string };
 type Group = { id: string; title: string; kind: Filter; rows: Choice[] };
 
-function groupedTargets(project: Project, roomId: string): Group[] {
+function groupedTargets(project: Project, roomId: string, visible:readonly Layer[], assigned:Set<string>): Group[] {
   const groups: Group[] = [];
   const labels = sceneChoiceLabels(project);
   const codes = circuitCodes(project);
@@ -26,11 +27,11 @@ function groupedTargets(project: Project, roomId: string): Group[] {
   }))};
   const rooms = [...project.rooms].sort((a,b) => Number(b.id === roomId) - Number(a.id === roomId));
   for (const room of rooms) {
-    const rows = room.circuits.filter(canCommand).map(c => ({ id: c.id, name: c.name, icon: circuitIcon(c), detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
+    const rows = room.circuits.filter(c=>canCommand(c) && (visibleCircuit(c,visible)||assigned.has(c.id))).map(c => ({ id: c.id, name: c.name, icon: circuitIcon(c), detail: [codes.get(c.id), c.control].filter(Boolean).join(' · ') }));
     groups.push({ id: room.id, title: room.name + ' · ' + room.floor, kind: 'Obwody', rows });
   }
   groups.splice(rooms[0]?.id === roomId ? 1 : 0, 0, sceneGroup);
-  const ports = homePorts(project).filter(canWrite);
+  const ports = homePorts(project).filter(port=>canWrite(port) && (visible.includes(homeLayer(port.device.kind))||assigned.has(port.id)));
   for (const d of project.homeDevices ?? []) groups.push({
     id: d.id, title: homeName(d), kind: 'Urządzenia',
     rows: ports.filter(port => port.device.id === d.id).map(port => ({
@@ -60,7 +61,8 @@ function KeyPicker({project, roomId, label, commands, close, save}: {
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [filter,query]);
   const chosen = new Set(picked);
   const words = query.toLocaleLowerCase('pl').trim().split(/\s+/);
-  const groups = groupedTargets(project, roomId)
+  const visible=usePlanLayers();
+  const groups = groupedTargets(project, roomId, visible, chosen)
     .filter(group => filter === 'Wszystkie' || filter === 'Wybrane' || group.kind === filter)
     .map(group => ({...group, rows: group.rows.filter(row => {
       if (filter === 'Wybrane' && !chosen.has(row.id)) return false;

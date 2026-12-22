@@ -1,4 +1,4 @@
-import { inAutomation, canCommand, clearPins, type Scope, type Details } from './installation';
+import { visibleCircuit, homeLayer, type Layer, inAutomation, canCommand, clearPins, type Scope, type Details } from './installation';
 import { homePorts, canWrite, detachHomeReferences, type ReadingRule, type HomeDevice } from './home-devices';
 import { detachCommands, type KeyPress } from './key-commands';
 import { reviewItems } from './behavior';
@@ -546,13 +546,13 @@ export function removeTargets(p: Project, ids: string[]): Project {
   );
   return n;
 }
-export function targets(p: Project) {
+export function targets(p: Project, visible?:readonly Layer[], current?:string) {
   const labels = roomLabels(p);
   return [
     ...p.rooms.flatMap((r) =>
-      r.circuits.filter(canCommand).map((c) => ({ id: c.id, label: `${labels.get(r.id)} · ${c.name}` })),
+      r.circuits.filter(c=>canCommand(c) && (!visible || c.id===current || visibleCircuit(c,visible))).map((c) => ({ id: c.id, label: `${labels.get(r.id)} · ${c.name}` })),
     ),
-    ...homePorts(p).filter(canWrite).map(port => ({ id: port.id, label: port.label })),
+    ...homePorts(p).filter(port=>canWrite(port) && (!visible || current===port.id || visible.includes(homeLayer(port.device.kind)))).map(port => ({ id: port.id, label: port.label })),
     ...Array.from(sceneChoiceLabels(p), ([id, name]) => ({ id, label: `Scena · ${name}` })),
   ];
 }

@@ -1,3 +1,4 @@
+import { usePlanLayers } from './LayerContext';
 import { canWrite, homePort, homePorts, ventilationLevels } from './home-devices';
 import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable, legacyShadeKeys } from './behavior';
 import { Field, Select } from './components';
@@ -65,7 +66,7 @@ export function ActionField({ project, value, change, label, scene = false, dete
   if (allowed && !room) for (const port of homePorts(project)) {
     if (canWrite(port) && !usedTargets?.has(port.id)) allowed.add(port.id);
   }
-  const choices = targets(project);
+  const choices = targets(project,usePlanLayers(),value.target);
   const targetName = compact && choices.find(t => t.id === value.target)?.label;
   return <div className="action-fields">
     <Field label={targetName || (home ? 'Urządzenie domu' : scene ? 'Obwód' : project.homeDevices?.length ? 'Obwód, urządzenie lub scena' : 'Obwód lub scena')}><select aria-label={`${label}: cel`} value={value.target} onChange={e => {

@@ -1,3 +1,5 @@
+import { usePlanLayers } from './LayerContext';
+import { homeLayer, visibleCircuit } from './installation';
 import { PinOverlay, useIntegrationPins } from './AccessPoints';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { RoomStrip } from './PlanNavigation';
@@ -101,6 +103,13 @@ export function ProjectFlow(props: FlowProps) {
   const setDetails = (open: boolean) => setInspectors(previous => ({ ...previous, [panel]: open }));
   const [tools, setTools] = useState<'scenes' | 'home' | 'functions'>('functions');
   const [homeId, setHomeId] = useState('');
+  const visible=usePlanLayers(), knx=visible.includes('KNX');
+  const homeAvailable=visible.some(l=>l!=='AV');
+  const device=project.homeDevices?.find(d=>d.id===homeId);
+  useLayoutEffect(()=>{
+    if ((tools==='scenes' && !knx) || (tools==='home' && !homeAvailable)) setTools('functions');
+    if (device && !visible.includes(homeLayer(device.kind))) setHomeId('');
+  },[visible,knx,homeAvailable,tools,device?.kind]);
   const leakEditor = tools === 'home' && project.homeDevices?.find(d => d.id === homeId && d.kind === 'leak');
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   useLayoutEffect(() => {
@@ -245,8 +254,8 @@ export function ProjectFlow(props: FlowProps) {
     {step === 1 && details && <div className="stage-toolbar">
       <div className="view-switch">
         <button data-guide="functions" aria-pressed={tools === 'functions' || !!leakEditor} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
-        <button data-guide="scenes" aria-pressed={tools === 'scenes'} onClick={() => setTools('scenes')}><Icon name="Clapperboard" size={16}/>Sceny</button>
-        <button data-guide="home" aria-pressed={tools === 'home' && !leakEditor} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>
+        {knx && <button data-guide="scenes" aria-pressed={tools === 'scenes'} onClick={() => setTools('scenes')}><Icon name="Clapperboard" size={16}/>Sceny</button>}
+        {homeAvailable && <button data-guide="home" aria-pressed={tools === 'home' && !leakEditor} onClick={() => openHome('')}><Icon name="Cpu" size={16}/>Urządzenia domu</button>}
       </div>
     </div>}
     {review && asideOpen && <div className="stage-toolbar">{review}</div>}
@@ -299,6 +308,7 @@ function revealSceneField(element: HTMLElement, fromTop = false) {
 
 function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sceneId, setSceneId, setPointId, go, circuits }: FlowProps & { room?: Room; mode: "functions" | "scenes" | "home" | null; openHome: (id: string) => void; showFunctions: () => void; circuits: CircuitTools }) {
   const scenesSidebar = useSidebarViewport(1051);
+  const visible=usePlanLayers(), knx=visible.includes('KNX');
   function configureRoom(roomId: string) {
     showFunctions();
     circuits.select({ roomId, kind: 'Oświetlenie' });
@@ -306,16 +316,16 @@ function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sce
   return <><section className="flow-main function-panel" hidden={mode !== "functions"} aria-label="Funkcje i obwody">
     {room ? <>
       <CircuitPalette project={project} room={room} edit={edit} tools={circuits} openHome={openHome}/>
-      {project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
-      <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details>
+      {knx && <>{project.points.some(pt => pt.roomId === room.id && pt.detector) && <div className="room-detector-links"><h3>Czujniki w pomieszczeniu</h3><p className="small muted">Reakcje edytujesz w Sterowaniu. Korzystają z obwodów i scen tego projektu.</p>{project.points.filter(pt => pt.roomId === room.id && pt.detector).map(pt => <button className="quiet" key={pt.id} onClick={() => { setPointId(pt.id); go(2); }}><Icon name={pointIcon(pt)} size={17}/><span>{pt.code} · {pt.name}<small>Reakcje: {pt.detector!.rules.length}</small></span><Icon name="ArrowRight" size={15}/></button>)}</div>}
+      <details className="flow-details"><summary>Punkty sterowania ({project.points.filter(pt => pt.roomId === room.id).length})<Icon name="ChevronDown" size={16}/></summary><RoomPoints project={project} room={room} edit={edit} configure={id => { setPointId(id); go(2); }}/></details></>}
     </> : <><p className="empty-inline">Najpierw dodaj pomieszczenie na tej kondygnacji.</p>
       <button className="outline full" onClick={() => go(0)}>Wróć do przestrzeni</button></>}
-    {project.homeDevices?.filter(d => d.kind === 'leak' && !mountingRoom(project,d)).map(d =>
+    {knx && project.homeDevices?.filter(d => d.kind === 'leak' && !mountingRoom(project,d)).map(d =>
       <button key={d.id} className="outline full" type="button" onClick={() => openHome(d.id)}>
         <Icon name="Waves" size={16}/>{homeName(d)} · Przypisz pomieszczenie
       </button>)}
-    <button className="outline full" type="button" onClick={() => openHome('')}><Icon name="Network" size={16}/>Integracje całego projektu</button>
-    <details className="flow-details"><summary>Pozostałe integracje<Icon name="ChevronDown" size={16}/></summary>{project.integrations.filter(i => !legacyKind(i.name) || i.enabled || i.model || i.notes).map(i => <div className="integration-config" key={i.id}><Check label={legacyLabel(i.name)} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>
+    {(knx||visible.includes('Ochrona')||visible.includes('Sieć')) && <button className="outline full" type="button" onClick={() => openHome('')}><Icon name="Network" size={16}/>Integracje całego projektu</button>}
+    {knx && <details className="flow-details"><summary>Pozostałe integracje<Icon name="ChevronDown" size={16}/></summary>{project.integrations.filter(i => !legacyKind(i.name) || i.enabled || i.model || i.notes).map(i => <div className="integration-config" key={i.id}><Check label={legacyLabel(i.name)} checked={i.enabled} onChange={v => edit(p => { p.integrations.find(x => x.id === i.id)!.enabled = v; })}/>{i.enabled && <div className="form-grid"><Field label="Model / system"><input value={i.model} maxLength={1000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.model = e.target.value; })}/></Field><Field label="Zakres integracji"><input value={i.notes} maxLength={3000} onChange={e => edit(p => { p.integrations.find(x => x.id === i.id)!.notes = e.target.value; })}/></Field></div>}</div>)}</details>}
   </section><aside hidden={mode !== "scenes"} ref={scenesSidebar} className="right-panel flow-context functions-scenes" aria-label="Sceny i ich działania">
     <div className="scenes-sidebar-heading"><h3>Sceny</h3></div>
     <div className="scenes-sidebar-content" role="region" aria-label="Wybór i ustawienia scen" tabIndex={0}>
@@ -329,6 +339,7 @@ function FunctionsStep({ mode, openHome, showFunctions, project, room, edit, sce
 
 function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configureRoom }: { openHome: (id: string) => void; project: Project; scene: Scene; edit: Edit; preferredRoomId?: string; configureRoom: (id: string) => void }) {
   const id = useId();
+  const visible=usePlanLayers();
   const editor = useRef<HTMLElement>(null);
   const update = (fn: (s: Scene) => void) => edit(p => { const s = p.scenes.find(s => s.id === scene.id); if (s) fn(s); });
   const global = homePorts(project).some(port => canWrite(port) && projectWide(port.device));
@@ -402,7 +413,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
     <HomeSceneActions project={project} scene={scene} edit={edit} open={openHome} renderAction={actionEditor}/>
     {[...rooms].sort((a, b) => Number(b.id === preferredRoomId) - Number(a.id === preferredRoomId)).map(room => {
       const actions = scene.actions.filter(a => actionRoomId(project, a) === room.id);
-      const available = availableSceneCircuits(room, scene);
+      const available = availableSceneCircuits(room, scene).filter(c=>visibleCircuit(c,visible));
       const shared = homePorts(project).filter(port => canWrite(port) && coverage(port.device).includes(room.id));
       const viaDevice = shared.some(port => scene.actions.some(a => a.target === port.id));
       const expanded = openRoomId === room.id;

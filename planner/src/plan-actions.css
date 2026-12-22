@@ -1,0 +1,58 @@
+.app .stage-map .plan-board:not([data-review-plan]) .plan-canvas { padding-bottom:0; }
+.app .plan-file-row .plan-actions {
+  display:flex; align-items:center; flex:none; margin-left:auto; background:var(--surface);
+  border-radius:9px; box-shadow:var(--lift); min-height:42px; padding:3px 4px; gap:4px;
+}
+.app .plan-actions .plan-floating-tools {
+  display:flex; position:static; flex:none; transform:none; padding:0; gap:1px; border:0;
+  background:none; box-shadow:none; z-index:auto;
+}
+.app .plan-file-row .plan-actions .room-closeup {
+  margin:0; box-shadow:none; min-height:32px; border-left:1px solid var(--line);
+  border-radius:0 6px 6px 0; padding:3px 8px; white-space:nowrap;
+}
+.app .plan-file-row .plan-actions + .plan-trash { margin-left:0; }
+.app .plan-file-row .plan-actions .tool { width:31px; min-width:0; height:32px; padding:0; }
+.app .plan-actions .plan-tone { padding-left:6px; margin:0; gap:4px; }
+.app .plan-actions .plan-tone select { width:82px; min-height:30px; font-size:12px; }
+.app .plan-actions output { min-width:34px; }
+.app .room-function-buttons:empty {display:none;}
+@container (max-width:985px) {
+  .app .stage-map .plan-file-row .plan-pages:has(select) > :not(select) { display:none; }
+  .app .stage-map .plan-file-row .plan-pages select { display:block; font-size:11px; width:50px; min-height:32px; padding:2px; }
+}
+@container (max-width:855px) {
+  .app .plan-file-row .plan-actions .room-closeup { font-size:0; width:37px; padding:0; gap:0; justify-content:center; }
+  .app .plan-file-row .plan-heading > span,.app .plan-actions .plan-tone span { display:none; }
+  .app .plan-file-row label.floor-switch { width:42px; justify-content:center; padding:0; }
+  .app .plan-file-row .floor-switch :is(span,svg:last-of-type) { display:none; }
+  .app .plan-file-row { gap:5px; }
+}
+@container (max-width:705px) {
+  .app .plan-file-row .plan-actions .tool { width:28px; }
+  .app .plan-file-row .plan-heading { padding:3px; gap:0; }
+  .app .plan-file-row .plan-toolbar { padding:3px; gap:1px; }
+}
+@container (max-width:630px) {
+  .app .plan-file-row .plan-actions .tool { width:26px; }
+  .app .plan-actions .plan-tone select { width:63px; padding-inline:2px; }
+  .app .plan-file-row .plan-heading { padding-inline:1px; }
+  .app .plan-file-row .tool { width:29px; }
+  .app .plan-file-row .plan-trash { width:32px; }
+}
+@container (max-width:612px) {
+  .app .plan-file-row { flex-wrap:wrap; gap:4px; }
+  .app .plan-file-row .plan-toolbar { max-width:none; }
+  .app .plan-file-row .plan-actions { order:5; flex:1 0 100%; margin:0; justify-content:center; min-height:34px; padding:1px; }
+  .app .plan-file-row .plan-actions .room-closeup { width:auto; font-size:12px; padding:2px 6px; gap:5px; }
+  .app .plan-file-row .plan-actions .tool { height:29px; }
+}
+@container (max-width:416px) {
+  .app .plan-file-row .plan-actions .room-closeup { font-size:0; width:32px; padding:0; gap:0; }
+  .app .plan-actions .plan-tone select { width:73px; }
+}
+@container (max-width:316px) {
+  .app .plan-file-row .plan-actions .tool { width:24px; }
+  .app .plan-actions .plan-tone select { width:55px; padding-inline:1px; }
+  .app .plan-actions output { min-width:28px; }
+}

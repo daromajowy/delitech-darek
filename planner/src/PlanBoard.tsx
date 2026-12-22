@@ -1,5 +1,5 @@
-import { PlanLayers } from './InstallationFields';
-import { isRoute, layerOf, layersOf, layers, pinCode, pins, type Layer } from './installation';
+import { usePlanLayers } from './LayerContext';
+import { isRoute, layerOf, layersOf, pinCode, pins, type Layer } from './installation';
 import { circuitCodes } from './circuit-plan';
 import type { ControlChoice } from './control-palette';
 import { IntegrationPin, type PinTools } from './AccessPoints';
@@ -100,7 +100,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(true);
   const [expanded, setExpanded] = useState(false);
-  const [visibleLayers,setVisibleLayers] = useState<Layer[]>([...layers]);
+  const visibleLayers = usePlanLayers();
   const show = (layer:Layer)=>reviewMode || visibleLayers.includes(layer);
   const [scale, setScale] = useState(1);
   const [size, setSize] = useState({ width: 640, height: 560 });
@@ -199,6 +199,9 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     setCorner(null); setVertices([]); setDrawingError(''); setMode(next);
     if (next !== 'pan') container.current?.focus({ preventScroll: true });
   }
+  useEffect(()=>{
+    if (mode==='place' && !point) drawingMode('pan');
+  },[mode,point?.id]);
   function saveRoomArea(area: RoomPlanArea) {
     if (!roomId || readOnly) return;
     edit(p => { const room = p.rooms.find(r => r.id === roomId); if (room) room.planArea = area; });
@@ -399,6 +402,14 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   function fitView() {
     if (transform.current) moveCamera(transform.current, initialX, initialY, initialScale, 460);
   }
+  const navigationTools = page && <div className="plan-floating-tools" role="group" aria-label="Nawigacja po rzucie">
+        <button className={`tool ${!aiming ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={!aiming} onClick={() => { circuits?.cancel(); pinTools?.cancel(); drawingMode("pan"); }}><Icon name="Hand"/></button>
+        {!readOnly && !roomMode && show('KNX') && <button className={`tool ${mode === "place" ? "selected" : ""}`} disabled={!point} title="Wskaż pozycję wybranego punktu" aria-label="Wskaż pozycję wybranego punktu" aria-pressed={mode === "place"} onClick={() => drawingMode("place")}><Icon name="MapPinPlus"/></button>}
+        <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
+        <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>
+        <Tool icon="Scan" label={effectView ? 'Dopasuj obszar działania' : areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
+        <PlanToneSelect {...appearance}/>
+      </div>;
   const fileControls = <>
     <div className="plan-heading">
       {reviewPageNavigation || <h3><Icon name="Map" />{focusRoom && room ? `Rzut · ${room.name}` : floor ? `Rzut · ${floor.name}` : reviewMode ? 'Rzut' : roomMode ? 'Rzut i pomieszczenia' : 'Rzut i punkty sterowania'}</h3>}
@@ -431,10 +442,13 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
         </select>}
       </div>
     </div>}
+    {!reviewMode && (page || (!expanded && toggleFocus)) && <div className="plan-actions">
+      {navigationTools}
     {!expanded && toggleFocus && <button className="quiet room-closeup" type="button" aria-pressed={focusRoom}
-      title={focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'} onClick={toggleFocus}>
+      aria-label={focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'} title={focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'} onClick={toggleFocus}>
       <Icon name="Scan" size={16}/>{focusRoom ? 'Cała kondygnacja' : 'Zbliż pokój'}
     </button>}
+    </div>}
     {!reviewMode && page && (circuits || pinTools || dropControl) && trash.button}
   </>;
   const drawingTools = roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
@@ -568,15 +582,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
         <span>{assignedPage ? 'Wskaż miejsce na rzucie lub naciśnij Enter' : 'Wróć do strony przypisanej do pokoju.'}</span>
         <button type="button" className="quiet" onClick={circuits.cancel}>Anuluj</button>
       </div>}
-      {page && <div className="plan-floating-tools">
-        <button className={`tool ${!aiming ? "selected" : ""}`} title="Przesuwanie rzutu" aria-label="Przesuwanie rzutu" aria-pressed={!aiming} onClick={() => { circuits?.cancel(); pinTools?.cancel(); drawingMode("pan"); }}><Icon name="Hand"/></button>
-        {!readOnly && !roomMode && <button className={`tool ${mode === "place" ? "selected" : ""}`} disabled={!point} title="Wskaż pozycję wybranego punktu" aria-label="Wskaż pozycję wybranego punktu" aria-pressed={mode === "place"} onClick={() => drawingMode("place")}><Icon name="MapPinPlus"/></button>}
-        <Tool icon="Minus" label="Pomniejsz rzut" onClick={() => zoomStep(-1)}/><output>{Math.round(scale / fit * 100)}%</output>
-        <Tool icon="Plus" label="Powiększ rzut" onClick={() => zoomStep(1)}/>
-        <Tool icon="Scan" label={effectView ? 'Dopasuj obszar działania' : areaView ? "Dopasuj pomieszczenie" : "Dopasuj cały rzut"} onClick={fitView}/>
-        {!reviewMode && <PlanLayers value={visibleLayers} change={setVisibleLayers}/>}
-        <PlanToneSelect {...appearance}/>
-      </div>}
+      {reviewMode && navigationTools}
     </div>
     {!reviewMode && !readOnly && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Zamknij obrys pierwszym punktem lub Enter. ${snapping ? 'Alt · bez przyciągania.' : 'Rysowanie swobodne.'}` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
       {roomMode && !readOnly && !drawing && project.rooms.find(r => r.id === roomId)?.planArea && <button className="quiet" onClick={() => edit(p => { delete p.rooms.find(r => r.id === roomId)!.planArea; })}>Usuń oznaczenie</button>}

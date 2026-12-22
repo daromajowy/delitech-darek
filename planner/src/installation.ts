@@ -84,12 +84,24 @@ export const baseFields: FieldSpec[] = [['backup','Obwód rezerwowy',yesNo],['ar
 export function layersOf(c: Circuit): Layer[] {
   return c.wallSet ? [...new Set(c.wallSet.slots.map(s=>moduleLayer(s.type)))] : [layerOf(c)];
 }
-export function layerOf(c: Circuit): Layer {
+export const categoryLayer = (kind:Circuit['kind']):Layer =>
+  kind === 'Ochrona i dostęp' ? 'Ochrona' : kind === 'Muzyka i kino' ? 'AV' : 'KNX';
+export const homeLayer = (kind:string):Layer =>
+  kind==='lan'||kind==='wifi' ? 'Sieć' : kind==='alarm'||kind==='monitoring' ? 'Ochrona' : 'KNX';
+export function layerOf(c: Pick<Circuit,'kind'|'control'|'scope'|'wallSet'>): Layer {
   if (c.wallSet) return moduleLayer(c.wallSet.slots[0].type);
   if (c.control === 'RJ45' || ['Szafa RACK','Trasa teletechniczna'].includes(c.control)) return 'Sieć';
-  if (c.kind === 'Ochrona i dostęp' || c.control === 'Przejście') return 'Ochrona';
-  if (c.kind === 'Muzyka i kino') return 'AV';
-  return inAutomation(c) ? 'KNX' : 'Elektryka';
+  if (c.control === 'Przejście') return 'Ochrona';
+  const layer=categoryLayer(c.kind);
+  return layer==='KNX' && c.scope==='plan' ? 'Elektryka' : layer;
+}
+export const visibleCircuit = (c:Circuit,visible:readonly Layer[]) => layersOf(c).some(l=>visible.includes(l));
+export function visiblePlanGroups(visible:readonly Layer[],space=false): typeof planGroups {
+  return planGroups.flatMap(([label,kind,options,icon]):typeof planGroups=>{
+    if (space ? options!==building : options===wallControls) return [];
+    const available=options.filter(control=>visible.includes(layerOf({kind,control,scope:'plan'})));
+    return available.length ? [[label,kind,available,icon]] : [];
+  });
 }
 export const canCommand = (c: Circuit) => inAutomation(c) && !passive.includes(c.control) && !signals.includes(c.control)
   && (c.control === 'Przejście' ? c.details?.write === 'Tak' : c.details?.write !== 'Nie');

@@ -1,25 +1,21 @@
 import { useState } from 'react';
 import { Icon } from './components';
 import type { Circuit, Project } from './model';
-import { describeSet, inserts, isSwitch, resizeSet, slotTitle, switches, switchTargets, twoKeys, type Insert, type WallModule, type WallSet } from './wall-set';
+import { usePlanLayers } from './LayerContext';
+import { electricalSymbols } from './electrical-symbols';
+import { defaultInsert, moduleLayer, describeSet, inserts, isSwitch, resizeSet, slotTitle, switches, switchTargets, twoKeys, type Insert, type WallModule, type WallSet } from './wall-set';
 import './wall-set.css';
 
 export function ModuleIcon({type}:{type:Insert}) {
-  if (isSwitch(type)) return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="3" width="18" height="18" rx="1.5"/>
-    {twoKeys(type) && <path d="M12 3V21"/>}
-    {type==='Roletowy' ? <path d="M9 10L12 7L15 10 M9 14L12 17L15 14"/> :
-      type==='Przycisk chwilowy' ? <circle r="3" cx="12" cy="12"/> : <path d={twoKeys(type)?'M6 17H9 M15 17H18':'M9 17H15'}/>}
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={electricalSymbols[type]}/>
   </svg>;
-  if (type==='Gniazdo 230 V') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-    <circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="12" r=".7"/><circle cx="15.5" cy="12" r=".7"/><path d="M10 6H14 M10 18H14"/>
-  </svg>;
-  return <Icon name={type.includes('RJ45')?'Network':type==='TV / SAT'?'Tv':type==='USB'?'BatteryCharging':type==='Zaślepka'?'PanelTop':'Ellipsis'} size={21}/>;
 }
 
 export function FrameMini({set}:{set:WallSet}) {
+  const visible=usePlanLayers();
   return <span aria-hidden="true" className="frame-mini" data-axis={set.direction}>
-    {set.slots.map((m,i)=><ModuleIcon key={i} type={m.type}/>)}
+    {set.slots.map((m,i)=><span className="frame-cell" key={i}>{visible.includes(moduleLayer(m.type)) && <ModuleIcon type={m.type}/>}</span>)}
   </span>;
 }
 
@@ -28,7 +24,10 @@ export function WallEditor({item,project,update}:{
 }) {
   const [picked,pick]=useState(0);
   const set=item.wallSet!;
-  const n=set.slots.length, index=Math.min(picked,n-1), slot=set.slots[index];
+  const visible=usePlanLayers();
+  const shown=(s:WallModule)=>visible.includes(moduleLayer(s.type));
+  const complete=set.slots.every(shown);
+  const n=set.slots.length, index=shown(set.slots[Math.min(picked,n-1)]) ? Math.min(picked,n-1) : Math.max(0,set.slots.findIndex(shown)), slot=set.slots[index];
   const change=(fn:(s:WallSet)=>void)=>update(c=>fn(c.wallSet!));
   const vertical=set.direction==='vertical';
   const options=switchTargets(project);
@@ -39,7 +38,7 @@ export function WallEditor({item,project,update}:{
   };
   const resize=(count:number)=>{
     if (count<n && !confirm('Skrócić ramkę? Usuniesz końcowe pola razem z opisami i przypisaniami.')) return;
-    update(c=>resizeSet(c,count));
+    update(c=>resizeSet(c,count,defaultInsert(visible)));
     pick(count>n?n:Math.min(count-1,index));
   };
   const patch=(data:Partial<WallModule>)=>change(s=>Object.assign(s.slots[index],data));
@@ -68,7 +67,7 @@ export function WallEditor({item,project,update}:{
   return <section className="wall-editor" aria-label="Osprzęt w ramce">
     <div className="wall-options">
       <div role="group" aria-label="Liczba pól ramki">{[1,2,3,4,5].map(count=>
-        <button type="button" key={count} disabled={count===1&&!isSwitch(set.slots[0].type)}
+        <button type="button" key={count} disabled={(count<n&&!complete)||(count===1&&!isSwitch(set.slots[0].type))}
           aria-label={'Liczba pól · '+count} aria-pressed={count===n} onClick={()=>resize(count)}>{count}</button>)}</div>
       {n>1 && <div role="group" aria-label="Ułożenie ramki">{(['horizontal','vertical'] as const).map(axis=>
         <button key={axis} type="button" aria-pressed={axis===set.direction} onClick={()=>change(s=>{s.direction=axis;})}>
@@ -76,18 +75,20 @@ export function WallEditor({item,project,update}:{
     </div>
     <div className="wall-preview" data-axis={set.direction}>
       <div className="wall-frame" role="group" aria-label={describeSet(set)}>
-        {set.slots.map((s,i)=><button key={i} type="button" aria-label={'Pole '+(i+1)+' · '+slotTitle(s)}
-          title={slotTitle(s)} aria-pressed={i===index} onClick={()=>pick(i)}><small>{i+1}</small><ModuleIcon type={s.type}/></button>)}
+        {set.slots.map((s,i)=>shown(s) ? <button key={i} type="button" aria-label={'Pole '+(i+1)+' · '+slotTitle(s)}
+          title={slotTitle(s)} aria-pressed={i===index} onClick={()=>pick(i)}><small>{i+1}</small><ModuleIcon type={s.type}/></button>
+          : <button key={i} type="button" disabled title={'Włącz warstwę '+moduleLayer(s.type)} aria-label={'Pole '+(i+1)+' · ukryte'}><small>{i+1}</small></button>)}
       </div>
       <div className="wall-order"><strong>{n===1?'Mechanizm':'Pole '+(index+1)+' z '+n}</strong>
-        {n>1 && <div><button type="button" aria-label="Przesuń pole wcześniej" disabled={!index} onClick={()=>move(-1)}><Icon name={vertical?'ChevronUp':'ChevronLeft'} size={15}/></button>
-          <button type="button" aria-label="Przesuń pole dalej" disabled={index===n-1} onClick={()=>move(1)}><Icon name={vertical?'ChevronDown':'ChevronRight'} size={15}/></button></div>}
+        {n>1 && <div><button type="button" aria-label="Przesuń pole wcześniej" disabled={!index||!complete} onClick={()=>move(-1)}><Icon name={vertical?'ChevronUp':'ChevronLeft'} size={15}/></button>
+          <button type="button" aria-label="Przesuń pole dalej" disabled={index===n-1||!complete} onClick={()=>move(1)}><Icon name={vertical?'ChevronDown':'ChevronRight'} size={15}/></button></div>}
       </div>
     </div>
+    {!complete && <small>Włącz wszystkie warstwy ramki, aby przestawiać lub usuwać pola.</small>}
     <label>{n===1?'Rodzaj włącznika':'Osprzęt · pole '+(index+1)}
       <select aria-label="Mechanizm w ramce" value={slot.type} onChange={e=>selectType(e.target.value as Insert)}>
-        {n>1 && <optgroup label="Gniazda i osprzęt">{inserts.map(v=><option key={v}>{v}</option>)}</optgroup>}
-        <optgroup label="Włączniki analogowe">{switches.map(v=><option key={v}>{v}</option>)}</optgroup>
+        {n>1 && <optgroup label="Gniazda i osprzęt">{inserts.filter(v=>visible.includes(moduleLayer(v))).map(v=><option key={v}>{v}</option>)}</optgroup>}
+        {visible.includes('Elektryka') && <optgroup label="Włączniki analogowe">{switches.map(v=><option key={v}>{v}</option>)}</optgroup>}
       </select>
     </label>
     {isSwitch(slot.type) ? <>

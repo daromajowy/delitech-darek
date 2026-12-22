@@ -1,6 +1,8 @@
+import { usePlanLayers } from './LayerContext';
+import { visibleCircuit } from './installation';
 import { WallEditor } from './WallEditor';
 import { switchUses } from './wall-set';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Field, Icon } from './components';
 import { acFields, areas, backupFields, baseFields, blank, buildingFields, cabinetNames,
   fieldsFor, inAutomation, installations, isCabinet, isRoute, layers, otherFields, parties, passive, pins, scopeNames, scopeOf,
@@ -97,13 +99,14 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
 }
 
 export function BriefFields({project,edit,backup=false}:{project:Project;edit:Edit;backup?:boolean}) {
+  const visible=usePlanLayers();
   const change = (k:string,v:string)=>edit(p=>{(p.brief??={})[k]=v;});
   if (backup) return <details className="flow-details outside-panel">
     <summary><Icon name="Zap" size={16}/>Poza KNX · zasilanie rezerwowe<Icon name="ChevronDown" size={14}/></summary>
     <DetailFields fields={backupFields} data={project.brief} change={change}/>
     <small>Ustalenia branżowe. Sygnały nie uruchamiają sterowania.</small>
     <h4>Odbiory rezerwowe</h4>
-    <div className="home-choices">{installations(project).filter(({c})=>!isCabinet(c)&&!isRoute(c)).map(({room,c})=>
+    <div className="home-choices">{installations(project).filter(({c})=>!isCabinet(c)&&!isRoute(c)&&visibleCircuit(c,visible)).map(({room,c})=>
       <Check key={c.id} label={room.name+' · '+c.name} checked={c.details?.backup==='Tak'} onChange={on=>edit(p=>{
         const item=p.rooms.find(r=>r.id===room.id)!.circuits.find(v=>v.id===c.id)!;
         (item.details??={}).backup=on?'Tak':'Nie';
@@ -194,10 +197,27 @@ export function LayerChoices({value,change}:{value:readonly Layer[];change:(v:La
 
 export function PlanLayers({value,change}:{value:Layer[];change:(v:Layer[])=>void}) {
   const [open,setOpen]=useState(false);
-  return <div className="plan-layers" onKeyDown={e=>{if(e.key==='Escape')setOpen(false);}}>
-    <button type="button" className="tool" title="Warstwy rzutu" aria-label="Warstwy rzutu" aria-expanded={open} onClick={()=>setOpen(!open)}>
-      <Icon name="Layers" size={18}/>{value.length<layers.length && <small>{value.length}</small>}
+  const anchor=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (!open) return;
+    const dismiss=(e:Event)=>{if(!anchor.current?.contains(e.target as Node)) setOpen(false);};
+    document.addEventListener('pointerdown',dismiss,true);
+    document.addEventListener('focusin',dismiss);
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss,true);
+      document.removeEventListener('focusin',dismiss);
+    };
+  },[open]);
+  return <div ref={anchor} className="plan-layers" onKeyDown={e=>{
+    if(e.key==='Escape' && open){e.stopPropagation();setOpen(false);anchor.current?.querySelector('button')?.focus();}
+  }}>
+    <button type="button" className="tool" title={'Warstwy rzutu · '+(value.join(', ')||'Brak widocznych warstw')} aria-label="Warstwy rzutu" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <Icon name="Layers" size={19}/>{value.length!==1 && <small>{value.length}</small>}
     </button>
-    {open && <LayerChoices value={value} change={change}/>}
+    {open && <div className="layer-popover" role="group" aria-label="Widoczność na rzucie i w panelu">
+      <strong>Warstwy rzutu</strong>
+      <LayerChoices value={value} change={change}/>
+      <button className="quiet" type="button" onClick={()=>change(['KNX'])}>Tylko KNX</button>
+    </div>}
   </div>;
 }

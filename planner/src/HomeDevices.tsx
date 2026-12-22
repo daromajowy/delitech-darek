@@ -1,5 +1,7 @@
+import { usePlanLayers } from './LayerContext';
+
 import { BriefFields, UnitFields } from './InstallationFields';
-import { canCommand } from './installation';
+import { canCommand, homeLayer, visibleCircuit } from './installation';
 import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
 import { useState } from 'react';
@@ -128,6 +130,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
   pinTools: PinTools;
   project: Project; device: HomeDevice; edit: Edit; close: () => void; place: PlaceSensor;
 }) {
+  const visible=usePlanLayers();
   const spec = homeCatalog[d.kind];
   const ports = homePorts(project);
   const own = ports.filter(port => port.device.id === d.id);
@@ -260,7 +263,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
     <details className="flow-details">
       <summary>Powiązane obwody · {d.circuitIds.length}<Icon name="ChevronDown" size={15}/></summary>
       <p className="small muted">Powiąż obiegi, jednostki pokojowe lub inne istniejące obwody. Ich działania definiujesz w scenie.</p>
-      <div className="home-choices">{project.rooms.flatMap(r => r.circuits.filter(canCommand).map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
+      <div className="home-choices">{project.rooms.flatMap(r => r.circuits.filter(c=>canCommand(c) && (visibleCircuit(c,visible)||d.circuitIds.includes(c.id))).map(c => <Check key={c.id} label={r.name + ' · ' + c.name} checked={d.circuitIds.includes(c.id)}
         onChange={on => update(item => {item.circuitIds=toggle(item.circuitIds,c.id,on)})}/>))}</div>
     </details>
     </>}
@@ -287,9 +290,11 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
   project: Project; room?: Room; edit: Edit; selected: string; select: (id:string) => void; place: PlaceSensor;
 }) {
   const devices = project.homeDevices ?? [];
-  const listed = devices.filter(d => d.kind !== 'leak');
+  const visible=usePlanLayers();
+  const show=(kind:HomeKind)=>visible.includes(homeLayer(kind));
+  const listed = devices.filter(d => d.kind !== 'leak' && show(d.kind));
   const count = listed.length;
-  const current = devices.find(item => item.id === selected);
+  const current = devices.find(item => item.id === selected && show(item.kind));
   const add = (kind: HomeKind) => {
     if (devices.length >= 250) return;
     const draft = {...project, homeDevices: [...devices]};
@@ -319,10 +324,12 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
         </button>}
     </> : <>
       <header className="home-title"><Icon name="Cpu" size={20}/><h3>Urządzenia domu</h3><span>{count}</span></header>
+      {projectIntegrations.some(show) && <>
       <h4>Integracje projektu</h4>
       <p className="small muted">Cały projekt · integracja z KNX bez dostawy urządzeń.</p>
-      <div className="home-grid integration-grid">{projectIntegrations.map(tile)}</div>
-      <BriefFields project={project} edit={edit} backup/>
+      <div className="home-grid integration-grid">{projectIntegrations.filter(show).map(tile)}</div>
+      </>}
+      {visible.includes('Elektryka') && <BriefFields project={project} edit={edit} backup/>}
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
       <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
@@ -336,8 +343,10 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
 export function HomeSceneActions({project, scene, edit, open, renderAction}: {
   project: Project; scene: Scene; edit: Edit; open: (id: string) => void; renderAction: (action: Scene['actions'][number]) => React.ReactNode;
 }) {
-  const readings = readingPorts(project);
-  const ports = homePorts(project);
+  const visible=usePlanLayers();
+  const readings = readingPorts(project).filter(port=>port.channel.rule?.sceneId===scene.id ||
+    visible.includes(homeLayer(project.homeDevices?.find(d=>d.id===port.ownerId)?.kind??'')));
+  const ports = homePorts(project).filter(port=>visible.includes(homeLayer(port.device.kind)) || scene.actions.some(a=>a.target===port.id));
   if (!ports.length && !readings.length) return null;
   const writes = ports.filter(canWrite);
   const actions = scene.actions.filter(a => writes.some(port => port.id === a.target));

@@ -1,3 +1,6 @@
+import { usePlanLayers } from './LayerContext';
+import { defaultInsert } from './wall-set';
+import { categoryLayer, visibleCircuit } from './installation';
 import { pins } from './installation';
 import { samePlan } from './floors';
 import { useEffect, useState } from 'react';
@@ -15,8 +18,12 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   const [hover, setHover] = useState('');
   const [placing, setPlacing] = useState(false);
   const [notice, setNotice] = useState('');
-  const current = selection?.roomId === room?.id ? selection : undefined;
-  const item = room?.circuits.find(c => c.id === current?.circuitId);
+  const visible = usePlanLayers();
+  const candidate = selection?.roomId === room?.id ? selection : undefined;
+  const selected = candidate?.circuitId ? room?.circuits.find(c=>c.id===candidate.circuitId) : undefined;
+  const current = candidate && (selected ? visibleCircuit(selected,visible) :
+    visible.includes(candidate.sensor?'KNX':categoryLayer(candidate.kind))) ? candidate : undefined;
+  const item = current ? selected : undefined;
   const sensor = current?.sensor && !isRoomSensor(current.sensor.kind)
     ? project.points.find(pt => pt.id === current.sensor?.id && pt.detector?.kind === current.sensor?.kind && pt.roomId === room?.id)
     : project.homeDevices?.find(d => d.kind === current?.sensor?.kind && d.id === current?.sensor?.id && mountingRoom(project, d)?.id === room?.id);
@@ -96,6 +103,9 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
       return;
     }
     const created = !source.circuitId ? createRoomCircuit(destination, source.kind, source.control, source.scope) : undefined;
+    if (created?.wallSet && !visible.includes('Elektryka')) {
+      for (const slot of created.wallSet.slots) slot.type=defaultInsert(visible);
+    }
     const circuitId = created?.id ?? source.circuitId;
     edit(p => {
       const r = p.rooms.find(r => r.id === destination.id);
