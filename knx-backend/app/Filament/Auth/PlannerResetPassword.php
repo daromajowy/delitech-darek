@@ -3,6 +3,7 @@
 namespace App\Filament\Auth;
 
 use App\Models\User;
+use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword;
 use Filament\Facades\Filament;
@@ -51,6 +52,16 @@ class PlannerResetPassword extends ResetPassword
         }
     }
 
+    public function getHeading(): string|Htmlable|null
+    {
+        return 'Ustaw hasło do Pracowni KNX';
+    }
+
+    public function getResetPasswordFormAction(): Action
+    {
+        return parent::getResetPasswordFormAction()->label('Zapisz hasło');
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
         return filled($this->token)
@@ -80,7 +91,7 @@ class PlannerResetPassword extends ResetPassword
         }
 
         Lang::addLines([
-            'passwords.reset' => 'Hasło zostało zmienione. Zaloguj się nowym hasłem.',
+            'passwords.reset' => 'Hasło zostało zapisane. Zaloguj się nowym hasłem.',
             'passwords.token' => 'Link jest nieważny lub wygasł. Poproś o nowy.',
             'passwords.user' => 'Link jest nieważny lub wygasł. Poproś o nowy.',
         ], app()->getLocale());

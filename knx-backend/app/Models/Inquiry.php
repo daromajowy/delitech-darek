@@ -22,6 +22,6 @@ class Inquiry extends Model
 
     protected function casts(): array
     {
-        return ['payload' => 'encrypted:array', 'files' => 'encrypted:array'];
+        return ['payload' => 'encrypted:array', 'files' => 'encrypted:array', 'planner_approved_at' => 'datetime'];
     }
 }

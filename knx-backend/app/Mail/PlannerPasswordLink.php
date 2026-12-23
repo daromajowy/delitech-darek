@@ -16,7 +16,7 @@ class PlannerPasswordLink extends Mailable
 {
     public readonly string $url;
 
-    public function __construct(User $user, #[SensitiveParameter] string $token)
+    public function __construct(User $user, #[SensitiveParameter] string $token, public readonly bool $invitation = false)
     {
         $form = URL::signedRoute('filament.admin.auth.password-reset.reset');
         if (app()->isProduction() && ! str_starts_with($form, 'https://knx.delitech.pl/')) {
@@ -32,7 +32,7 @@ class PlannerPasswordLink extends Mailable
         return new Envelope(
             from: new Address('biuro@intelispaces.pl', 'Delitech Automatyka'),
             replyTo: [new Address('automatyka@delitech.pl', 'Delitech Automatyka')],
-            subject: 'Pracownia KNX – ustaw nowe hasło',
+            subject: $this->invitation ? 'Dostęp do Pracowni KNX – ustaw hasło' : 'Pracownia KNX – ustaw nowe hasło',
         );
     }
 

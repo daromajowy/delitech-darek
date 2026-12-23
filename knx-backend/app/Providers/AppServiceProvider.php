@@ -7,6 +7,7 @@ use App\Support\BackofficeConfirmation;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -28,6 +29,15 @@ class AppServiceProvider extends ServiceProvider
         Event::listen([Logout::class, CurrentDeviceLogout::class], function (Logout|CurrentDeviceLogout $event): void {
             if ($event->guard === 'web') {
                 app(BackofficeConfirmation::class)->forget();
+            }
+        });
+
+        Event::listen(PasswordReset::class, function (PasswordReset $event): void {
+            $user = $event->user;
+            if ($user instanceof User && $user->planner_invited_at) {
+                $user->planner_invited_at = null;
+                $user->email_verified_at ??= now();
+                $user->save();
             }
         });
 

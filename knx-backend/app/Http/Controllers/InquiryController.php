@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Inquiry;
+use App\Support\PlannerInvitations;
 use Closure;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -92,6 +94,13 @@ class InquiryController extends Controller
         abort_if(isset(Inquiry::PLANNER_KINDS[$inquiry->kind]), 404);
 
         return view('inquiry', ['inquiry' => $inquiry]);
+    }
+
+    public function approve(Inquiry $inquiry, PlannerInvitations $invitations): RedirectResponse
+    {
+        $invitations->approve($inquiry);
+
+        return redirect()->route('inquiries.show', $inquiry)->with('status', 'Zaakceptowano wniosek i wysłano link do ustawienia hasła.');
     }
 
     public function download(Inquiry $inquiry, string $index): StreamedResponse

@@ -16,6 +16,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'email', 'password', 'role', 'active'])]
@@ -48,6 +49,9 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
                 return;
             }
 
+            if (! $grant && $account->planner_invited_at) {
+                Password::broker('users')->deleteToken($account);
+            }
             $account->active = $grant;
             $account->planner_access_version++;
             $account->setRememberToken(Str::random(60));
@@ -64,6 +68,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     {
         return [
             'email_verified_at' => 'datetime',
+            'planner_invited_at' => 'datetime',
             'password' => 'hashed',
             'active' => 'boolean',
             'planner_access_version' => 'integer',

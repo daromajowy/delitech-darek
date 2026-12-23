@@ -17,6 +17,11 @@ class InquiryPolicy
         return $user->isAdmin();
     }
 
+    public function approveAccess(User $user, Inquiry $inquiry): bool
+    {
+        return $user->isAdmin() && $inquiry->kind === 'planner_access';
+    }
+
     public function create(User $user): bool
     {
         return false;

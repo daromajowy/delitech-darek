@@ -18,10 +18,8 @@ class EditUser extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        unset($data['active']);
-        if ($this->getRecord()->is(auth()->user())) {
-            unset($data['role']);
-        } else {
+        unset($data['active'], $data['role']);
+        if (! $this->getRecord()->is(auth()->user())) {
             // Managing workspace availability does not confer control of another login.
             unset($data['email'], $data['password']);
         }

@@ -32,6 +32,7 @@ Route::middleware(['auth', 'auth.session', WorkspaceAccess::class])->group(funct
     Route::post('/admin/confirm-password', [BackofficePasswordController::class, 'confirm'])->name('backoffice.password.confirm');
     Route::middleware(RequireBackofficePassword::class)->group(function () {
         Route::get('/inquiries/{inquiry}', [InquiryController::class, 'show'])->name('inquiries.show');
+        Route::post('/inquiries/{inquiry}/approve', [InquiryController::class, 'approve'])->name('inquiries.approve');
         Route::get('/inquiries/{inquiry}/files/{index}', [InquiryController::class, 'download'])->name('inquiries.download');
     });
     Route::get('/editor', function (Request $request) {
