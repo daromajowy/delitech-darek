@@ -1,0 +1,194 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { exampleProject, uid, newCircuit, newPoint } from '../src/model';
+import {
+  design,
+  items,
+  mount,
+  reverseWall,
+  projected,
+  nodeAt,
+  reconcile,
+  knownScale,
+  unit,
+  type Sheet,
+} from '../src/architecture';
+import { fitSheets, measure, replaced } from '../src/architecture-geometry';
+import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
+import { cadPoint, dxf } from '../src/architecture-dxf';
+import { removePlanItem } from '../src/plan-removal';
+import { lightCount } from '../src/installation';
+
+const src = [
+  { x: 0.1, y: 0.3 },
+  { x: 0.7, y: 0.3 },
+  { x: 0.2, y: 0.6 },
+];
+const dst = src.map((v) => ({ x: 0.9 - v.y * 0.4, y: 0.1 + v.x * 0.8 }));
+function sample() {
+  const p = exampleProject(),
+    r = p.rooms[0],
+    s: Sheet = { documentId: uid(), page: 1, width: 800, height: 400 };
+  p.attachments.push({ id: s.documentId, name: 'Próba.pdf', size: 2000, mime: 'application/pdf' });
+  const c = newCircuit('Oświetlenie'),
+    pt = newPoint(r.id);
+  r.circuits = [c];
+  p.points = [pt];
+  r.planArea = { documentId: s.documentId, page: 1, x: 0.1, y: 0.25, width: 0.7, height: 0.55 };
+  c.placement = { ...s, x: 0.4, y: 0.31 };
+  c.planNumber = 55;
+  pt.code = 'P80';
+  pt.placement = { ...s, x: 0.5, y: 0.25 };
+  pt.bindings[0].target = c.id;
+  const scale = { ...s, cm: 480, a: src[0], b: src[1] };
+  const a = design(p);
+  a.scales.push(scale);
+  const w = {
+    id: uid(),
+    axis: { ...s, a: src[0], b: src[1] },
+    roomId: r.id,
+    length: 480,
+    height: 270,
+    name: 'Północ',
+  };
+  a.walls.push(w);
+  return { p, r, s, c, pt, scale, w, a };
+}
+test('Skala zależy od strony i proporcji PDF. Pomiar z budowy ma pierwszeństwo', () => {
+  const { p, s, r, scale } = sample();
+  const m = { id: uid(), roomId: r.id, label: '', ...s, a: { x: 0.5, y: 0.1 }, b: { x: 0.5, y: 0.6 } };
+  assert.equal(unit(scale), 1);
+  assert.equal(measure(p, m), '200 cm · PDF');
+  assert.equal(knownScale(p, { ...s, page: 2 }), undefined);
+  assert.match(measure(p, { ...m, page: 2 }), /Ustal skalę/);
+  assert.equal(measure(p, { ...m, page: 2, manual: 45, checked: true }), '45 cm · budowa');
+});
+test('Rzut i ściana to jedna oprawa, odwrócenie osi nie przesuwa urządzeń', () => {
+  const { p, c, w, pt } = sample();
+  assert.equal(projected(w, c.placement), 240);
+  mount(p, c.id, { wall: w.id, offset: 160, height: 111, origin: 'Z rzutu' });
+  mount(p, pt.id, { wall: w.id, offset: 70, height: 125 });
+  const first = structuredClone(c.placement);
+  assert.equal(lightCount(c), 1);
+  assert.equal(pt.height, 125);
+  assert.equal(c.details?.height, '111');
+  reverseWall(p, w.id);
+  assert.equal(items(p).find((i) => i.c === c)?.d.offset, 320);
+  assert.deepEqual(first, c.placement);
+  const prev = structuredClone(p);
+  c.placement!.x = 0.4;
+  reconcile(prev, p);
+  assert.equal(items(p).find((i) => i.c === c)?.d.offset, 240);
+  const snap = structuredClone(p);
+  design(p).walls = [];
+  reconcile(snap, p);
+  assert.equal(items(p).find((i) => i.c === c)?.d.wall, undefined);
+  assert.equal(lightCount(c), 1);
+});
+test('Zmiana punktu ponownie otwiera tylko powiązane pytanie', () => {
+  const { p, c, pt, a } = sample();
+  for (const key of [c.id, pt.id]) a.tasks.push({ key, id: uid(), text: 'Gdzie?', done: true, due: '', who: '' });
+  const snap = structuredClone(p);
+  mount(p, c.id, { height: 120 });
+  reconcile(snap, p);
+  assert.deepEqual(
+    a.tasks.map((t) => t.done),
+    [false, true],
+  );
+});
+test('Trzy punkty dają transformację z obrotem. Niepewna lub niepełna próba nie zmienia danych', () => {
+  const { p, r, c, s, scale } = sample(),
+    to = { ...s, width: 1000, height: 1000, page: 2 };
+  const old = structuredClone(p);
+  assert.equal(fitSheets(s, to, src, src.slice(0, 2)), undefined);
+  assert.throws(() => replaced(p, s, to, src, [...dst.slice(0, 2), { x: 0.1, y: 0.1 }]));
+  assert.throws(() =>
+    replaced(
+      p,
+      s,
+      to,
+      src,
+      dst.map((t) => ({ ...t, x: t.x + 0.5 })),
+    ),
+  );
+  const copy = replaced(p, s, to, src, dst);
+  assert.deepEqual(p, old);
+  assert.equal(copy.rooms[0].planArea?.vertices?.length, 4);
+  const row = items(copy).find((i) => i.key === c.id)!;
+  assert.equal(row.pos!.page, 2);
+  assert.equal(row.d.check, true);
+  assert.equal(copy.rooms[0].id, r.id);
+  assert.deepEqual(cadPoint(knownScale(copy, to)!, row.pos!), cadPoint(scale, c.placement!));
+});
+test('Szablon w odbiciu ma świeże identyfikatory i żadne z dawnych przypisań', () => {
+  const { p, r, pt, c, s } = sample();
+  const kit = captureKit(
+    'Łóżko',
+    items(p).filter((o) => o.c === c || o.pt === pt),
+    s,
+    p,
+  );
+  const keys = insertKit(p, r.id, kit, s, { x: 0.7, y: 0.5 }, true);
+  assert.equal(keys.length, 2);
+  assert.ok(keys.every((k) => k !== pt.id && k !== c.id));
+  const other = p.points.find((o) => keys.includes(o.id))!;
+  assert.equal(other.bindings[0].target, '');
+  assert.notEqual(other.code, pt.code);
+  assert.ok(Math.abs(other.placement!.x - 0.6) < 0.00001);
+  assert.deepEqual(insertKit(p, r.id, kit, s, { x: 0.99, y: 0.5 }, false), []);
+});
+test('Zakupy liczą tylko nowe elementy z kodami i grupują lokalizacje', () => {
+  const { p, pt, c } = sample();
+  for (const key of [pt.id, c.id])
+    mount(p, key, {
+      family: 'Próba',
+      finish: 'Biel',
+      parts: [
+        { name: 'Ramka', sku: 'A', qty: 1 },
+        { name: 'Mechanizm', sku: 'B', qty: 2 },
+      ],
+    });
+  assert.equal(shopping(p).rows.find((o) => o.sku === 'B')!.qty, 4);
+  mount(p, pt.id, { phase: 'Pozostaje' });
+  assert.equal(shopping(p).rows[0].qty, 1);
+  mount(p, c.id, { parts: [{ name: 'Ramka', sku: '', qty: 2 }] });
+  assert.equal(shopping(p).rows.length, 0);
+});
+test('Koordynacja LED, wykrycie bliskich punktów i eksport z osią X w mm', () => {
+  const { p, c, r, s, scale, pt } = sample();
+  nodeAt(p, r.id, 'Profil LED', c.placement!, src[2], c.id);
+  nodeAt(p, r.id, 'Nawiewnik', c.placement!);
+  assert.equal(concerns(p, r.id).length, 3);
+  assert.deepEqual(cadPoint(scale, src[1]), [4800, 0]);
+  const cad = dxf(p, scale, [r.id]);
+  assert.match(cad, /OPRAWA/);
+  assert.match(cad, /KOORD/);
+  assert.ok(cad.includes(pt.code!));
+  assert.equal(cad.split('INSERT').length - 1, 4);
+});
+test('Ramka LS z dwoma gniazdami pozostaje jednym kompletem, mieszana wymaga doboru', () => {
+  const { p, c } = sample();
+  c.wallSet = { direction: 'vertical', slots: [{ type: 'Gniazdo 230 V' }, { type: 'Gniazdo 230 V' }] };
+  mount(p, c.id, lsSocketParts(c)!);
+  assert.deepEqual(
+    shopping(p).rows.map((r) => [r.sku, r.qty]),
+    [
+      ['LS 982 WW', 1],
+      ['LS 1520 FKI WW', 2],
+    ],
+  );
+  c.wallSet.slots[0].type = 'RJ45';
+  assert.equal(lsSocketParts(c), undefined);
+  assert.equal(shopping(p).rows.length, 0);
+});
+test('Po usunięciu pierwszego znacznika kolejny zachowuje wysokość i pytania', () => {
+  const { p, c, r, a } = sample();
+  c.extraPlacements = [{ ...c.placement!, x: 0.73 }];
+  mount(p, c.id, { height: 120 });
+  mount(p, c.id + '.2', { height: 240 });
+  a.tasks.push({ key: c.id + '.2', id: uid(), text: 'Oś', who: '', due: '', done: false });
+  removePlanItem(p, { kind: 'circuit', id: c.id, roomId: r.id, pin: 0 });
+  assert.equal(c.placement!.x, 0.73);
+  assert.equal(a.tasks[0].key, c.id);
+  assert.equal(c.details?.height, '240');
+});

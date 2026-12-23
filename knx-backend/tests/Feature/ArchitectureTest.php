@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class ArchitectureTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function payload(): array
+    {
+        $p = json_decode(file_get_contents(__DIR__.'/../Fixtures/project.json'), true);
+        $p['id'] = (string) Str::uuid();
+        $id = (string) Str::uuid();
+        $key = $p['rooms'][0]['circuits'][0]['id'];
+        $p['architecture'] = ['scales' => [], 'fixtures' => [], 'measurements' => [], 'nodes' => [],
+            'walls' => [['id' => $id, 'roomId' => $p['rooms'][0]['id'], 'name' => 'Północ', 'length' => 320, 'height' => 260]],
+            'details' => [['key' => $key, 'wall' => $id, 'offset' => 60, 'height' => 110, 'phase' => 'Nowe']],
+            'tasks' => [['id' => (string) Str::uuid(), 'key' => $key, 'who' => 'Stolarz', 'done' => false, 'due' => '', 'text' => 'Uzgodnij oś']]];
+
+        return $p;
+    }
+
+    private function person(string $role = 'member'): User
+    {
+        return User::factory()->withPlannerTerms()->create(['active' => true, 'role' => $role]);
+    }
+
+    private function putAs(User $user, array $data, string $action = 'save')
+    {
+        $token = Str::random();
+
+        return $this->actingAs($user)->withSession(['_token' => $token])->putJson('/api?api='.$action, $data, ['X-CSRF-Token' => $token]);
+    }
+
+    public function test_geometry_survives_reload_and_rejects_bad_coordinates_and_foreign_photos(): void
+    {
+        $p = $this->payload();
+        $u = $this->person();
+        $saved = $this->putAs($u, $p)->assertOk()->json('project');
+        $this->actingAs($u)->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonPath('project.architecture', $p['architecture']);
+        $bad = $saved;
+        $bad['architecture']['details'][0]['offset'] = 540;
+        $this->putAs($u, $bad)->assertStatus(422);
+        $bad = $saved;
+        $bad['architecture']['tasks'][0]['photoId'] = (string) Str::uuid();
+        $this->putAs($u, $bad)->assertStatus(422);
+        $bad = $saved;
+        $bad['architecture']['scales'][] = ['documentId' => (string) Str::uuid(), 'page' => 1, 'width' => 10, 'height' => 20, 'cm' => 32, 'a' => ['x' => 0, 'y' => 0], 'b' => ['x' => 1, 'y' => 1]];
+        $this->putAs($u, $bad)->assertStatus(422);
+        $bad = $saved;
+        $bad['architecture']['details'][0]['key'] = (string) Str::uuid();
+        $this->putAs($u, $bad)->assertStatus(422);
+    }
+
+    public function test_calibration_walls_and_references_survive_saving_and_detach_only_their_own_document(): void
+    {
+        $u = $this->person();
+        $p = $this->putAs($u, $this->payload())->assertOk()->json('project');
+        $file = (string) Str::uuid();
+        $room = $p['rooms'][0]['id'];
+        $id = (string) Str::uuid();
+        $ref = ['documentId' => $file, 'page' => 1];
+        $line = $ref + ['a' => ['x' => 0.1, 'y' => 0.4], 'b' => ['x' => 0.7, 'y' => 0.4]];
+        $axis = $line + ['width' => 842, 'height' => 595];
+        $a = &$p['architecture'];
+        $a['scales'][] = $axis + ['cm' => 320];
+        $a['measurements'][] = $line + ['id' => (string) Str::uuid(), 'roomId' => $room, 'label' => '', 'checked' => false];
+        $a['walls'][0]['axis'] = $axis;
+        $a['nodes'][] = ['id' => $id, 'roomId' => $room, 'kind' => 'Nawiewnik', 'name' => 'Kuchnia', 'code' => 'K01', 'placement' => $ref + $line['a']];
+        $a['details'][] = ['key' => $id, 'height' => 250];
+        $a['tasks'][] = ['id' => (string) Str::uuid(), 'key' => $id, 'text' => 'Potwierdź wymiar', 'who' => '', 'due' => '', 'done' => false];
+        $this->putAs($u, $p)->assertStatus(422);
+        Project::findOrFail($p['id'])->documents()->create(['id' => $file, 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'path' => 'sample.pdf', 'size' => 1000]);
+        $saved = $this->putAs($u, $p)->assertOk()->json('project');
+        $this->actingAs($u)->getJson('/api?api=project&id='.$p['id'])->assertOk()->assertJsonPath('project.architecture', $a);
+        $bad = $saved;
+        $bad['architecture']['scales'][0]['b'] = $line['a'];
+        $this->putAs($u, $bad)->assertStatus(422);
+        $bad = $saved;
+        $bad['architecture']['nodes'][0]['placement']['x'] = 1.01;
+        $this->putAs($u, $bad)->assertStatus(422);
+        $token = Str::random();
+        $this->actingAs($u)->withSession(['_token' => $token])->postJson('/api?api=remove-file', ['project' => $p['id'], 'revision' => $saved['revision'], 'id' => $file], ['X-CSRF-Token' => $token])
+            ->assertOk()->assertJsonPath('project.architecture.nodes', [])->assertJsonMissingPath('project.architecture.walls.0.axis')
+            ->assertJsonCount(1, 'project.architecture.tasks')->assertJsonCount(1, 'project.architecture.details')
+            ->assertJsonPath('project.architecture.measurements', [])->assertJsonPath('project.architecture.scales', []);
+    }
+
+    public function test_review_is_a_separate_revocable_scope_and_revision_is_locked(): void
+    {
+        $owner = $this->person();
+        $guest = $this->person();
+        $admin = User::factory()->create(['active' => true, 'role' => 'admin']);
+        $p = $this->putAs($owner, $this->payload())->assertOk()->json('project');
+        $api = 'review-action&project='.$p['id'];
+        $url = '/api?api=review&project='.$p['id'];
+        $this->actingAs($guest)->getJson($url)->assertNotFound();
+        $give = ['revision' => $p['revision'], 'action' => 'grant', 'email' => $guest->email];
+        $this->putAs($owner, array_replace($give, ['email' => $admin->email]), $api)->assertStatus(422);
+        $this->putAs($owner, $give, $api)->assertOk()->assertJsonCount(1, 'reviews');
+        $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonPath('owner', false)->assertJsonMissingPath('attachments')->assertJsonMissingPath('email')->assertJsonMissingPath('items.0.notes');
+        $this->actingAs($guest)->getJson('/api?api=project&id='.$p['id'])->assertNotFound();
+        $this->putAs($guest, $give, $api)->assertForbidden();
+        $comment = ['action' => 'comment', 'key' => $p['architecture']['details'][0]['key'], 'text' => 'Przesuń', 'revision' => $p['revision']];
+        $this->putAs($guest, $comment, $api)->assertOk()->assertJsonPath('reviews.0.comments.0.outdated', false);
+        $accept = ['revision' => $p['revision'], 'action' => 'accept'];
+        $this->putAs($guest, $accept, $api)->assertOk()->assertJsonPath('reviews.0.accepted', $p['revision']);
+        $p['architecture']['details'][0]['offset'] = 90;
+        $p = $this->putAs($owner, $p)->assertOk()->json('project');
+        $this->putAs($guest, $accept, $api)->assertStatus(409);
+        $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('reviews.0.comments.0.outdated', true);
+        $this->putAs($owner, ['revision' => $p['revision'], 'reviewer' => $guest->id, 'action' => 'revoke'], $api)->assertOk()->assertJsonCount(0, 'reviews');
+        $this->actingAs($guest)->getJson($url)->assertNotFound();
+    }
+}

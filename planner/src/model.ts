@@ -148,6 +148,7 @@ export interface Attachment {
   mime: string;
 }
 export interface Project {
+  architecture?: import('./architecture').Architecture;
   brief?: Details;
   work?: Record<string, Details>;
   id: string;

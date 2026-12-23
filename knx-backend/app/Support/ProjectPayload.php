@@ -388,6 +388,7 @@ final class ProjectPayload
             }
         };
         $attachments = array_column($p['attachments'] ?? [], null, 'id');
+        ArchitecturePayload::validate($p);
         $codes = [];
         $plan = function ($pos) use ($attachments) {
             if (! is_array($pos) || ! is_string($pos['documentId'] ?? null) || ! isset($attachments[$pos['documentId']]) || $attachments[$pos['documentId']]['mime'] !== 'application/pdf') {

@@ -1,3 +1,4 @@
+import { measure } from './architecture-geometry';
 import { electricalSymbols } from './electrical-symbols';
 import { moduleLayer } from './wall-set';
 import { layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
@@ -21,8 +22,13 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const roomsById = new Map(project.rooms.map(r => [r.id, r]));
   const placedCameras = cameras(project).filter(camera => visible.includes('Ochrona') && camera.placement);
   const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>layersOf(c).some(l=>visible.includes(l)));
+  const architecture=project.architecture;
+  const showExtras=layers.every(l=>visible.includes(l));
+  const coordination=showExtras&&!architecture?.hidden?.includes('Koordynacja')?architecture?.nodes??[]:[];
+  const dimensions=showExtras&&!architecture?.hidden?.includes('Wymiary')?architecture?.measurements??[]:[];
   const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
     detector:boolean; outside?:boolean; set?: import('./wall-set').WallSet}[] = [
+    ...coordination.map(item=>({placement:item.placement,code:item.code,colors:markerColors(roomsById.get(item.roomId),'point'),detector:false,outside:true})),
     ...project.rooms.flatMap(r => r.circuits.filter(c => layersOf(c).some(l=>visible.includes(l))).flatMap(c=>pins(c).map((placement,i)=>({
       placement, outside:c.scope==='plan', set:c.wallSet, code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
     })))),
@@ -37,6 +43,7 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
     })),
   ];
   const documents = new Set(markers.flatMap(p => p.placement ? [p.placement.documentId] : []));
+  dimensions.forEach(item=>documents.add(item.documentId));
   project.rooms.forEach(room => { if (room.planArea) documents.add(room.planArea.documentId); });
   project.floors?.forEach(floor => { if (floor.plan) documents.add(floor.plan.documentId); });
   if (project.planView) documents.add(project.planView.documentId);
@@ -79,6 +86,19 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
             return {x,y};
           });
           points.slice(1).forEach((end,i)=>copy.drawLine({start:points[i],end,color:pdfColor('#15889b'),thickness:1,dashArray:[4,2]}));
+        }
+        const coord=(v:{x:number;y:number})=>{
+          const [x,y]=view.convertToPdfPoint(v.x*view.width,v.y*view.height);
+          return {x,y};
+        };
+        for(const node of coordination)if(node.end&&node.placement.documentId===id&&node.placement.page===n+1)
+          copy.drawLine({start:coord(node.placement),end:coord(node.end),color:pdfColor('#20727e'),thickness:1.6});
+        for(const m of dimensions)if(m.documentId===id&&m.page===n+1){
+          const start=coord(m.a),end=coord(m.b),color=pdfColor('#106573');
+          copy.drawLine({start,end,color,thickness:.9});
+          for(const pt of [start,end])copy.drawCircle({...pt,size:2,color});
+          const label=measure(project,m).replace('Ustal skalę','?').replace('ręcznie','z pomiaru');
+          copy.drawText(label,{x:(start.x+end.x)/2-4*Math.sin(angle),y:(start.y+end.y)/2+4*Math.cos(angle),size:8,font,rotate:degrees(rotation),color});
         }
         for (const camera of placedCameras) {
           const pos = camera.placement!;

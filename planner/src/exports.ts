@@ -27,7 +27,10 @@ function pdfCondition(value: string) {
   return value.replaceAll('≥', 'co najmniej').replaceAll('≤', 'co najwyżej').replaceAll(' → ', ' · Reakcja – ');
 }
 
-async function base64(url: string) {
+import { items as designItems, noteFor } from './architecture';
+import { concerns, shopping } from './architecture-sets';
+export { roomCard } from './architecture-card';
+export async function base64(url: string) {
   const r = await fetch(url);
   if (!r.ok)
     throw new Error("Nie można pobrać zasobów PDF. Zaloguj się ponownie.");
@@ -485,6 +488,26 @@ export async function buildPdf(p: Project): Promise<Blob> {
     doc.text(`Brief ${n} / ${doc.getNumberOfPages()}`, 192, 288, { align: "right" });
   }
   const { appendPlans } = await import('./plan-export');
+  if (p.architecture && (p.architecture.details.length || p.architecture.nodes.length || p.architecture.tasks.length)) {
+    page();
+    text("Koordynacja montażu", 15, true);
+    text("H w cm od gotowej posadzki. Pozycje poza KNX nie wchodzą w zakres automatyki.");
+    const positions = designItems(p);
+    for(const r of p.rooms){
+      const rows = positions.filter(i=>i.room===r && (i.node || Object.keys(i.d).length>1 || p.architecture?.tasks.some(t=>t.key===i.key)));
+      if(!rows.length)continue;
+      ensure(19);
+      text(r.floor+'  /  '+r.name,11,true);
+      for(const row of rows){
+        ensure(12);
+        text(row.code+' · '+row.name+' · '+row.scope,9,true);
+        text(noteFor(p,row),8);
+        for(const t of p.architecture.tasks.filter(t=>!t.done && t.key===row.key))
+          text(['Do ustalenia',t.text,t.who,t.due].filter(Boolean).join(' · '),8);
+      }
+      for(const issue of concerns(p,r.id))text(issue.text,8);
+    }
+  }
   return appendPlans(doc.output("blob"), p);
 }
 export async function buildXlsx(p: Project): Promise<Blob> {
@@ -713,6 +736,17 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     ["Nazwa", "Typ", "Rozmiar bajty"],
     p.attachments.map((a) => [a.name, a.mime, a.size]),
   );
+  if(p.architecture){
+    const rows=designItems(p), parts=shopping(p);
+    sheet('Montaż',['Kondygnacja','Pomieszczenie','Kod','Nazwa','Zakres','Stan','Wytyczne'],rows.map(i=>[i.room.floor,i.room.name,i.code,i.name,i.scope,i.d.phase??'Nowe',noteFor(p,i)]));
+    sheet('Części do weryfikacji',['Seria i element','Kod','Wykończenie','Ilość','Lokalizacje'],parts.rows.map(r=>[r.name,r.sku,r.finish,r.qty,r.places.join(', ')]));
+    sheet('Niepełne zestawy',['Lokalizacja'],parts.missing.map(place=>[place]));
+    sheet('Oprawy na rzucie',['Symbol','Model','Wykończenie','Barwa','Moc','Sterowanie','Liczba','Pozycje'],p.architecture.fixtures.map(f=>{
+      const assigned=rows.filter(i=>i.d.fixtureId===f.id&&i.pos);
+      return [f.symbol,f.model,f.finish,f.kelvin,f.power,f.method,assigned.length,assigned.map(i=>i.code).join(', ')];
+    }));
+    sheet('Uzgodnienia',['Punkt','Pytanie','Odpowiada','Termin','Stan'],p.architecture.tasks.map(t=>[rows.find(i=>i.key===t.key)?.code??'',t.text,t.who,t.due,t.done?'Uzgodnione':'Otwarte']));
+  }
   return new Blob([(await book.xlsx.writeBuffer()) as ArrayBuffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });

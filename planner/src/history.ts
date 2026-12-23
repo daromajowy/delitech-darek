@@ -40,5 +40,6 @@ export function compareProjects(previous: Project, current: Project) {
       changes.push(title + ' · zmiana kolejności');
   }
   for (const key of Object.keys(sections) as (keyof typeof sections)[]) compare(sections[key], previous[key] ?? [], current[key] ?? []);
+  if (!same(previous.architecture,current.architecture)) changes.push('Rysunki, montaż lub uzgodnienia · zmieniono');
   return changes;
 }

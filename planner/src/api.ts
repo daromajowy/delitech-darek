@@ -45,7 +45,7 @@ export async function request<T>(
 export type StudioField = 'studio' | 'contact' | 'email';
 export type StudioDefaults = Partial<Record<StudioField, string>> & { copy?: StudioField[] };
 export async function session() {
-  const result = await request<{ csrf: string; workspace: string; studioDefaults?: StudioDefaults; user?: {role: string}; trainingStep?: number | null }>("session");
+  const result = await request<{ csrf: string; workspace: string; studioDefaults?: StudioDefaults; user?: {role: string; id?:number}; trainingStep?: number | null }>("session");
   csrf = result.csrf;
   return result;
 }

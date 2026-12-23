@@ -8,7 +8,9 @@ use App\Models\Project;
 use App\Models\ProjectRevision;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Support\ArchitecturePayload;
 use App\Support\ProjectPayload;
+use App\Support\ProjectReview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,7 @@ class PlannerController extends Controller
         $action = $r->query('api');
         $methods = ['session' => 'GET', 'projects' => 'GET', 'project' => 'GET', 'save' => 'PUT',
             'account-logo' => 'PUT', 'account-studio' => 'PUT', 'restore' => 'POST',
+            'review' => 'GET', 'review-action' => 'PUT',
             'project-access' => 'GET', 'set-project-access' => 'PUT',
             'training' => 'POST', 'feedback' => 'POST', 'upload' => 'POST', 'file' => 'GET', 'remove-file' => 'POST', 'submit' => 'POST',
             'submission' => 'GET', 'logout' => 'POST', 'revisions' => 'GET', 'revision' => 'GET'];
@@ -31,6 +34,7 @@ class PlannerController extends Controller
         abort_unless($r->method() === $methods[$action], 405);
 
         return match ($action) {
+            'review', 'review-action' => ProjectReview::handle($r),
             'session' => ['csrf' => csrf_token(), 'workspace' => 'Delitech Automatyka', 'user' => $r->user()->only('id', 'name', 'email', 'role'),
                 'trainingStep' => $r->user()->planner_training_step, 'studioDefaults' => $r->user()->planner_studio ?? []],
             'training' => $this->training($r),
@@ -382,6 +386,7 @@ class PlannerController extends Controller
                 }
             }
             unset($pt);
+            ArchitecturePayload::detach($data, $d->id);
             if (($data['planView']['documentId'] ?? null) === $d->id) {
                 unset($data['planView']);
             }

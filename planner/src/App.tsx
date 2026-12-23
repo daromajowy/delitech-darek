@@ -33,6 +33,11 @@ import { LayerContext } from './LayerContext';
 import { PlanLayers } from './InstallationFields';
 import { layers, type Layer } from './installation';
 import './plan-actions.css';
+import { ArchitecturePanel } from './ArchitecturePanel';
+import { Reviews } from './ProjectReviews';
+import { reconcile } from './architecture';
+
+const reviewId = new URLSearchParams(location.search).get('review');
 
 const stageIcons = [Layers, SunMoon, SlidersHorizontal, Waypoints, FileText];
 type ProjectRow = Pick<
@@ -79,6 +84,8 @@ export function App() {
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [drawingTool, showDrawingTool] = useState('');
+  const [userId, setUserId] = useState<number>();
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
     [showProjectDetails, setShowProjectDetails] = useState(false),
@@ -156,6 +163,8 @@ export function App() {
     session().then(async info => {
       if (!mounted) return;
       setIsAdmin(info.user?.role === 'admin');
+      setUserId(info.user?.id);
+      if (reviewId) return;
       setTrainingStep(info.trainingStep);
       const params = new URLSearchParams(location.search);
       const last = params.has('new') ? null : params.get('project') || sessionStorage.getItem('knx-last-project');
@@ -243,6 +252,7 @@ export function App() {
       if (!p) return p;
       const copy = structuredClone(p);
       fn(copy);
+      reconcile(p,copy);
       updateRoomChecks(p,copy);
       updateSceneTrials(p,copy);
       current.current = copy;
@@ -391,6 +401,7 @@ export function App() {
           updatedAt: result.project.updatedAt,
         };
         detachDocument(merged, id);
+        reconcile(current.current, merged);
         current.current = merged;
         setProject(merged);
       }
@@ -463,6 +474,10 @@ export function App() {
     setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  if (reviewId) return <div className="app"><main className="architect arch-guest">
+    {ready ? <Reviews id={reviewId}/> : <p>Wczytywanie…</p>}
+    <a className="outline" href="/editor?new=1">Wróć do moich projektów</a>
+  </main></div>;
   if (access?.closed) return <div className="app"><main className="empty-start">
     <Icon name="ShieldCheck" size={40}/><h1>Dostęp do projektu wygasł</h1>
     <p>Nie można już przeglądać ani zapisywać tego projektu.</p>
@@ -484,6 +499,7 @@ export function App() {
                 {access?.support ? 'Delitech · dostęp do edycji' : project.studio || "Pracownia do uzupełnienia"}
               </span>
               {step <= 2 && <PlanLayers value={visibleLayers} change={setVisibleLayers}/>}
+              <Tool icon="Ruler" label="Wymiary, ściany i karty" onClick={()=>showDrawingTool('Wymiary')}/>
               <Tool icon="Pencil" label="Ustawienia projektu" onClick={() => setShowProjectDetails(true)}/>
             </div>
             <div className="save-area">
@@ -654,7 +670,11 @@ export function App() {
       {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {historyOpen && project && <ProjectHistory project={project} close={() => setHistoryOpen(false)} download={downloadJson}
         restored={p => { adopt(p); setHistoryOpen(false); setStep(0); setNotice('Przywrócono projekt jako wersję ' + p.revision + '.'); }}/>}
+      {drawingTool && project && <Modal title="Wymiary, ściany i karty" onClose={()=>showDrawingTool('')}>
+        <ArchitecturePanel p={project} edit={edit} initial={drawingTool} layers={visibleLayers} user={userId} upload={upload} roomId={roomId} busy={busy} persist={persist} error={error}/>
+      </Modal>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
+        <button className="outline arch-shortcut" onClick={()=>{setShowHandoff(false);showDrawingTool('Karta pokoju')}}><Icon name="Ruler" size={16}/> Karty pomieszczeń i DXF</button>
         <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
       </Modal>}
