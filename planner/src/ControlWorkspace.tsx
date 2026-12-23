@@ -1,3 +1,4 @@
+import type { MenuDestination } from './project-shortcuts';
 import { MountingFields } from './MountingFields';
 import { usePlanLayers } from './LayerContext';
 import { wallOptions } from './wall-set';
@@ -27,7 +28,8 @@ import { PanelFinishPicker } from './PanelFinishPicker';
 import { ControlPalette } from './ControlPalette';
 import { insertControl, choiceLabel, type ControlChoice } from './control-palette';
 
-export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom, roomNavigation, selectFloor, inspectorToggle, tryScene, showEditor, revealEditor, select, edit, upload, busy }: {
+export function ControlWorkspace({ focus, project, pointId, roomId, floorId, selectRoom, roomNavigation, selectFloor, inspectorToggle, tryScene, showEditor, revealEditor, select, edit, upload, busy }: {
+  focus?: MenuDestination;
   project: Project; pointId: string; select: (id: string) => void; edit: (fn: (p: Project) => void) => void;
   roomId?: string; floorId?: string; selectRoom: (id: string) => void; roomNavigation: ReactNode; selectFloor: (id:string) => void; inspectorToggle: ReactNode; tryScene: (id: string) => void; showEditor: boolean; revealEditor: () => void;
   upload: (file: File) => Promise<Attachment | undefined>; busy: boolean;
@@ -81,6 +83,21 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
       editorContent.current.scrollTop = active.offsetTop-8;
     }
   }, [room?.id,point?.id,open,showEditor,fittings.item?.id]);
+  useLayoutEffect(() => {
+    if (!focus?.pointId || focus.pointId!==pointId || focus.step!==2) return;
+    fittings.select();
+    setAddingIn(undefined);
+    setKeyId(focus.bindingId ?? '');
+    const selected=roomPoints.find(pt=>pt.id===focus.pointId);
+    if (selected && isLsTouch(selected)) {
+      setPageId(touchPages(selected).find(p=>p.bindingIds.includes(focus.bindingId ?? ''))?.id ?? '');
+    }
+    const frame=requestAnimationFrame(()=>{
+      const selector=focus.bindingId ? '.key-editor' : selected?.detector ? '.detector-editor' : '.point-settings';
+      editorContent.current?.querySelector(selector)?.scrollIntoView({block:'start'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[focus]);
   function endDrag() { setDragId(''); setDragChoice(undefined); }
   return <DndContext sensors={dndSensors} onDragStart={e => {
     setDragId(e.active.data.current?.pointId ?? '');
@@ -88,7 +105,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
   }} onDragCancel={endDrag} onDragEnd={endDrag}>
     <div className="control-workspace plan-stage">
       <section className="stage-map">
-        <PlanBoard key={closeUp ? 'close' : 'full'} project={project} circuits={fittings} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice || !!fittings.drag} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}
+        <PlanBoard panelRequest={focus} key={closeUp ? 'close' : 'full'} project={project} circuits={fittings} point={point} select={choosePoint} selectRoom={id => { selectRoom(id); select(''); }} edit={edit} upload={upload} busy={busy} dragging={!!dragId || !!dragChoice || !!fittings.drag} dropControl={insert} roomId={room?.id} floorId={floorId} focusRoom={closeUp && !!room?.planArea}
           selectFloor={selectFloor} inspectorToggle={inspectorToggle} toggleFocus={room?.planArea ? () => setCloseUp(!closeUp) : undefined}/>
       </section>
       <aside hidden={!showEditor} ref={editorSidebar} className="right-panel control-editor">
@@ -97,7 +114,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           disabled={busy || project.points.length>=500} open={open} toggle={()=>{fittings.select();setAddingIn(open ? '' : room.id);}} create={insert}/>}
         {room && <WallLibrary room={room} tools={fittings} open={open||!knx}/>}
         {room && wall ? <CircuitPalette wallOnly project={project} room={room} edit={edit} tools={fittings} openHome={choosePoint}/> :
-        point && !open ? <div className="point-settings" key={point.id}>
+        point && !open ? <div className="point-settings" data-menu-id={point.id} key={point.id}>
           <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={!!conflicts.length || busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => requestRemoval(project,{kind:'point',id:point.id},edit)}/></div></div>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
@@ -125,7 +142,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
               <Icon name="Network" size={16}/>Sprawdź scenę · {project.scenes.find(s => s.id === key.target)?.name}
             </button>}
           <details className="flow-details touch-functions" open={!key && !touch} key={`functions-${point.id}-${touch}`}><summary>{touch ? `Wszystkie funkcje (${point.bindings.length}/32)` : 'Lista klawiszy'}<Icon name="ChevronDown" size={16}/></summary>
-            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.reserved ? 'Rezerwa' : b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
+            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} data-binding-id={b.id} data-menu-id={point.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.reserved ? 'Rezerwa' : b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
           </details>
           {key && <div className="key-editor" key={`${point.id}-${key.id}`}><h3>{isScreen(point) ? 'Funkcja' : point.sensor===ff ? 'Pole' : 'Klawisz'} {keyLabel(point, point.bindings.indexOf(key))}</h3>
             {!key.target && !key.extra?.length && !key.hold && <label className="check long-press reserve-key">

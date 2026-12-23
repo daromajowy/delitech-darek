@@ -1,0 +1,35 @@
+.app .socket-box { display:grid; gap:9px; font-size:12px; min-width:0; margin:4px 0; }
+.app .socket-box-title,.app .socket-switched { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.app .socket-box-title strong { font-weight:500; color:var(--ink); font-size:14px; }
+.app .socket-finishes { display:flex; flex-wrap:wrap; gap:4px }
+.app .socket-box :is(.socket-finishes,.socket-counts) button {
+  display:inline-flex; align-items:center; justify-content:center; background:var(--soft); border:1px solid var(--line);
+  padding:4px 8px; font-size:12px; border-radius:6px; min-height:29px; color:var(--ink);
+}
+.app .socket-box .socket-finishes button { flex:auto }
+.app .socket-box .socket-finishes button[aria-pressed=true],.app .socket-box button:hover:not(:disabled) {
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--surface)); border-color:var(--accent);
+}
+.app .socket-counts {display:grid; grid-template-columns:repeat(auto-fit,minmax(161px,1fr)); gap:5px}
+.app .socket-counts > div { display:flex; align-items:center; gap:3px; border:1px solid var(--line); background:var(--bg); border-radius:7px; padding:4px; white-space:nowrap; min-width:0; }
+.app .socket-counts > div > svg { width:20px; height:20px; flex:none }
+.app .socket-counts > div > span { flex:1; font-size:11px; }
+.app .socket-counts > div[data-filled=true] > svg,.app .socket-counts button:not(:disabled) svg {color:var(--accent)}
+.app .socket-box .socket-counts button {padding:2px; width:24px; min-width:24px; min-height:25px; height:25px;}
+.app .socket-counts input[type=number] {
+  flex:0 0 27px; padding:1px; border:none; width:27px; min-width:0; background:none; text-align:center;
+  font-size:12px; color:var(--ink); appearance:textfield; font-variant-numeric:tabular-nums;
+}
+.app .socket-counts input::-webkit-inner-spin-button,.app .socket-counts input::-webkit-outer-spin-button { appearance:none }
+.app .socket-switched select { width:77px; min-height:30px }
+.app .socket-box details > label,.app .socket-box .box-pair label { display:grid; gap:3px; padding-top:6px; }
+.app .box-pair {display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.app .socket-symbols {
+  display:inline-grid; flex:none; gap:1px; padding:2px; border:1px solid currentColor; border-radius:4px; overflow:visible;
+}
+.app .socket-box-title .socket-symbols { color:var(--accent) }
+.app .socket-symbols > span { display:inline-flex; align-items:center; justify-content:center; min-width:17px; }
+.app .socket-symbols > span b { font-size:9px; font-weight:500 }
+.app .socket-symbols > span svg { width:18px; height:18px; stroke-width:1.9; flex:none }
+.app .circuit-pin:has(.socket-symbols) { height:auto; max-height:none; max-width:none; border-radius:6px; padding:3px; }
+.app .circuit-pin .socket-symbols > span svg { width:15px; height:15px; }

@@ -23,14 +23,14 @@ function Elevation({ wall, points }: { wall: Wall; points: Item[] }) {
       {points.map((i, index) => {
         if (i.height == null || i.height > wall.height || i.d.offset == null) return null;
         const x = left + i.d.offset * scale, y = 136 - i.height * scale;
-        return <g key={i.key}>
+        return <g key={i.key} data-menu-id={i.c?.id ?? i.key} data-pin={i.index}>
           <path d={'M'+left+' '+y+'H'+x+'V136'} stroke="var(--muted)" strokeDasharray="3 3" fill="none"/>
           <circle cx={x} cy={y} r={8} fill="var(--accent)"><title>{i.code} · {i.name}</title></circle>
           <text x={x} y={y + 3.2} fontSize={index >= 99 ? 7 : 9} textAnchor="middle" fill="var(--surface)">{index + 1}</text>
         </g>;
       })}
     </svg>
-    {points.map((i, index) => <div key={i.key} className="mount-row">
+    {points.map((i, index) => <div key={i.key} data-menu-id={i.c?.id ?? i.key} data-pin={i.index} className="mount-row">
       <span><b>{index + 1}</b>{i.code} · {i.name}</span>
       <span>{i.d.offset == null ? 'Brak odległości' : 'A + ' + i.d.offset + ' cm'} · {i.height == null ? 'Brak wysokości' : 'H ' + i.height + ' cm'}</span>
       {(i.d.check || (i.height != null && i.height > wall.height)) && <small>Sprawdź położenie</small>}

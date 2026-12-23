@@ -228,7 +228,7 @@ export const controls: Record<Category, string[]> = {
   ],
   "Muzyka i kino": ["Do ustalenia", "Audio / multiroom", "Telewizor", "Projektor", "Amplituner", "Ekran projekcyjny"],
   "Ochrona i dostęp": ["Do ustalenia", "Wideodomofon", "Brama wjazdowa", "Brama garażowa", "Furtka", "Kamera IP", "Czujnik dymu"],
-  "Energia i ładowanie": ["Do ustalenia", "Floorbox", "Gniazdo sterowane"],
+  "Energia i ładowanie": ["Do ustalenia", "Floorbox", "Gniazdo blatowe", "Gniazdo sterowane"],
   "Ogród i woda": ["Do ustalenia", "Nawadnianie", "Zawór wody", "Pompa", "Basen", "Robot koszący", "Czujnik wilgotności gleby"],
   Zewnętrzne: ["Do ustalenia", ...exteriorControls],
   Pozostałe: [

@@ -121,3 +121,17 @@
     linear-gradient(to top,var(--line) 1px,transparent 1px);
   background-position:left bottom;
 }
+.app .wall-sight {
+  position:absolute; inset:0; pointer-events:none; z-index:12; overflow:hidden;
+  color:var(--accent); font-variant-numeric:tabular-nums;
+}
+.app .wall-sight svg { display:block; stroke:currentColor; stroke-width:1; fill:none; filter:drop-shadow(0 1px 1px var(--surface)) }
+.app .wall-sight .wall-extension { stroke-dasharray:4 5; opacity:.65 }
+.app .wall-sight circle { fill:var(--surface); stroke-width:1.5 }
+.app .wall-sight span {
+  position:absolute; transform:translate(-50%,-50%); font-size:12px; line-height:17px;
+  padding:1px 6px; border-radius:4px; background:var(--surface); color:var(--accent);
+  border:1px solid var(--line); white-space:nowrap; box-shadow:0 1px 3px #0002;
+}
+.app .arch-board.is-wall:has(.wall-sight svg) .arch-pin { opacity:.62 }
+.app .arch-board.is-wall:has(.wall-sight svg) :is(.arch-h,.arch-base) { visibility:hidden }

@@ -14,7 +14,7 @@ import './agreements.css';
 function Fields({ fields, resolve }: { fields: AgreementField[]; resolve?: (index: number) => void }) {
   if (!fields.length) return null;
   return <dl className="agreements-fields">{fields.map((field, index) =>
-    <div key={index}><dt>{field.label}</dt><dd>{field.issueIndex !== undefined && resolve
+    <div key={index} data-menu-id={field.menuId}><dt>{field.label}</dt><dd>{field.issueIndex !== undefined && resolve
       ? <button className="agreement-correction" type="button" onClick={() => resolve(field.issueIndex!)}>{field.value}<Icon name="ArrowRight" size={14}/></button>
       : field.value}</dd></div>
   )}</dl>;
@@ -23,7 +23,7 @@ function Fields({ fields, resolve }: { fields: AgreementField[]; resolve?: (inde
 function EntryBody({ entry, resolve }: { entry: AgreementEntry; resolve: (index: number) => void }) {
   return <div className="agreements-entry-body">
     <Fields fields={entry.fields} resolve={resolve}/>
-    {entry.groups.map((group, index) => <section key={index} className="agreements-group" data-outside={group.title.startsWith('Poza KNX') || undefined}>
+    {entry.groups.map((group, index) => <section key={index} className="agreements-group" data-menu-id={group.menuId} data-outside={group.title.startsWith('Poza KNX') || undefined}>
       <h5>{group.icon && <Icon name={group.icon} size={15}/>} {group.title}</h5>
       <Fields fields={group.fields}/>
     </section>)}
@@ -121,14 +121,14 @@ export function ProjectAgreements({ cards, project, edit, logoControl, openHando
     <Responsibility project={project} edit={edit}/>
     <div className="project-overview">
       <section><h3><Icon name="Clapperboard"/>Sceny</h3>
-        {project.scenes.slice(0, 3).map(scene => <button key={scene.id} onClick={() => showScene(scene.id)}>
+        {project.scenes.slice(0, 3).map(scene => <button key={scene.id} data-menu-id={scene.id} onClick={() => showScene(scene.id)}>
           <Icon name={scene.icon}/><span>{scene.name}<small>Liczba działań · {scene.actions.length}</small></span><Icon name="ArrowRight" size={15}/>
         </button>)}
         {!project.scenes.length && <button onClick={() => jump({ step: 1, label: 'Sceny', openScenes: true })}>Dodaj pierwszą scenę</button>}
         {project.scenes.length > 3 && <button onClick={() => navigate('scenes')}>Wszystkie sceny ({project.scenes.length})</button>}
       </section>
       <section><h3><Icon name="TriangleAlert"/>Do ustalenia</h3>
-        {issues.slice(0, 3).map((item, index) => <button key={index} onClick={() => jump(item)}>
+        {issues.slice(0, 3).map((item, index) => <button key={index} data-menu-id={item.pointId ?? item.circuitId ?? item.homeId ?? item.sceneId ?? item.roomId} onClick={() => jump(item)}>
           <Icon name={['Layers', 'Settings2', 'PanelTop'][item.step]}/><span>{item.label}<small>{['Przestrzeń', 'Funkcje i sceny', 'Sterowanie'][item.step]}</small></span><Icon name="ArrowRight" size={15}/>
         </button>)}
         {!issues.length && <p className="muted">Brak otwartych ustaleń.</p>}
@@ -185,10 +185,10 @@ export function ProjectAgreements({ cards, project, edit, logoControl, openHando
                   {kinds.slice(0, 3).map(kind => <Icon key={kind} name={categoryIcon[kind]} size={13}/>)}{kinds.length > 3 && <span>+{kinds.length - 3}</span>}
                 </span>}
                 {scene && <small className="agreement-action-count" title="Liczba działań">{scene.actions.length}<Icon name="ListTree" size={13}/></small>}</>;
-              if (foldEntries && hasBody) return <details id={id} key={index} data-agreement-entry="" onToggle={syncExpansion}>
+              if (foldEntries && hasBody) return <details id={id} key={index} data-menu-id={entry.menuId ?? room?.id ?? scene?.id} data-agreement-entry="" onToggle={syncExpansion}>
                 <summary>{title}<Icon name="ChevronDown" size={15}/></summary><EntryBody entry={entry} resolve={resolve}/>
               </details>;
-              return <article id={id} key={index} data-agreement-entry="">
+              return <article id={id} key={index} data-menu-id={entry.menuId ?? room?.id ?? scene?.id} data-agreement-entry="">
                 <h4 tabIndex={-1}>{title}</h4>
                 {hasBody && <EntryBody entry={entry} resolve={resolve}/>}
               </article>;

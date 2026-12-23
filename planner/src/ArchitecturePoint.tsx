@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { type Attachment, type Project, uid } from './model';
 import { design, mount, phases, type Detail, type Item, type Part, type Task, type Edit } from './architecture';
 import { documentBlob } from './documents';
+import { isSocketBox } from './box-modules';
 import { lsSocketParts } from './architecture-sets';
 
 export type Upload = (file: File) => Promise<Attachment | undefined>;
@@ -454,8 +455,8 @@ export function PointEditor({ p, i, edit, upload, ceiling, tasks, showWall, move
         </button>
         <p>Kody i zgodność zestawu wymagają weryfikacji. Zestawienie obejmuje nowe elementy.</p>
       </details>
-      <details open={/floorbox|mediaport|podłogow.*puszk/i.test(i.name + ' ' + i.c?.control) || undefined}>
-        <summary>Podłoga i blat</summary>
+      {!isSocketBox(i.c) && [d.xCm,d.yCm,d.floor,d.depth,d.cover,d.opening,d.inserts].some(v=>v!=null && v!=='') && <details>
+        <summary>Zapisane wytyczne montażowe</summary>
         <div className="arch-pair">
           <NumberField label="Oś X (cm)" value={d.xCm} update={(xCm) => set({ xCm })} />
           <NumberField label="Oś Y (cm)" value={d.yCm} update={(yCm) => set({ yCm })} />
@@ -471,7 +472,7 @@ export function PointEditor({ p, i, edit, upload, ceiling, tasks, showWall, move
           opening: 'Otwór i kierunek otwierania',
           inserts: 'Wkłady 230 V / LAN / AV',
         })}
-      </details>
+      </details>}
       {fields({ note: 'Uwagi montażowe' })}
     </>
   );

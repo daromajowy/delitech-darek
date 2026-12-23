@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { type FloorPlan, type Project, type Room } from './model';
+import { WallGuides } from './WallGuides';
 import { useDrawingZoom } from './useDrawingZoom';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { roomCursor } from './room-snap';
@@ -154,7 +155,7 @@ export function Drawing({
   map = (v) => v,
 }: Props) {
   const [cursor, hover] = useState<XY>();
-  const pointer = usePlanPointer(!!measuring);
+  const pointer = usePlanPointer(!!measuring || !!(wall && click));
   const [box, resize] = useState({ w: 640, h: 500 }),
     ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -238,7 +239,7 @@ export function Drawing({
           <div
             className={'arch-board' + (wall ? ' is-wall' : '') + (click ? ' aiming' : '')}
             ref={board} style={{ width: w, height: h, margin }}
-            onMouseMove={(e) => click && !measuring && hover(read(e))}
+            onMouseMove={(e) => click && !wall && !measuring && hover(read(e))}
             onMouseLeave={() => hover(undefined)}
             onClick={(e) => click?.(read(e))}
           >
@@ -300,7 +301,7 @@ export function Drawing({
               const fixture = a?.fixtures.find((f) => f.id === i.d.fixtureId);
               return (
                 <div key={i.key}>
-                  {wall && i === active && (
+                  {wall && !click && i === active && (
                     <>
                       <Segment a={{ x: 0, y: v.y }} b={v} text={i.d.offset + ' cm'} />
                       <Segment a={v} b={{ x: v.x, y: 1 }} text={'H ' + i.height} />
@@ -326,7 +327,7 @@ export function Drawing({
                   )}
                   <button
                     type="button"
-                    className="arch-pin"
+                    className="arch-pin" data-menu-id={i.c?.id ?? i.key} data-pin={i.index}
                     data-phase={i.d.phase}
                     aria-pressed={i === active}
                     title={i.name}
@@ -348,6 +349,7 @@ export function Drawing({
                 {k + 1}
               </span>
             ))}
+            {wall && click && <WallGuides wall={wall} board={board} viewport={ref} width={w} height={h}/>}
             {measuring && <PlanSight pointer={pointer} sheet={board} width={w} height={h} scale={1}
               vertices={vertices} corner={null} anchors={anchors} findLines={guides} measuring invalid={false}/>}
             {!measuring && click && cursor && marks.length === 1 && <Segment a={marks[0]} b={cursor} />}

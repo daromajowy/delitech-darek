@@ -9,6 +9,7 @@ import {
   type Project,
   type Room,
 } from './model';
+import { boxSummary } from './box-modules';
 import { circuitCodes } from './circuit-plan';
 import { layersOf, pinCode, pins, scopeNames, scopeOf, type Layer } from './installation';
 import { samePlan } from './floors';
@@ -237,6 +238,12 @@ export function items(p: Project): Item[] {
 export function cm(n: number) {
   return Math.round(n * 10) / 10;
 }
+// The cursor and saved mounting position must use the same units and rounding.
+export function wallPosition(wall: Pick<Wall,'length'|'height'>, v: XY) {
+  const offset = Math.min(wall.length, Math.max(0, cm(wall.length * v.x)));
+  const height = Math.round((1 - v.y) * wall.height);
+  return {offset, height, fromB: cm(wall.length - offset)};
+}
 export function distance(s: Sheet, a: XY, b: XY) {
   return Math.hypot((a.x - b.x) * s.width, (a.y - b.y) * s.height);
 }
@@ -385,7 +392,7 @@ export function reconcile(before: Project, p: Project) {
             i.name,
             i.c?.control,
             i.pt?.bindings,
-            i.c?.wallSet,
+            i.c?.wallSet, i.c && boxSummary(i.c),
             i.node,
             i.pt?.frame,
             p.architecture?.fixtures.find((f) => f.id === i.d.fixtureId),
@@ -397,7 +404,7 @@ export function reconcile(before: Project, p: Project) {
               b.name,
               b.c?.control,
               b.pt?.bindings,
-              b.c?.wallSet,
+              b.c?.wallSet, b.c && boxSummary(b.c),
               b.node,
               b.pt?.frame,
               before.architecture?.fixtures.find((f) => f.id === b.d.fixtureId),
@@ -435,6 +442,7 @@ export const noteFor = (p: Project, i: Item) => {
     i.d.depth != null && i.d.depth + ' mm',
     i.d.cover,
     i.d.opening,
+    i.c && boxSummary(i.c),
     i.d.inserts,
     linked && linked.name,
     led && i.node?.end && i.pos && cm(distance(led, i.pos, i.node.end) * unit(led)) + ' cm',

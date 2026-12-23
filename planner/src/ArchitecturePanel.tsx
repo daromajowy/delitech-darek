@@ -15,6 +15,7 @@ import {
   knownScale,
   setPageScale,
   reverseWall,
+  wallPosition,
   mount,
   projected,
   cm,
@@ -45,6 +46,7 @@ type Props = {
   roomId: string;
   initial: string;
   initialWall?: string;
+  initialItem?: string;
   selectRoom: (id: string) => void;
   close: () => void;
   step: number;
@@ -80,7 +82,7 @@ export function ArchitecturePanel(props: Props) {
   }, []);
   const [tab, go] = useState(props.initial);
   const [role, choose] = useState('Elektryk');
-  const [selected, select] = useState('');
+  const [selected, select] = useState(props.initialItem ?? '');
   return (
     <div className="architect inline-architecture" role="region" aria-label="Narzędzia rysunkowe">
       <div className="arch-nav" role="group" aria-label="Widok rysunku">
@@ -214,12 +216,12 @@ function Workspace({
   };
   function click(v: XY) {
     if (mode === 'mount' && active && wall) {
-      const h = Math.round((1 - v.y) * wall.height);
+      const {offset, height: h} = wallPosition(wall,v);
       if (h > (active.pt ? 500 : 10000)) return warn('Wysokość poza zakresem punktu.');
       edit((p) =>
         mount(p, active.key, {
           wall: wall.id,
-          offset: Math.min(wall.length, cm(wall.length * v.x)),
+          offset,
           height: h,
           origin: 'Ręcznie',
           check: false,
@@ -353,7 +355,7 @@ function Workspace({
         : mode === 'kit'
           ? 'Wskaż początek zestawu'
           : mode === 'mount'
-            ? 'Wskaż oś i wysokość na ścianie'
+            ? 'A i B · odległości od końców ściany. H · wysokość od podłogi'
             : mode === 'trade'
               ? x
                 ? 'Wskaż koniec odcinka lub drugi narożnik'

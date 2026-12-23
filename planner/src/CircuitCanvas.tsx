@@ -4,6 +4,8 @@ import { dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import { createPortal } from 'react-dom';
 import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent, type DragEndEvent } from '@dnd-kit/core';
 import { Icon } from './components';
+import type { BoxSymbol } from './box-modules';
+import { SocketSymbols } from './SocketBox';
 import { FrameMini } from './WallEditor';
 import { slotTitle, type WallSet } from './wall-set';
 import { categoryLabels, type CircuitSource } from './circuit-plan';
@@ -86,20 +88,20 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
   return { placeAt, placeByKeyboard };
 }
 
-export function CircuitPin({ source, wallSet, name, code, position: pos, room, tools, scale, effect }: {
-  source: CircuitSource; wallSet?: WallSet; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number; effect?: string;
+export function CircuitPin({ source, wallSet, sockets=[], name, code, position: pos, room, tools, scale, effect }: {
+  source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number; effect?: string;
 }) {
   const sensor = source.sensor;
   const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
-  const label = [code,name,room.name,...wallSet?.slots.map(slotTitle)??[]].join(' · ');
+  const label = [code,name,room.name,...wallSet?.slots.map(slotTitle)??[],...sockets.map(s=>s.count+' × '+s.label)].join(' · ');
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
-  const content = <>{wallSet ? <FrameMini set={wallSet}/> : <Icon name={icon} size={14}/>}<span>{code}</span></>;
-  if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-home-id={sensor?.id}
+  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span>{code}</span></>;
+  if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;
   return <button type="button" className="circuit-pin" data-scope={source.scope} ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
-    data-circuit-id={source.circuitId} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}
+    data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}
     aria-pressed={sensor ? tools.sensor?.id === sensor.id : tools.item?.id === source.circuitId} style={style}
     onClick={event => { event.stopPropagation(); tools.select(source); }}
     onKeyDown={event => {

@@ -1,4 +1,5 @@
 import { measure } from './architecture-geometry';
+import { boxSymbols, type BoxSymbol } from './box-modules';
 import { electricalSymbols } from './electrical-symbols';
 import { moduleLayer } from './wall-set';
 import { layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
@@ -27,10 +28,10 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const coordination=showExtras&&!architecture?.hidden?.includes('Koordynacja')?architecture?.nodes??[]:[];
   const dimensions=showExtras&&!architecture?.hidden?.includes('Wymiary')?architecture?.measurements??[]:[];
   const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
-    detector:boolean; outside?:boolean; set?: import('./wall-set').WallSet}[] = [
+    detector:boolean; outside?:boolean; box?:BoxSymbol[]; set?: import('./wall-set').WallSet}[] = [
     ...coordination.map(item=>({placement:item.placement,code:item.code,colors:markerColors(roomsById.get(item.roomId),'point'),detector:false,outside:true})),
     ...project.rooms.flatMap(r => r.circuits.filter(c => layersOf(c).some(l=>visible.includes(l))).flatMap(c=>pins(c).map((placement,i)=>({
-      placement, outside:c.scope==='plan', set:c.wallSet, code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
+      placement, outside:c.scope==='plan', set:c.wallSet, box:boxSymbols(c), code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
     })))),
     ...(project.homeDevices ?? []).filter(d => visible.includes('KNX') && isRoomSensor(d.kind) && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,
@@ -123,6 +124,21 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
           const borderColor = pdfColor(point.colors.borderColor);
           copy.drawRectangle({ x: bx, y: by, width, height, rotate: degrees(rotation), color: pdfColor(point.colors.backgroundColor), borderColor, borderWidth: 1,
             ...(point.outside ? {borderDashArray:[3,2]} : {}) });
+          if (point.box?.length) {
+            const slots=point.box, cols=Math.min(slots.length,3), rows=Math.ceil(slots.length/cols);
+            const size=14, cell=slots.some(s=>s.count>1)?31:size;
+            const top=pos.y*view.height+height/2+rows*size+3>view.height ? height/2+rows*size+2 : -height/2-2;
+            const start=Math.max(-pos.x*view.width,Math.min(-cols*cell/2,(1-pos.x)*view.width-cols*cell));
+            const offset=(u:number,v:number)=>({x:x+u*Math.cos(angle)-v*Math.sin(angle),y:y+u*Math.sin(angle)+v*Math.cos(angle)});
+            slots.forEach(({symbol,count},i)=>{
+              const u=start+(i%cols)*cell, v=top-(1+Math.floor(i/cols))*size;
+              copy.drawRectangle({...offset(u,v),width:cell,height:size,rotate:degrees(rotation),color:rgb(1,1,1),borderColor,borderWidth:.7});
+              copy.drawSvgPath(electricalSymbols[symbol],{
+                ...offset(u+(count>1?1:(cell-size+2)/2),v+size-1),scale:(size-2)/24,rotate:degrees(rotation),borderWidth:1.75,borderColor,
+              });
+              if (count>1) copy.drawText('x'+count,{...offset(u+14,v+4),size:6,font,rotate:degrees(rotation),color:borderColor});
+            });
+          }
           if (point.set) {
             const {slots,direction}=point.set;
             const vertical=direction==='vertical', size=15;

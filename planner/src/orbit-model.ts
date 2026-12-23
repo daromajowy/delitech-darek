@@ -13,6 +13,8 @@ import { roomFloor, roomLabels } from './floors';
 import { affectedRoomIds, sceneChoiceLabels, sceneHeading, sceneRoomsLabel } from './scene-rooms';
 
 export interface OrbitSource {
+  ownerId?: string;
+  bindingId?: string;
   id: string;
   code: string;
   device?: string;
@@ -49,13 +51,14 @@ export type OrbitOption = OptionLabel & (
 export interface OrbitModel {
   kind: OrbitOption['kind'];
   group?: { count: number; scenes: string[] };
+  sceneId?: string;
   scene?: { title: string; rooms: string };
   title: string;
   via: string | null;
   icon: string;
   inputs: OrbitSource[];
   rooms: { id: string; name: string; icon: string; zones?: string[]; effects: {
-    label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean;
+    ownerId?: string; label: string; category: Circuit['kind']; value: string; icon: string; executed?: boolean;
     before?: string; pendingAction?: string; scheduled?: boolean;
   }[] }[];
 }
@@ -292,7 +295,7 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
       const before = action && result?.changed.includes(circuit.id) ? previous?.[circuit.id] : undefined;
       const pendingAction = result && action && !result.values[circuit.id] && !actionProblem(project, {target:circuit.id, action})
         ? action : undefined;
-      return [{ label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(circuit, configured, sensor, result),
+      return [{ ownerId:circuit.id, label: circuit.name, category: circuit.kind || 'Pozostałe', value: effectValue(circuit, configured, sensor, result),
         ...(result && pendingLight(result, circuit.id) ? {scheduled: true} : {}),
         ...(before ? {before} : {}), ...(pendingAction ? {pendingAction} : {}),
         ...(result ? {executed: result.changed.includes(circuit.id) || (sensor && !!result.controlEffects?.[circuit.id])} : {}),
@@ -310,11 +313,12 @@ export function orbitModel(project: Project, options: OrbitOption[], selected: O
           : ['Bez zmiany', result.values[stateId]].filter(Boolean).join(' · ')
         : [...actions.get(port.id)!].map(action => deviceAction(port,action)).join(' · ');
       const label = device.zones?.length ? port.field.name+' · '+zoneLabel(project,device,zone) : zoneRoom ? port.field.name + ' · Strefa ' + roomName(project, zoneRoom) : port.field.name;
-      return { label, category: port.category, value, icon: port.icon, executed };
+      return { ownerId:device.id, label, category: port.category, value, icon: port.icon, executed };
     });
     if (effects.length) rooms.push({id: device.id, name: homeName(device), zones: coverage(device,zone), icon: effects[0].icon, effects});
   }
-  return { kind: selected.kind, ...(group ? {group} : {}), ...(scene ? {scene} : {}),
+  return { kind: selected.kind, ...(group ? {group} : {}), ...(scene ? {scene,sceneId:singleScene?.id} : {}),
     title: sensor ? selected.eventLabel : selected.title, via: selected.kind !== 'scene' && singleScene ? singleScene.name : null,
-    icon: selected.icon, inputs: sources.flatMap(option => option.source ?? []), rooms };
+    icon: selected.icon, inputs: sources.flatMap(option => option.source ? [{...option.source, bindingId:option.bindingId,
+      ownerId:option.kind==='reading' ? option.port.ownerId : option.pointId}] : []), rooms };
 }

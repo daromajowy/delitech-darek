@@ -92,13 +92,14 @@ test('scene sources reflect actual press and hold assignments across rooms; gene
   const direct = orbitModel(project, options, keyChoice);
   assert.equal(direct.scene, undefined);
   assert.equal(direct.via,null);
-  assert.deepEqual(direct.rooms[0].effects,[{label:lamp.name,category:lamp.kind,value:'Włącz / wyłącz',icon:'Lightbulb'}]);
+  assert.deepEqual(direct.rooms[0].effects,[{ownerId:lamp.id,label:lamp.name,category:lamp.kind,value:'Włącz / wyłącz',icon:'Lightbulb'}]);
   assert.equal(orbitModel(project,options,keyChoice,simulate(project,keyChoice.command)).rooms[0].effects[0].value,'Stan nieustalony');
   assert.equal(orbitModel(project,options,keyChoice,simulate(project,keyChoice.command)).rooms[0].effects[0].executed,false);
   assert.equal(orbitModel(project,options,keyChoice,simulate(project,keyChoice.command,{[lamp.id]:'Wyłączone'})).rooms[0].effects[0].value,'Włączone');
   const viaKey = options.find(o => o.bindingId === 'two-gestures' && o.hold)!;
   const via = orbitModel(project,options,viaKey);
   assert.deepEqual(via.scene, { title: 'Kino', rooms: 'Salon, Kuchnia' });
+  assert.equal(via.sceneId,scene.id);
   assert.equal(via.via,'Kino');
   assert.deepEqual(via.inputs.map(i=>i.id),[viaKey.id]);
   assert.deepEqual(via.rooms,view.rooms);

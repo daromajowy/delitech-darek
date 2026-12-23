@@ -7,6 +7,7 @@ import { IntegrationPinList, type PinTools } from './AccessPoints';
 import { isNetwork } from './access-points';
 import { useState } from 'react';
 import { Icon, Field, Check, Tool } from './components';
+import { deleteHomeDevice } from './project-shortcuts';
 import { removeTargets, type Project, type Room, type Scene } from './model';
 import { MAX_SCENE_ACTIONS } from './behavior';
 import { sceneChoiceLabels } from './scene-rooms';
@@ -153,16 +154,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
       if (loseRead) delete ch.rule;
     });
   };
-  const remove = () => {
-    const impact = d.cameras?.length ? ' wraz z kamerami na rzutach (' + d.cameras.length + ') i odłączyć powiązane funkcje?' :
-      d.accessPoints?.length ? ' wraz z punktami AP na rzutach (' + d.accessPoints.length + ')?' : ' i odłączyć powiązane funkcje?';
-    if (!confirm('Usunąć ' + homeName(d) + impact)) return;
-    edit(p => {
-      Object.assign(p, removeTargets(p,d.channels.map(c => c.id)));
-      p.homeDevices = p.homeDevices!.filter(item => item.id !== d.id);
-    });
-    close();
-  };
+  const remove = () => { if (deleteHomeDevice(d,edit)) close(); };
   const questions = homeQuestions(project,d);
   const installed = mountingRoom(project, d);
   const integration = isIntegration(d);
@@ -172,7 +164,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
   const legacy = project.integrations.find(i => i.enabled && (i.name === spec.title || legacyKind(i.name) === d.kind));
   const energy = spec.sector === 'Energia i ładowanie';
   const toggle = (ids: string[], id: string, checked: boolean) => checked ? [...new Set([...ids,id])] : ids.filter(value => value !== id);
-  return <section className="home-editor">
+  return <section className="home-editor" data-menu-id={d.id}>
     <header className="home-title"><Icon name={spec.icon} size={22}/><h3>{d.code} · {spec.title}</h3>
       <Tool icon="Trash2" label={integration ? 'Usuń integrację' : 'Usuń urządzenie domu'} onClick={remove}/><Tool icon="X" label="Zamknij urządzenie" onClick={close}/></header>
     {integration && <div className="home-info">
@@ -311,7 +303,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
     const spec = homeCatalog[kind];
     const existing = listed.find(d => d.kind === kind);
     const action = existing ? 'W projekcie · Otwórz · ' : 'Dodaj · ';
-    return <button type="button" className="home-tile" key={kind} data-kind={kind} data-added={!!existing}
+    return <button type="button" className="home-tile" key={kind} data-kind={kind} data-added={!!existing} data-menu-id={existing?.id}
       title={existing ? 'Otwórz · ' + homeName(existing) : spec.title} aria-label={action + spec.title}
       disabled={!existing && devices.length >= 250} onClick={() => existing ? select(existing.id) : add(kind)}>
       <Icon name={spec.icon} size={20}/><span>{tileLabels[kind] ?? spec.title}</span><Icon name={existing ? 'Check' : 'Plus'} size={existing ? 15 : 12}/>
@@ -334,7 +326,7 @@ export function HomeDevicesPanel({project, room, edit, selected, select, place, 
       {visible.includes('Elektryka') && <BriefFields project={project} edit={edit} backup/>}
       {devices.length>=250 && <p className="field-warning">W projekcie jest już 250 urządzeń.</p>}
       {!!count && <h4>W projekcie · {count}</h4>}
-      <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" onClick={() => select(d.id)}>
+      <div className="home-list">{listed.map(d => <button key={d.id} type="button" className="quiet" data-menu-id={d.id} onClick={() => select(d.id)}>
         <Icon name={homeCatalog[d.kind].icon} size={18}/><span>{homeName(d)}<small>{projectWide(d) ? 'Cały projekt' : d.roomIds.length + ' stref'} · {d.kind === 'monitoring' ? 'Kamery · ' + (d.cameras?.length ?? 0) : isNetwork(d) ? (d.accessPoints?.length ?? 0) + ' AP' : d.kind === 'tablet' ? 'Funkcje · ' + (d.tabletFunctions?.length ?? 0) : d.channels.filter(c => !['off','pending'].includes(c.access)).length + ' funkcji'}
         {homeQuestions(project,d).length ? ' · do ustalenia' : ''}</small></span><Icon name="ChevronRight" size={15}/></button>)}
       </div>

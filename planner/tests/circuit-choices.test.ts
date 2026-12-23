@@ -35,7 +35,7 @@ test('every circuit category offers the full catalog for adding and editing, wit
 test('legacy devices are available only in their own editor and integration names follow the chosen tile', () => {
   const kind = 'Energia i ładowanie';
   const legacy = 'Ładowarka samochodu';
-  assert.deepEqual(circuitChoices(kind, legacy), [legacy, 'Floorbox', 'Gniazdo sterowane', 'Do ustalenia']);
+  assert.deepEqual(circuitChoices(kind, legacy), [legacy, 'Floorbox', 'Gniazdo blatowe', 'Gniazdo sterowane', 'Do ustalenia']);
   assert.ok(!circuitChoices(kind).includes(legacy));
   const room = emptyRoom('Garaż');
   const first = createRoomCircuit(room, kind, 'Floorbox');
@@ -53,7 +53,7 @@ test('floorbox switches like a socket and saved energy meters stay non-switchabl
   const kind = 'Energia i ładowanie', meter = 'Pomiar energii';
   const p = newProject(), room = emptyRoom('Salon');
   p.rooms = [room];
-  assert.deepEqual(circuitChoices(kind), ['Floorbox', 'Gniazdo sterowane', 'Do ustalenia']);
+  assert.deepEqual(circuitChoices(kind), ['Floorbox', 'Gniazdo blatowe', 'Gniazdo sterowane', 'Do ustalenia']);
   assert.equal(createRoomCircuit(room, kind, meter).control, 'Do ustalenia');
   const box = createRoomCircuit(room, kind, 'Floorbox');
   const socket = createRoomCircuit(room, kind, 'Gniazdo sterowane');

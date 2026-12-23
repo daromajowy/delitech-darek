@@ -35,7 +35,7 @@ const integrationActions: Partial<Record<Category, Record<string, string[]>>> = 
   Zewnętrzne: { ...gateActions, Furtka: [wicketPulse] },
   'Energia i ładowanie': {
     'Ładowarka samochodu': ['Rozpocznij ładowanie', 'Zatrzymaj ładowanie'],
-    Floorbox: ['Włącz', 'Wyłącz'], 'Gniazdo sterowane': ['Włącz', 'Wyłącz'],
+    Floorbox: ['Włącz', 'Wyłącz'], 'Gniazdo blatowe': ['Włącz', 'Wyłącz'], 'Gniazdo sterowane': ['Włącz', 'Wyłącz'],
   },
   'Ogród i woda': {
     Nawadnianie: ['Włącz', 'Wyłącz'], 'Zawór wody': ['Otwórz', 'Zamknij'], Pompa: ['Włącz', 'Wyłącz'],

@@ -1,3 +1,5 @@
+import { SocketBox } from './SocketBox';
+import { isSocketBox } from './box-modules';
 import { MountingFields } from './MountingFields';
 import { usePlanLayers } from './LayerContext';
 import { wallOptions, wallControls } from './wall-set';
@@ -50,7 +52,7 @@ function SensorTile({ room, tools, device, kind, disabled }: Pick<Props, 'room' 
   const selected = !!device && tools.sensor?.id === device.id;
   const title = device ? `${device.code} · ${device.name} · ${device.placement ? 'Na rzucie' : 'Bez pozycji'}` : 'Dodaj · ' + label;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} disabled={disabled}
-    className={device ? 'circuit-tile circuit-choice' : 'outline circuit-preset'} data-sensor={source.sensor?.kind} data-dragging={drag.isDragging}
+    className={device ? 'circuit-tile circuit-choice' : 'outline circuit-preset'} data-sensor={source.sensor?.kind} data-menu-id={device?.id} data-dragging={drag.isDragging}
     title={title + '. Kliknij lub przeciągnij na rzut.'} aria-label={title} aria-expanded={device ? selected : undefined}
     onClick={() => device ? tools.select(selected ? undefined : source) : tools.put(source, room.id)}>
     {device && <Icon name="GripVertical" size={12}/>}<Icon name={icon} size={device ? 21 : 18}/>
@@ -83,7 +85,7 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
   const title = item ? `${item.name} · ${item.control} · ${code || (item.offPlan ? 'Poza rzutem' : 'Bez pozycji')}` : kind;
   return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
-    data-kind={kind} data-scope={item && scopeOf(item)} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
+    data-kind={kind} data-scope={item && scopeOf(item)} data-menu-id={item?.id} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
     onClick={() => tools.select(selected ? undefined : source)}>
     <Icon name="GripVertical" size={12}/>
     <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
@@ -102,7 +104,7 @@ export function WallLibrary({room,tools,open}:{room:Room;tools:CircuitTools;open
     {open && <div className="wall-shortcuts">{controls.map(control=>
       <CircuitPreset key={control} kind="Pozostałe" control={control} room={room} tools={tools} plan/>)}</div>}
     {!!existing.length && <div className="wall-existing">{existing.map(c=>
-      <button key={c.id} type="button" aria-pressed={tools.item?.id===c.id} onClick={()=>tools.select({roomId:room.id,kind:c.kind,circuitId:c.id})}>
+      <button key={c.id} type="button" data-menu-id={c.id} aria-pressed={tools.item?.id===c.id} onClick={()=>tools.select({roomId:room.id,kind:c.kind,circuitId:c.id})}>
         <Icon name={circuitIcon(c)} size={15}/>{tools.codes.get(c.id)} {c.name}
       </button>)}</div>}
   </section>;
@@ -213,7 +215,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
       <span>Na rzucie {outside.filter(c=>c.placement).length}/{outside.length}</span></div>
       <div className="circuit-grid" role="group" aria-label="Punkty poza KNX">{outside.map(c=>
         <Tile key={c.id} item={c} kind={c.kind} room={room} tools={tools}/>)}</div></div>}
-    {sensor && <div className="circuit-editor" key={sensor.id} ref={editor}>
+    {sensor && <div className="circuit-editor" data-menu-id={sensor.id} key={sensor.id} ref={editor}>
       <div className="circuit-editor-heading"><h3>{sensor.code} · {sensor.name.trim() || (detector ? detectorKinds[detector.kind].label : homeCatalog[leak ? 'leak' : 'humidity'].title)}</h3>
         <Tool icon="Trash2" label={`Usuń czujnik ${sensor.code} · ${sensor.name}`} onClick={remove}/>
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
@@ -247,7 +249,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
     {!devices.length && !outside.length && <p className="empty-inline">Zacznij od funkcji powyżej. Dodane obwody wykorzystasz w scenach.</p>}
     {room.circuits.length >= circuitLimit && <p className="field-warning">W tym pomieszczeniu jest już {circuitLimit} obwodów.</p>}
     </>}
-    {item && kind && <div className="circuit-editor" key={item.id} ref={editor}>
+    {item && kind && <div className="circuit-editor" data-menu-id={item.id} key={item.id} ref={editor}>
       <div className="circuit-row" role="group" aria-label={`Ustawienia · ${item.name}`}>
         <div className="circuit-editor-heading"><h3>{inAutomation(item) ? kind : 'Poza KNX'} · {item.control}</h3>
           <Tool icon="Trash2" label={`Usuń ${integrated || item.wallSet ? 'element' : 'obwód'} ${item.name}`} onClick={remove}/>
@@ -262,7 +264,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
           if (reposition) tools.startPlacing();
           tools.setNotice(`Nowe pomieszczenie · ${to.name} · ${to.floor}`);
         }}/>
-        <MountingFields key={item.id + '-' + (current.pin ?? 0)} project={project} edit={edit} target={item.id} pin={current.pin}/>
+        {!isSocketBox(item) && <MountingFields key={item.id + '-' + (current.pin ?? 0)} project={project} edit={edit} target={item.id} pin={current.pin}/>}
+        {isSocketBox(item) && <SocketBox project={project} item={item} edit={edit} update={update}/>}
         <CircuitDetails project={project} item={item} tools={tools} update={update} canPlace={canPlace}/>
         {!specialized && <div className="control-options">
           <span>{controlLabel}</span>

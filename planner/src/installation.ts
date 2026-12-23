@@ -1,3 +1,4 @@
+import { boxSummary } from './box-modules';
 import type { Circuit, Placement, Project } from './model';
 
 import { describeSet, moduleLayer, slotTitle, wallControls } from './wall-set';
@@ -25,7 +26,7 @@ export const outsideHeating = ['Podgrzewanie rynien', 'Podgrzewanie rur spustowy
 export const movableShades = ['Okiennice', 'Moskitiery', 'Okno z napędem', 'Pergola · dach', 'Pergola · osłona boczna'];
 export const garden = ['Pompa wody', 'Pompa ścieków', 'Poziom zbiornika', 'Uzdatnianie wody', 'Stacja ładowania kosiarki'];
 export const alerts = ['Zbicie szyby', 'Tlenek węgla (CO)', 'Gaz ziemny', 'Gaz płynny (LPG)'];
-export const socketTypes = ['Gniazdo ścienne', 'Gniazdo elewacyjne', 'Gniazdo ogrodowe', 'Floorbox', 'Gniazdo sterowane'];
+export const socketTypes = ['Gniazdo ścienne', 'Gniazdo elewacyjne', 'Gniazdo ogrodowe', 'Floorbox', 'Gniazdo blatowe', 'Gniazdo sterowane'];
 export const building = ['Rozdzielnica', 'Szafa RACK', 'Przyłącze', 'Przepust', 'Trasa teletechniczna'];
 const appliances = ['AGD', 'Płyta grzewcza', 'Sauna', 'Winda', 'Gniazdo siłowe'];
 const bath = ['Okap · silnik wbudowany', 'Okap · silnik zewnętrzny', 'Wentylator kanałowy', 'Toaleta myjąca', 'Grzałka grzejnika'];
@@ -36,7 +37,7 @@ export const passive = [...wallControls, ...building, 'Punkt TV', 'RJ45', ...aud
 export const signals = [...alerts, 'Poziom zbiornika'];
 export const planGroups: [string, Circuit['kind'], string[], string][] = [
   ['Osprzęt', 'Pozostałe', wallControls, 'LayoutGrid'],
-  ['Gniazda', 'Energia i ładowanie', socketTypes.slice(0,4), 'PlugZap'],
+  ['Gniazda', 'Energia i ładowanie', socketTypes.slice(0,5), 'PlugZap'],
   ['Telewizja i sieć', 'Muzyka i kino', ['Punkt TV','RJ45'], 'Network'],
   ['Audio i kino', 'Muzyka i kino', audio, 'Speaker'],
   ['Osobne zasilanie', 'Energia i ładowanie', appliances, 'Zap'],
@@ -162,6 +163,8 @@ export function describeFields(fields: FieldSpec[], data?: Details) {
 export function circuitInfo(c: Circuit, cabinets: Map<string,string>) {
   const set=c.wallSet;
   const modules=set?[describeSet(set),...set.slots.map((s,i)=> (i+1)+'. '+slotTitle(s))]:[];
+  const content=boxSummary(c);
+  if (content) modules.push(content);
   return modules.concat([...fieldsFor(c), ...baseFields].flatMap(([key,label]) => {
     if ((key==='area' && !c.details?.area) || (key==='write' && !inAutomation(c))) return [];
     const value = shownValue(c,key);

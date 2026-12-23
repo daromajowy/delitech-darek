@@ -47,7 +47,7 @@ export function WallEdges({edges, selected, zoom, width, height, moved, lastPoin
     const label = room.name + ' · ' + side.name + (side.length ? ' · ' + side.length + ' cm' : '');
     const active = selected?.room.id === room.id && selected.side.id === side.id;
     const path = 'M'+x1+' '+y1+'L'+x2+' '+y2;
-    return <g key={room.id + '/' + side.id} className="wall-edge" data-active={active}>
+    return <g key={room.id + '/' + side.id} className="wall-edge" data-room-id={room.id} data-wall-id={side.wall?.id} data-active={active}>
       <path d={path} className="wall-hit" role="button" aria-label={label} aria-pressed={active} tabIndex={0}
         strokeWidth={16 / zoom} fill="none" stroke="transparent"
         onClick={e => {

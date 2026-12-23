@@ -6,7 +6,7 @@ import { MAX_SCENE_ACTIONS, canReceiveScene, sceneIdeaName, sceneIdeas, suggeste
 import { addSceneRoom, affectedRoomIds, sceneChoiceLabels, sceneHeading, sceneRoomIds } from './scene-rooms';
 import { newScene, sceneTemplates, type Project, type Room, type Scene } from './model';
 
-type Transfer = { id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
+type Transfer = { target?:string; id: string; name: string; icon: string; fresh: boolean; origin?: DOMRect; sequence: number };
 
 function SceneTileContent({ icon, name, ordinal, scene }: {
   icon: string; name: string; ordinal?: string; scene?: Scene;
@@ -35,7 +35,8 @@ function showCard(card: HTMLElement, align = true) {
   } else card.scrollIntoView({ block: align ? 'start' : 'nearest', behavior });
 }
 
-export function ScenePicker({ project, room, configureRoom, sceneId, select, edit, renderEditor }: {
+export function ScenePicker({ focus, project, room, configureRoom, sceneId, select, edit, renderEditor }: {
+  focus?: {sceneId?:string; target?:string};
   configureRoom: (roomId: string) => void;
   project: Project; room?: Room; sceneId: string; select: (id: string) => void;
   edit: (fn: (project: Project) => void) => void; renderEditor: (scene: Scene) => ReactNode;
@@ -71,6 +72,13 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
     setExpanded(fresh ? null : scene.id);
     setTransfer({ id: scene.id, name: scene.name, icon: scene.icon, fresh, origin: source?.getBoundingClientRect(), sequence: ++sequence.current });
   };
+  useLayoutEffect(()=>{
+    const scene=project.scenes.find(s=>s.id===focus?.sceneId);
+    if (!scene) return;
+    setPickerOpen(false);
+    setExpanded(scene.id);
+    setTransfer({id:scene.id,name:scene.name,icon:scene.icon,fresh:false,sequence:++sequence.current,target:focus?.target});
+  },[focus]);
   const add = (name: string, icon: string, source?: HTMLElement, custom = false) => {
     if (!room || !ready) return;
     const key = `${room.id}:${custom ? 'custom' : sceneIdeaName(name)}`;
@@ -98,7 +106,14 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
       if (cancelled) return;
       setArriving(null); setExpanded(transfer.id); setLanded(transfer.id);
       setAnnouncement(`${transfer.fresh ? 'Dodano scenę' : 'Otwarto scenę'} ${transfer.name}. Jej funkcje są poniżej.`);
-      focusFrame = requestAnimationFrame(() => { if (!cancelled) { card.focus({ preventScroll: true }); showCard(card); } });
+      focusFrame = requestAnimationFrame(() => {
+        if (cancelled) return;
+        const row=transfer.target && Array.from(card.closest('.scene-card')?.querySelectorAll<HTMLElement>('[data-action-target]') ?? [])
+          .find(el=>el.dataset.actionTarget===transfer.target && el.offsetHeight>0);
+        const focus=row || card;
+        focus.focus({preventScroll:true});
+        showCard(focus);
+      });
     };
     const frame = requestAnimationFrame(() => {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,7 +138,7 @@ export function ScenePicker({ project, room, configureRoom, sceneId, select, edi
         const label = labels.get(scene.id)?.trim() || 'Bez nazwy';
         // Keep the number visible even if a long scene name needs to be clipped.
         const ordinal = sceneHeading(project, scene).slice(scene.name.length).trim();
-        return <button key={scene.id} type="button" className="scene-tile" aria-pressed={scene.id === expanded}
+        return <button key={scene.id} type="button" className="scene-tile" data-menu-id={scene.id} aria-pressed={scene.id === expanded}
           aria-description={`Liczba działań · ${scene.actions.length}`}
           aria-controls={`${id}-${scene.id}`} aria-label={label} title={label} onClick={() => activate(scene, false)}>
           <SceneTileContent scene={scene} icon={scene.icon} name={scene.name.trim() || 'Bez nazwy'} ordinal={ordinal}/>

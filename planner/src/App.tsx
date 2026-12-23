@@ -85,11 +85,11 @@ export function App() {
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [drawingTool, showDrawingTool] = useState<{ tab: string; wall?: string }>();
+  const [drawingTool, showDrawingTool] = useState<{ tab: string; wall?: string; item?: string }>();
   const closeDrawing = () => showDrawingTool(undefined);
-  const openDrawing = (tab: string, room: string, wall?: string) => {
+  const openDrawing = (tab: string, room: string, wall?: string, item?: string) => {
     if (room) setRoomId(room);
-    showDrawingTool({tab, wall});
+    showDrawingTool({tab, wall, item});
   };
   const [userId, setUserId] = useState<number>();
   const [showHandoff, setShowHandoff] = useState(false);
@@ -686,7 +686,7 @@ export function App() {
             <PlanAppearanceProvider key={project.id}>
               <WallPickerProvider>
                 <ProjectFlow openDrawing={openDrawing} closeDrawing={closeDrawing}
-                  drawing={drawingTool && <ArchitecturePanel p={project} edit={edit} initial={drawingTool.tab}
+                  drawing={drawingTool && <ArchitecturePanel key={[drawingTool.tab,drawingTool.wall,drawingTool.item].join('/')} initialItem={drawingTool.item} p={project} edit={edit} initial={drawingTool.tab}
                     initialWall={drawingTool.wall} layers={visibleLayers} user={userId} upload={upload} roomId={roomId}
                     selectRoom={setRoomId} close={closeDrawing} step={step} busy={busy} persist={persist} error={error}/>}
                   exportCards={exportCards} logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}

@@ -33,7 +33,7 @@ function RoomPointTile({point, current, choose}:{point:Point;current:boolean;cho
   const drag=useDraggable({id:'point-'+point.id,data:{pointId:point.id}});
   const title=[point.code,point.name,sensorLabel(point),point.placement ? 'Na rzucie' : 'Bez pozycji'].join(' · ');
   const src=point.detector ? null : panelArtwork(point);
-  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} className="point-tile"
+  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} className="point-tile" data-menu-id={point.id}
     title={title+' · Przeciągnij na rzut'} aria-label={title} aria-pressed={current} onClick={choose}>
     {src ? <img alt="" src={src}/> : <Icon name={point.detector ? pointIcon(point) : 'PanelTop'} size={24}/>}
     <span>{point.code}<Icon name={point.placement ? 'MapPinCheck' : 'MapPin'} size={12}/></span>

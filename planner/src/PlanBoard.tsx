@@ -28,6 +28,7 @@ import { reviewCamera, type PlanReviewFocus } from './review-camera';
 import { PlanToneSelect, usePlanAppearance } from './PlanAppearance';
 import { detectorSource, roomSensorSource, isFunctionDetector } from './circuit-plan';
 import { homeCatalog, isRoomSensor } from './home-devices';
+import { boxSymbols } from './box-modules';
 import { usePlanTrash } from './PlanTrash';
 import { circuitItem, type PlanItem } from './plan-removal';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
@@ -75,10 +76,11 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck, openTools }: {
+export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck, openTools }: {
   openTools?: (wall?: string) => void;
   selectFloor?: (id: string) => void; inspectorToggle?: ReactNode; toggleFocus?: () => void; roomCheck?: ReactNode;
   dropControl?: (choice:ControlChoice, position:Placement) => void;
+  panelRequest?: object;
   drawRequest?: {roomId:string};
   panRequest?: {roomId:string};
   circuits?: CircuitTools;
@@ -110,6 +112,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  useLayoutEffect(()=>{ if (panelRequest) setExpanded(false); },[panelRequest]);
   const visibleLayers = usePlanLayers();
   const show = (layer:Layer)=>reviewMode || visibleLayers.includes(layer);
   const [scale, setScale] = useState(1);
@@ -639,7 +642,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
             {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
               <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
-                wallSet={c.wallSet} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
+                wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
             {project.homeDevices?.map(d => {

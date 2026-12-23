@@ -13,8 +13,8 @@ import { roomPalette } from './room-colors';
 import { sceneRoomIds } from './scene-rooms';
 import { isLsTouch, touchPages } from './touch-pages';
 
-export interface AgreementField { label: string; value: string; issueIndex?: number }
-export interface AgreementGroup { title: string; fields: AgreementField[]; icon?: string }
+export interface AgreementField { menuId?: string; label: string; value: string; issueIndex?: number }
+export interface AgreementGroup { menuId?: string; title: string; fields: AgreementField[]; icon?: string }
 export interface AgreementEntry extends AgreementGroup { meta?: string; groups: AgreementGroup[] }
 export interface AgreementSection { id: string; title: string; icon: string; empty: string; entries: AgreementEntry[] }
 
@@ -80,7 +80,7 @@ function pointGroup(p: Project, point: Point, file: (id: string) => string, desc
       fields.push({ label: `Strona ${i + 1} · ${page.name || 'Bez nazwy'}`, value: positions.join('\n') || 'Brak przypisanych pól' });
     });
   }
-  return { title: join(point.code, point.name) || 'Punkt sterowania', fields, icon: point.detector ? pointIcon(point) : 'PanelTop' };
+  return { menuId:point.id, title: join(point.code, point.name) || 'Punkt sterowania', fields, icon: point.detector ? pointIcon(point) : 'PanelTop' };
 }
 
 function assignedSceneSources(p: Project, describePoint: (point: Point) => string) {
@@ -135,7 +135,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
   const ports = homePorts(p);
   const homeEntries = (integrations: boolean): AgreementEntry[] => (p.homeDevices ?? [])
     .filter(d => isIntegration(d) === integrations).map(d => ({
-      title: homeName(d), meta: integrations ? undefined : homeCatalog[d.kind].title, icon: homeCatalog[d.kind].icon, fields: homeDetails(p, d),
+      menuId:d.id, title: homeName(d), meta: integrations ? undefined : homeCatalog[d.kind].title, icon: homeCatalog[d.kind].icon, fields: homeDetails(p, d),
       groups: d.channels.some(c => c.access !== 'off') ? [{title: 'Funkcje', fields: ports.filter(port => port.device.id === d.id && port.channel.access !== 'off')
         .map(port => ({label: port.field.name, value: homeFunctionDescription(p, port)}))}] : [],
     }));
@@ -149,7 +149,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
     const circuitsByKind = new Map<Category, AgreementField[]>();
     for (const circuit of room.circuits.filter(inAutomation)) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
-      list.push({ label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.scope && scopeNames[scopeOf(circuit)], circuit.priority, circuit.spec, circuitInfo(circuit,cabinets), circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
+      list.push({ menuId:circuit.id, label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.scope && scopeNames[scopeOf(circuit)], circuit.priority, circuit.spec, circuitInfo(circuit,cabinets), circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
       circuitsByKind.set(circuit.kind, list);
     }
     return {
@@ -159,7 +159,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
       groups: [
         ...Array.from(circuitsByKind, ([title, fields]) => ({ title, fields, icon: categoryIcon[title] })),
         ...(room.circuits.some(c=>!inAutomation(c)) ? [{title:scopeNames.plan,icon:'Layers',fields:room.circuits.filter(c=>!inAutomation(c)).map(c=>({
-          label:join(codes.get(c.id),c.name),value:join(c.control,circuitInfo(c,cabinets),c.spec,plan(c.placement)),
+          menuId:c.id,label:join(codes.get(c.id),c.name),value:join(c.control,circuitInfo(c,cabinets),c.spec,plan(c.placement)),
         }))}] : []),
         ...p.points.filter(pt => pt.roomId === room.id).map(pt => pointGroup(p, pt, file, describe)),
       ],

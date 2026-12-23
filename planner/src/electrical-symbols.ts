@@ -5,7 +5,9 @@ const contact = 'M 10 16 C 10 21 3 21 3 16 C 3 11 10 11 10 16 Z ';
 const common = 'M 15.5 12 C 15.5 16.7 8.5 16.7 8.5 12 C 8.5 7.3 15.5 7.3 15.5 12 Z ';
 const spur = 'M 14.5 9.5 L 21 3 L 21 8 M 9.5 14.5 L 3 21 L 3 16 ';
 const data = 'M 3 5 L 21 5 L 12 20 Z ';
-export const electricalSymbols:Record<Insert,string>={
+export const electricalSymbols:Record<Insert|'HDMI'|'USB-C',string>={
+  'HDMI':'M 3 6 L 21 6 L 21 13 L 17 18 L 7 18 L 3 13 Z M 7 11 L 17 11',
+  'USB-C':'M 8 6 L 16 6 C 24 6 24 18 16 18 L 8 18 C 0 18 0 6 8 6 Z M 8 12 L 16 12',
   'Jednobiegunowy':contact+'M 9 13.5 L 20 2.5 L 20 8',
   'Świecznikowy':contact+'M 9 13.5 L 20 2.5 L 20 8 M 14 8.5 L 14 2.5',
   'Schodowy':common+spur,

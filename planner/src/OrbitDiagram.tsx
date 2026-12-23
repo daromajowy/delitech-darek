@@ -21,7 +21,7 @@ function RoomEffects({ room, multi }: { room: RoomResult; multi: boolean }) {
   const suffix = ' · ' + room.name;
   function row(item: RoomResult['effects'][number], index: number, shared = false) {
     const label = multi && item.label.endsWith(suffix) ? item.label.slice(0, -suffix.length) || item.label : item.label;
-    return <div key={index} data-result="" data-executed={item.executed} className="orb-effect">
+    return <div key={index} data-result="" data-executed={item.executed} className="orb-effect" data-menu-id={item.ownerId}>
       <Icon name={item.icon} size={14}/><span title={label !== item.label ? item.label : undefined}>{label}</span>{!shared && <b><EffectValue effect={item}/></b>}
     </div>;
   }
@@ -74,7 +74,7 @@ function InputNode({ project, source, direct, active, eventInHub, onSource }: {
   project: Project; source: OrbitSource; direct: boolean; active: boolean; eventInHub: boolean; onSource: Props['onSource'];
 }) {
   const panelName = source.device || source.panel && (source.panel.model || source.panel.sensor || 'Panel dotykowy');
-  return <button type="button" className={'orb-input' + (active ? ' orb-active-input' : '')} data-source={source.id}
+  return <button type="button" className={'orb-input' + (active ? ' orb-active-input' : '')} data-source={source.id} data-menu-id={source.ownerId} data-binding-id={source.bindingId}
     aria-label={[source.icon ? 'Wypróbuj zdarzenie' : 'Uruchom', source.code, panelName, source.place, source.key, source.gesture].filter(Boolean).join(' · ')} onClick={() => onSource(source.id)}>
     <span className={source.panel ? 'orb-panel-face' : source.icon ? 'orb-sensor-face' : 'orb-key-face'} data-port={direct ? 'source' : undefined}>
       {source.panel ? <SensorPhoto project={project} point={source.panel}/> : source.icon ? <Icon name={source.icon} size={23}/> : <KeyGlyph source={source}/>}
@@ -239,7 +239,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
       {inputs.length > 0 && <div className="orb-inputs">
         {inputs.map(source => <InputNode key={source.id} project={project} source={source} direct={direct} eventInHub={isSensor} active={runId > 0 && selectedSource === source.id} onSource={onSource}/>)}
       </div>}
-      {effect ? <div className="orb-direct-device" data-result="" data-executed={effect.executed}>
+      {effect ? <div className="orb-direct-device" data-menu-id={effect.ownerId} data-result="" data-executed={effect.executed}>
         <div className="orb-state orb-core" data-port="target">
           <Icon name={effect.icon || model.icon} size={27}/>
           <strong title={effect.value} className={effect.before || effect.pendingAction ? 'orb-transition' : undefined}>
@@ -248,7 +248,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
         </div>
         <strong className="orb-device-name">{effect.label}</strong><span className="orb-gesture">{rooms[0].name} · {effect.category}</span>
       </div> : <>
-        <div className="orb-center"><div className="orb-core" data-port="hub">
+        <div className="orb-center" data-menu-id={model.sceneId}><div className="orb-core" data-port="hub">
           <Icon name={model.icon} size={20}/>
           {model.scene ? <div className="orb-input-copy orb-scene-copy" title={primaryName}>
             <strong className="orb-panel-name">{model.scene.title}</strong>
@@ -260,7 +260,7 @@ export function OrbitDiagram({ project, model, activeSource, runId, onSource, on
           {isSensor && model.via && <small className="orb-scene-link">Przypisana scena „{model.via}”</small>}</div>
         <div className="orb-rooms">{rooms.map(room =>
           <div key={room.id} className="orb-room">
-            <button type="button" className="orb-room-title" aria-label={`Edytuj ustawienia · ${room.name}`} onClick={() => onRoom(room.id)}><i className="orb-port" data-port="target" aria-hidden="true"/>
+            <button type="button" className="orb-room-title" data-menu-id={room.id} aria-label={`Edytuj ustawienia · ${room.name}`} onClick={() => onRoom(room.id)}><i className="orb-port" data-port="target" aria-hidden="true"/>
               <Icon name={room.icon} size={18}/><strong>{room.name}</strong><Icon name="ArrowRight" size={15}/></button>
             <RoomEffects room={room} multi={rooms.length > 1}/>
           </div>)}

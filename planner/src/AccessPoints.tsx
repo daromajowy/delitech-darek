@@ -87,7 +87,7 @@ export function IntegrationPinList({ project, device, tools, edit }: { project: 
     {tools.notice && <small role="status">{tools.notice}</small>}
     {all.map(item => {
       const lens = device.cameras?.find(c => c.id === item.id);
-      return <details className="flow-details" key={item.id} open={tools.active === item.id}>
+      return <details className="flow-details" key={item.id} data-menu-id={item.id} open={tools.active === item.id}>
         <summary onClick={e => { e.preventDefault(); tools.setActive(tools.active === item.id ? '' : item.id); }}>
           <Icon name={camera ? 'Cctv' : 'Wifi'} size={16}/><span>{item.code} · {item.name || (camera ? 'Kamera' : 'Punkt dostępowy')}
           <small>{accessPointLocation(project,item)}{lens && ` · ${lens.direction}° / ${lens.fov}°`}</small></span><Icon name="ChevronDown" size={15}/>

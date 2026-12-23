@@ -54,7 +54,8 @@ function ChoiceList({ project, label, items, selected, choose, empty, inspected,
     const scene = option.kind === 'scene';
     const active = sensor ? selected?.kind === 'sensor' && selected.pointId === option.pointId : selected?.id === option.id;
     return <button key={option.id} type="button" className={`nav-entry orbit-selection${active ? ' selected' : ''}`} aria-pressed={active}
-      data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
+      data-menu-id={scene ? option.id : option.kind==='reading' ? option.port.ownerId : option.pointId}
+      data-binding-id={option.bindingId} data-point-id={option.pointId} data-inspected={inspected && inspected === option.pointId ? true : undefined}
       data-sensor-id={sensor ? option.pointId : undefined} title={scene ? option.tileTitle : undefined} onClick={() => choose(option)}>
       <Icon name={option.icon} size={scene ? 21 : 17}/><span><strong>{scene ? option.tileTitle : option.title}</strong>{!scene && <small>{option.detail}</small>}</span>
     </button>;
