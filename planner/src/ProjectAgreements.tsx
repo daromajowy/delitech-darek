@@ -1,3 +1,4 @@
+import { RoomDocuments, type CardActions } from './RoomDocuments';
 import { Responsibility } from './InstallationFields';
 import { inAutomation } from './installation';
 import { reviewItems, type ReviewItem } from './behavior';
@@ -29,7 +30,8 @@ function EntryBody({ entry, resolve }: { entry: AgreementEntry; resolve: (index:
   </div>;
 }
 
-export function ProjectAgreements({ project, edit, logoControl, openHandoff, jump, openPlan, showScene }: {
+export function ProjectAgreements({ cards, project, edit, logoControl, openHandoff, jump, openPlan, showScene }: {
+  cards: CardActions;
   edit:(fn:(p:Project)=>void)=>void;
   logoControl: React.ReactNode;
   project: Project; openHandoff: () => void; jump: (item: ReviewItem) => void; openPlan: () => void; showScene: (id: string) => void;
@@ -115,6 +117,7 @@ export function ProjectAgreements({ project, edit, logoControl, openHandoff, jum
         <button className="quiet" data-guide="export" onClick={openHandoff}><Icon name="FolderOpen" size={16}/>Eksport</button>
       </div>
     </header>
+    {project.rooms.length > 0 && <RoomDocuments project={project} {...cards}/>}
     <Responsibility project={project} edit={edit}/>
     <div className="project-overview">
       <section><h3><Icon name="Clapperboard"/>Sceny</h3>

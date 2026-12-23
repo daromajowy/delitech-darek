@@ -1,3 +1,4 @@
+import { MountingFields } from './MountingFields';
 import { usePlanLayers } from './LayerContext';
 import { wallOptions, wallControls } from './wall-set';
 import { CircuitDetails } from './InstallationFields';
@@ -218,6 +219,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
         <Tool icon="X" label="Zamknij ustawienia czujnika" onClick={() => tools.select()}/></div>
       <small className="muted">{room.name} · {leak ? 'Wykrycie zalania' : !detector ? 'Wilgotność względna (%)' : supportsClimateReadings(detector.kind)
         ? 'Obecność · Wilgotność (%) · Temperatura (°C)' : isContact(detector.kind) ? 'Otwarcie · Zamknięcie' : 'Obecność · Brak obecności'}</small>
+      <MountingFields project={project} edit={edit} target={sensor.id}/>
       {detector && isContact(detector.kind) && <div className="circuit-presets" role="group" aria-label="Miejsce montażu kontaktronu">
         {(['window','door'] as const).map(type => <button key={type} className="outline circuit-preset" type="button"
           aria-pressed={type === detector.kind} onClick={() => {
@@ -260,6 +262,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
           if (reposition) tools.startPlacing();
           tools.setNotice(`Nowe pomieszczenie · ${to.name} · ${to.floor}`);
         }}/>
+        <MountingFields key={item.id + '-' + (current.pin ?? 0)} project={project} edit={edit} target={item.id} pin={current.pin}/>
         <CircuitDetails project={project} item={item} tools={tools} update={update} canPlace={canPlace}/>
         {!specialized && <div className="control-options">
           <span>{controlLabel}</span>

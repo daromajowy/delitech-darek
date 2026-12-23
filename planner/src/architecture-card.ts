@@ -31,11 +31,11 @@ export function include(i: Item, role: string, changes: boolean) {
     );
   return true;
 }
-export async function roomCard(p: Project, id: string, role: string, changes: boolean) {
-  const room = p.rooms.find((r) => r.id === id)!;
-  const rows = items(p).filter((i) => i.room.id === id && include(i, role, changes));
-  const keys = new Set(rows.map((i) => i.key));
-  const a = p.architecture;
+export function roomCard(p: Project, id: string, role: string, changes: boolean) {
+  return roomCards(p, [id], role, changes);
+}
+
+export async function roomCards(p: Project, ids: string[], role = 'Elektryk', changes = false) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
   for (const [file, style] of [
     ['NotoSans-Regular.ttf', 'normal'],
@@ -44,6 +44,26 @@ export async function roomCard(p: Project, id: string, role: string, changes: bo
     doc.addFileToVFS(file, await base64('media/' + file));
     doc.addFont(file, 'Noto', style);
   }
+  // Reuse fonts and at most one floor plan across consecutive room cards.
+  let sheet: Awaited<ReturnType<typeof renderSheet>> | undefined;
+  const getSheet = async (ref: FloorPlan) => {
+    if (!sheet || !samePlan(sheet.sheet, ref)) sheet = await renderSheet(p.id, ref);
+    return sheet;
+  };
+  const allItems = items(p);
+  for (const [index, id] of ids.entries()) {
+    if (index) doc.addPage();
+    await drawRoom(doc, p, id, role, changes, allItems, getSheet);
+  }
+  return doc.output('blob');
+}
+
+async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, changes: boolean,
+  allItems: Item[], getSheet: (ref: FloorPlan) => ReturnType<typeof renderSheet>) {
+  const room = p.rooms.find((r) => r.id === id)!;
+  const rows = allItems.filter((i) => i.room.id === id && include(i, role, changes));
+  const keys = new Set(rows.map((i) => i.key));
+  const a = p.architecture;
   const ink = '#192e36',
     accent = '#006a73';
   let y = 0;
@@ -111,7 +131,7 @@ export async function roomCard(p: Project, id: string, role: string, changes: bo
   for (const candidate of [pageRef, ...rows.map((i) => i.pos)])
     if (candidate && !pages.some((o) => samePlan(o, candidate))) pages.push(candidate);
   for (const ref of pages) {
-    const sheet = await renderSheet(p.id, ref);
+    const sheet = await getSheet(ref);
     const marked = rows.filter((i) => i.pos && samePlan(i.pos, ref));
     const measures = a?.measurements.filter((m) => m.roomId === id && samePlan(m, ref)) ?? [];
     const area = samePlan(room.planArea, ref) ? room.planArea : undefined;
@@ -174,8 +194,9 @@ export async function roomCard(p: Project, id: string, role: string, changes: bo
         doc.setDrawColor('#829798').setLineWidth(0.16);
         doc.line(x, top, x, y + height);
         doc.line(20, top, x, top);
-        if (i.d.offset * scale > 32) {
-          font(7);
+        font(7);
+        const labelSpace = doc.getTextWidth(i.d.offset + ' cm') + Math.max(9, doc.getTextWidth(i.code) + 3) + 3;
+        if (i.d.offset * scale > labelSpace) {
           doc.text(i.d.offset + ' cm', 20 + (x - 20) / 2, top - 1.6, { align: 'center' });
         }
         if (i.height * scale > 14) {
@@ -250,5 +271,4 @@ export async function roomCard(p: Project, id: string, role: string, changes: bo
     questions.forEach((q) => line(q));
   }
   if (!rows.length) line('Brak punktów w wybranym zakresie.');
-  return doc.output('blob');
 }

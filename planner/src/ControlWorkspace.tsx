@@ -1,3 +1,4 @@
+import { MountingFields } from './MountingFields';
 import { usePlanLayers } from './LayerContext';
 import { wallOptions } from './wall-set';
 import { useCircuitTools } from './useCircuitTools';
@@ -100,6 +101,7 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
           <div className="row spread control-sidebar-heading"><h3>{point.code} · {point.name}</h3><div className="row"><Tool icon="Copy" label="Powiel punkt" disabled={!!conflicts.length || busy || project.points.length>=500} onClick={() => { const copy = structuredClone(project); const added = addControlPoint(copy, point.roomId, point); edit(p => { p.points = copy.points; p.nextPointNumber = copy.nextPointNumber; }); select(added.id); }}/><Tool icon="Trash2" label="Usuń punkt sterowania" onClick={() => requestRemoval(project,{kind:'point',id:point.id},edit)}/></div></div>
           {room && <DeviceRoomField project={project} device={point} room={room} edit={edit}
             moved={to => { selectRoom(to.id); select(point.id); }}/>}
+          <MountingFields project={project} edit={edit} target={point.id}/>
           <>{point.detector ? <DetectorEditor project={project} point={point} update={update} edit={edit}/> : <>
           {!!conflicts.length && <p className="field-warning" role="status">Ustaw serię {point.sensor} dla modułów nr {conflicts.join(', ')} przed powieleniem ramki. Przypisania pozostają zapisane.</p>}
           <button type="button" className="choose-sensor" onClick={() => setPicker(point)}>
@@ -112,7 +114,6 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
             {sensor?.description && <div className="field wide"><p className="small muted">{sensor.description}</p></div>}
             {point.sensor === "Inny sensor / panel" && <Field label="Producent i model" wide><input value={point.model ?? ""} maxLength={250} onChange={e => update(p => { p.model = e.target.value; })}/></Field>}
             {(!sensor || isScreen(point)) && <Field label={isScreen(point) ? "Liczba funkcji" : "Liczba klawiszy / pól"}><select value={point.bindings.length} onChange={e => { const n = Number(e.target.value); if (n < point.bindings.length && !confirm("Zmniejszenie liczby funkcji usunie ostatnie przypisania, także z podstron. Kontynuować?")) return; update(p => { p.bindings = Array.from({ length: n }, (_, i) => p.bindings[i] ?? { id: uid(), target: "", action: "Włącz / wyłącz" }); if (p.panelPages) ensureTouchPages(p); }); }}>{Array.from({ length: Math.max(point.bindings.length, touch ? 32 : 24) }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></Field>}
-            <Field label="Wysokość montażu (cm)"><NumberInput value={point.height} max={500} onChange={v => update(p => { p.height = v; })}/></Field>
             <Field label="Status"><Select value={point.status} options={["Propozycja", "Do uzgodnienia", "Zatwierdzony"]} onChange={v => update(p => { p.status = v; })}/></Field>
             {!point.frame && <Field label={touch ? "Zdjęcie w PDF" : "Zdjęcie sensora"}><select value={point.photoId ?? ""} onChange={e => update(p => { p.photoId = e.target.value || undefined; })}><option value="">Referencyjne</option>{project.attachments.filter(a => a.mime.startsWith("image/")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}
           </div></details>
@@ -145,7 +146,6 @@ export function ControlWorkspace({ project, pointId, roomId, floorId, selectRoom
               <Field label="Szczegóły działania"><textarea rows={3} value={key.notes ?? ""} maxLength={3000} onChange={e => updateKey(b => { b.notes = e.target.value; })}/></Field>
             </details></>}
           </div>}
-          <details className="flow-details"><summary>Dane montażowe · {point.height ?? '—'} cm<Icon name="ChevronDown" size={16}/></summary><Field label="Wysokość montażu (cm)"><NumberInput value={point.height} max={500} onChange={v => update(p => { p.height = v; })}/></Field><Field label="Status uzgodnienia"><Select value={point.status} options={["Propozycja", "Do uzgodnienia", "Zatwierdzony"]} onChange={v => update(p => { p.status = v; })}/></Field></details>
           <Field label="Uwagi do punktu"><textarea rows={2} maxLength={3000} value={point.notes} onChange={e => update(p => { p.notes = e.target.value; })}/></Field>
           </>}</>
           </div>

@@ -475,36 +475,6 @@
 .arch-shortcut {
   margin: 2px 0 12px;
 }
-.app .topbar.has-project .project-identity > .tool:not(:last-child) {
-  right: 36px;
-}
-.app .topbar.has-project .project-identity {
-  padding-right: 74px;
-}
-.app .topbar.has-project .project-identity:has(.plan-layers) {
-  padding-right: 173px;
-}
-.app .topbar.has-project .project-identity .plan-layers {
-  right: 73px;
-}
-@media (max-width: 1120px) {
-  .app .topbar.has-project .project-identity:has(.plan-layers) {
-    padding-right: 153px;
-  }
-}
-@media (max-width: 390px) {
-  .app .topbar.has-project .project-identity:has(.plan-layers) h1 {
-    min-width: 0;
-    max-width: calc(100% - 7px);
-    text-overflow: ellipsis;
-  }
-}
-@media (max-width: 540px) {
-  .app .topbar.has-project .project-identity:has(.plan-layers) {
-    min-width: 145px;
-  }
-}
-
 @media (max-width: 800px) {
   .arch-nav {
     flex-wrap: wrap;

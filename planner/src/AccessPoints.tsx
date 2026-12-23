@@ -1,3 +1,4 @@
+import { MountingFields } from './MountingFields';
 import { CabinetField, DetailFields } from './InstallationFields';
 import { cameraFields } from './installation';
 import { requestRemoval } from './plan-removal';
@@ -92,6 +93,7 @@ export function IntegrationPinList({ project, device, tools, edit }: { project: 
           <small>{accessPointLocation(project,item)}{lens && ` · ${lens.direction}° / ${lens.fov}°`}</small></span><Icon name="ChevronDown" size={15}/>
         </summary>
         <div className="home-form">
+          {item.placement && tools.active === item.id && <MountingFields project={project} edit={edit} target={item.id}/>}
           {lens && <LensControls camera={lens} change={patch => update(item.id, pin => Object.assign(pin,patch))}/>}
           <Field label={camera ? 'Nazwa kamery' : 'Nazwa AP'}><input maxLength={100} value={item.name} onChange={e => { const name = e.target.value; update(item.id,a => { a.name = name; }); }}/></Field>
           <Field label={camera ? 'Model kamery' : 'Model AP'}><input maxLength={160} value={item.model} onChange={e => { const model = e.target.value; update(item.id,a => { a.model = model; }); }}/></Field>

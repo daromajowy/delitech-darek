@@ -84,7 +84,8 @@ export function App() {
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [drawingTool, showDrawingTool] = useState('');
+  const [drawingTool, showDrawingTool] = useState<{ tab: string; room: string }>();
+  const openDrawing = (tab: string, room: string) => showDrawingTool({tab, room});
   const [userId, setUserId] = useState<number>();
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
@@ -110,6 +111,7 @@ export function App() {
   };
   const [visibleLayers, setVisibleLayers] = useState<Layer[]>(()=>[...layers]);
   const adopt = (p: Project) => {
+    showDrawingTool(undefined);
     setVisibleLayers([...layers]);
     p = normalizeProject(p);
     setActivity({});
@@ -355,6 +357,24 @@ export function App() {
       setBusy(false);
     }
   }
+  async function exportCards(roomId?: string) {
+    if (busy) return;
+    try {
+      const latest = await persist();
+      setBusy(true);
+      const rooms = roomId ? latest.rooms.filter(r => r.id === roomId) : latest.rooms;
+      if (!rooms.length) throw Error('Dodaj pomieszczenie, aby pobrać kartę.');
+      const { roomCards } = await import('./architecture-card');
+      const blob = await roomCards(latest, rooms.map(r => r.id));
+      const title = roomId ? rooms[0].name : 'Karty pomieszczeń';
+      download(blob, title.replace(/[^\p{L}\d _-]/gu, '_') + '-r' + latest.revision + '.pdf');
+      setExported(count => count + 1);
+      markActivity('file');
+      setNotice('Przygotowano PDF z kartami pomieszczeń.');
+    } catch (e) {
+      report(e);
+    } finally { setBusy(false); }
+  }
   async function exportFile(format: "pdf" | "xlsx" | "plans", visible?: import('./installation').Layer[]) {
     try {
       const p = await persist();
@@ -499,7 +519,6 @@ export function App() {
                 {access?.support ? 'Delitech · dostęp do edycji' : project.studio || "Pracownia do uzupełnienia"}
               </span>
               {step <= 2 && <PlanLayers value={visibleLayers} change={setVisibleLayers}/>}
-              <Tool icon="Ruler" label="Wymiary, ściany i karty" onClick={()=>showDrawingTool('Wymiary')}/>
               <Tool icon="Pencil" label="Ustawienia projektu" onClick={() => setShowProjectDetails(true)}/>
             </div>
             <div className="save-area">
@@ -659,7 +678,7 @@ export function App() {
           <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
             <LayerContext.Provider value={visibleLayers}>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+              <ProjectFlow openDrawing={openDrawing} exportCards={exportCards} logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                 pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                 edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
             </PlanAppearanceProvider>
@@ -670,11 +689,11 @@ export function App() {
       {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {historyOpen && project && <ProjectHistory project={project} close={() => setHistoryOpen(false)} download={downloadJson}
         restored={p => { adopt(p); setHistoryOpen(false); setStep(0); setNotice('Przywrócono projekt jako wersję ' + p.revision + '.'); }}/>}
-      {drawingTool && project && <Modal title="Wymiary, ściany i karty" onClose={()=>showDrawingTool('')}>
-        <ArchitecturePanel p={project} edit={edit} initial={drawingTool} layers={visibleLayers} user={userId} upload={upload} roomId={roomId} busy={busy} persist={persist} error={error}/>
+      {drawingTool && project && <Modal title="Wymiary, ściany i karty" onClose={()=>showDrawingTool(undefined)}>
+        <ArchitecturePanel p={project} edit={edit} initial={drawingTool.tab} layers={visibleLayers} user={userId} upload={upload} roomId={drawingTool.room} busy={busy} persist={persist} error={error}/>
       </Modal>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
-        <button className="outline arch-shortcut" onClick={()=>{setShowHandoff(false);showDrawingTool('Karta pokoju')}}><Icon name="Ruler" size={16}/> Karty pomieszczeń i DXF</button>
+        <button className="outline arch-shortcut" onClick={()=>{setShowHandoff(false);openDrawing('Karta pokoju',roomId)}}><Icon name="Ruler" size={16}/> Karty pomieszczeń i DXF</button>
         <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
       </Modal>}

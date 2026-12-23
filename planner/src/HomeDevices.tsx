@@ -1,3 +1,4 @@
+import { MountingFields } from './MountingFields';
 import { usePlanLayers } from './LayerContext';
 
 import { BriefFields, UnitFields } from './InstallationFields';
@@ -194,6 +195,7 @@ function HomeEditor({ project, device: d, edit, close, place, pinTools }: {
           if (!retainMountingPosition(project, d, id) && !confirm('Pozycja czujnika nie pasuje do nowego pomieszczenia. Zdjąć znacznik z rzutu i zachować ustawienia oraz strefy?')) return;
           update(item => assignMountingRoom(project, item, id));
         }}/>
+      {d.placement && installed && <MountingFields project={project} edit={edit} target={d.id}/>}
       {isRoomSensor(d.kind) && (installed && (installed.planArea || roomFloor(project, installed)?.plan)
         ? <button className="outline" type="button" onClick={() => place(installed, d)}>
           <Icon name="MapPinPlus" size={16}/>{d.placement ? 'Przesuń na rzucie' : 'Wskaż na rzucie'}

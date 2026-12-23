@@ -10,9 +10,11 @@ import {
   nodeAt,
   reconcile,
   knownScale,
+  setPageScale,
   unit,
   type Sheet,
 } from '../src/architecture';
+import { mountingSides, assignMount } from '../src/mounting';
 import { fitSheets, measure, replaced } from '../src/architecture-geometry';
 import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
 import { cadPoint, dxf } from '../src/architecture-dxf';
@@ -191,4 +193,67 @@ test('Po usunięciu pierwszego znacznika kolejny zachowuje wysokość i pytania'
   assert.equal(c.placement!.x, 0.73);
   assert.equal(a.tasks[0].key, c.id);
   assert.equal(c.details?.height, '240');
+});
+
+test('Boki obrysu są zgodne z proporcjami PDF i kierunkiem patrzenia od środka', () => {
+  const { p, r, a } = sample();
+  a.walls = [];
+  const [light] = items(p);
+  const sides = mountingSides(p, light);
+  assert.deepEqual(sides.map(s => s.length), [560, 220, 560, 220]);
+  assert.deepEqual(sides.map(s => s.offset), [240, 24, 320, 196]);
+  assert.equal(sides[0].gap, 24);
+  r.planArea!.vertices = [
+    {x: 0.1, y: 0.25}, {x: 0.1, y: 0.8}, {x: 0.8, y: 0.8}, {x: 0.8, y: 0.25},
+  ];
+  assert.deepEqual(mountingSides(p, light).map(s => s.offset), [240,24,320,196]);
+  a.scales[0].page = 2;
+  assert.deepEqual(mountingSides(p, light), []);
+  a.scales[0].page = 1;
+  light.pos!.page = 2;
+  assert.deepEqual(mountingSides(p, light), []);
+});
+
+test('Montaż obwodu i sensora tworzy jedno rozwinięcie i zachowuje numery oraz przypisania', () => {
+  const { p, c, pt, a } = sample();
+  a.walls = [];
+  const [light, button] = items(p);
+  const [top] = mountingSides(p, light);
+  const args = { id: uid(), length: 560, wallHeight: 275, height: 110, offset: 120, checked: true };
+  assignMount(p, light, top, args);
+  assert.equal(c.details?.height, '110');
+  assert.equal(c.placement?.y, 0.25);
+  assert.equal(c.planNumber, 55);
+  const choices = mountingSides(p,button);
+  assert.equal(choices.length, 4);
+  assert.equal(choices[0].wall?.id, args.id);
+  assignMount(p, button, choices[0], { ...args, id: uid(), offset: 225, height: 135 });
+  assert.equal(a.walls.length, 1);
+  assert.equal(pt.height, 135);
+  assert.equal(pt.bindings[0].target,c.id);
+  const reopened = JSON.parse(JSON.stringify(p));
+  assert.deepEqual(items(reopened).map(i => [i.d.wall,i.d.offset,i.height]), [[args.id,120,110],[args.id,225,135]]);
+  reverseWall(p,args.id);
+  assert.equal(mountingSides(p,button).length,4);
+  assert.equal(a.details[1].offset,335);
+});
+
+test('Nieprawidłowa pozycja nie tworzy ściany. Zmiana skali sygnalizuje weryfikację, zachowuje pomiar z budowy', () => {
+  const {p, a, scale} = sample();
+  a.walls = [];
+  const [light] = items(p);
+  const [top] = mountingSides(p, light);
+  const args = { id: uid(), length: 560, wallHeight: 275, height: 110, offset: 570, checked: true };
+  assignMount(p,light,top,args);
+  assignMount(p,light,top,{ ...args, offset: 0, height: 280 });
+  assert.equal(a.walls.length,0);
+  assert.equal(a.details.length,0);
+  assignMount(p,light,top,{ ...args, offset: 0 });
+  setPageScale(p,{...scale,page:2,cm:900});
+  assert.equal(a.details[0].check,false);
+  setPageScale(p,{...scale,cm:560});
+  assert.equal(a.details[0].check,true);
+  assert.equal(a.details[0].offset,0);
+  assert.equal(a.details[0].origin,'Budowa');
+  assert.equal(a.scales.length,2);
 });

@@ -82,7 +82,7 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
     {signals.includes(item.control) && <small>Informacja o sygnale. Nie jest poleceniem ani projektem instalacji zabezpieczającej.</small>}
     {analog && <small>Przed zmianą zakresu odłącz ten punkt od włącznika analogowego.</small>}
     {item.wallSet && <WallEditor item={item} project={project} update={update}/>}
-    <DetailFields fields={fields.filter(([k])=>k!=='write'||inAutomation(item))} circuit={item} change={change}/>
+    <DetailFields fields={fields.filter(([k])=>k!=='height' && (k!=='write'||inAutomation(item)))} circuit={item} change={change}/>
     {canPlace && count>0 && (item.kind==='Oświetlenie'||route) && <div className="row pin-row">
       <small>{route?'Punkty trasy':'Oprawy na rzucie'} · {count}</small>
       <button type="button" className="outline" disabled={count>=500 || tools.placing} onClick={()=>tools.startPlacing(count)}>

@@ -12,6 +12,7 @@ import {
   design,
   phases,
   knownScale,
+  setPageScale,
   reverseWall,
   mount,
   projected,
@@ -319,12 +320,7 @@ function Workspace({
         !confirm('Zmienić skalę tej strony? Wymiary z PDF zostaną przeliczone. Sprawdź wcześniej zapisane ściany.')
       )
         return;
-      edit((p) => {
-        const a = design(p);
-        a.scales = [...a.scales.filter((s) => !samePlan(s, sheet)), { ...sheet, a: x, b: y, cm: n }];
-        for (const wall of a.walls)
-          if (samePlan(wall.axis, sheet)) for (const d of a.details) if (d.wall === wall.id) d.check = true;
-      });
+      edit((p) => setPageScale(p, { ...sheet, a: x, b: y, cm: n }));
     } else {
       edit((p) =>
         design(p).measurements.push({

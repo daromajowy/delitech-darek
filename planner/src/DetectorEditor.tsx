@@ -50,10 +50,9 @@ export function DetectorEditor({ project, point, update, edit }: {
     </section>)}
     <div className="detector-add">{kind.events.map(event => <button key={event} className="outline" disabled={detector.rules.length >= 16} onClick={() => update(pt => { pt.detector!.rules.push(newDetectorRule(event)); })}><Icon name="Plus" size={15}/>{detectorEvents[event]}</button>)}</div>
     <Check label="Ręczne sterowanie ma pierwszeństwo" checked={detector.manualOverride} onChange={value => update(pt => { pt.detector!.manualOverride = value; })}/>
-    <details className="flow-details"><summary>Podłączenie i montaż<Icon name="ChevronDown" size={16}/></summary>
+    <details className="flow-details"><summary>Podłączenie i status<Icon name="ChevronDown" size={16}/></summary>
       <Field label="Sposób podłączenia"><select value={detector.connection} onChange={e => update(pt => { pt.detector!.connection = e.target.value as typeof detector.connection; })}>{Object.entries(detectorConnections).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       <Field label="Producent i model"><input value={point.model ?? ''} maxLength={250} placeholder="Do uzgodnienia" onChange={e => update(pt => { pt.model = e.target.value; })}/></Field>
-      <Field label="Wysokość montażu (cm)"><NumberInput value={point.height} max={500} onChange={value => update(pt => { pt.height = value; })}/></Field>
       <Field label="Status uzgodnienia"><Select value={point.status} options={['Propozycja', 'Do uzgodnienia', 'Zatwierdzony']} onChange={value => update(pt => { pt.status = value; })}/></Field>
     </details>
     <Field label="Uwagi do czujnika"><textarea rows={2} value={point.notes} maxLength={3000} onChange={e => update(pt => { pt.notes = e.target.value; })}/></Field>

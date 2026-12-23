@@ -242,6 +242,13 @@ export function distance(s: Sheet, a: XY, b: XY) {
 }
 export const unit = (s: Scale) => s.cm / distance(s, s.a, s.b);
 export const knownScale = (p: Project, page?: FloorPlan) => p.architecture?.scales.find((s) => samePlan(s, page));
+// Both the plan and the advanced drawing tools calibrate a single PDF page.
+export function setPageScale(p: Project, scale: Scale) {
+  const a = design(p);
+  a.scales = [...a.scales.filter(s => !samePlan(s, scale)), scale];
+  const walls = new Set(a.walls.filter(w => samePlan(w.axis, scale)).map(w => w.id));
+  for (const d of a.details) if (d.wall && walls.has(d.wall)) d.check = true;
+}
 export const inside = (v: XY) => [v.x, v.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1);
 export const interpolate = (a: XY, b: XY, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 export function projected(w: Wall, pos?: Placement) {

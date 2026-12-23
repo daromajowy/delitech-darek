@@ -124,7 +124,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
         if (!circuit.planNumber) numberPlacedCircuits(p);
       }
     });
-    select({ roomId: destination.id, kind: source.kind, circuitId, rename: !!created });
+    select({ roomId: destination.id, kind: source.kind, circuitId, pin: source.pin, rename: !!created });
     setNotice(`${created ? 'Dodano' : 'Ustawiono na rzucie'} · ${destination.name}`);
   }
 

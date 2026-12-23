@@ -1,5 +1,7 @@
 import { usePlanLayers } from './LayerContext';
-import { Overlay } from './ArchitectureDrawing';
+import { Overlay, Segment } from './ArchitectureDrawing';
+import { knownScale } from './architecture';
+import { PlanMeasure, type MeasureMode } from './PlanMeasure';
 import { isRoute, layerOf, layersOf, pinCode, pins, type Layer } from './installation';
 import { circuitCodes } from './circuit-plan';
 import type { ControlChoice } from './control-palette';
@@ -69,7 +71,8 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
     }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
 }
 
-export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck }: {
+export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck, openTools }: {
+  openTools?: () => void;
   selectFloor?: (id: string) => void; inspectorToggle?: ReactNode; toggleFocus?: () => void; roomCheck?: ReactNode;
   dropControl?: (choice:ControlChoice, position:Placement) => void;
   drawRequest?: {roomId:string};
@@ -93,7 +96,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [failure, setFailure] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<"pan" | "place" | "room" | "polygon">("pan");
+  const [mode, setMode] = useState<"pan" | "place" | "room" | "polygon" | MeasureMode>("pan");
   const [corner, setCorner] = useState<PlanVertex | null>(null);
   const [vertices, setVertices] = useState<PlanVertex[]>([]);
   const pointer = usePlanPointer(!readOnly || !!circuits || !!pinTools);
@@ -339,10 +342,15 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const litPoints = new Set(activeFocus?.pointIds);
   const effectView = followEffects && activeFocus ? reviewCamera(markedRooms.filter(r => litRooms.has(r.id)).map(r => r.planArea!),
     markers.filter(p => litPoints.has(p.id)).map(p => p.placement!), size, pageWidth, pageHeight, fit) : undefined;
+  const measuring = mode === 'measure' || mode === 'scale';
+  const measuredPage = knownScale(project, plan);
   const drawing = mode === 'room' || mode === 'polygon';
   const snapAnchors = drawing && snapping ? markedRooms.filter(r=>r.id!==roomId).flatMap(r => roomVertices(r.planArea!)) : undefined;
   const svgPoints = (points: PlanVertex[]) => points.map(p => `${p.x * pageWidth},${p.y * pageHeight}`).join(' ');
   const positioning = !!circuits?.placing || !!pinTools?.placing;
+  useEffect(() => {
+    if (measuring && (positioning || dragging)) drawingMode('pan');
+  }, [positioning, dragging, measuring]);
   const aiming = mode !== 'pan' || positioning || dragging;
   const roomArea = room?.planArea;
   const areaView = (focusRoom || (reviewMode && followEffects)) && roomArea?.documentId === docId && roomArea.page === pageNumber ? {
@@ -452,10 +460,24 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     </div>}
     {!reviewMode && page && (circuits || pinTools || dropControl) && trash.button}
   </>;
+  const toggleMeasure = (next: MeasureMode) => {
+    circuits?.cancel();
+    drawingMode(next === mode ? 'pan' : next);
+  };
   const drawingTools = roomMode && !readOnly && page && <div className="plan-room-tools" role="group" aria-label="Kształt pomieszczenia">
       <span>Oznacz:</span>
       <button type="button" className={mode === 'room' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'room'} onClick={() => drawingMode('room')}><Icon name="LayoutGrid" size={17}/>Prostokąt</button>
       <button type="button" className={mode === 'polygon' ? 'selected' : ''} disabled={!roomId} aria-pressed={mode === 'polygon'} onClick={() => drawingMode('polygon')}><Icon name="Shapes" size={17}/>Wielokąt</button>
+      {!drawing && <>
+        <button type="button" className={mode === 'scale' ? 'selected' : 'scale-toggle'} disabled={!sheetReady}
+          aria-label={measuredPage ? 'Zmień skalę' : 'Ustaw skalę'} aria-pressed={mode === 'scale'} title={measuredPage ? 'Zmień skalę tej strony' : 'Ustaw skalę tej strony'}
+          onClick={() => toggleMeasure('scale')}><Icon name={measuredPage ? 'Check' : 'Ruler'} size={16}/><span className="scale-name">{measuredPage ? 'Zmień skalę' : 'Ustaw skalę'}</span><span className="scale-short">Skala</span></button>
+        <button type="button" className={mode === 'measure' ? 'selected' : ''} disabled={!sheetReady || !room}
+          title={room ? 'Zmierz odcinek w pomieszczeniu ' + room.name : 'Najpierw dodaj pomieszczenie'}
+          aria-pressed={mode === 'measure'} onClick={() => toggleMeasure('measure')}><Icon name="Plus" size={15}/>Wymiar</button>
+        {openTools && <button type="button" onClick={openTools} disabled={!room}
+          aria-label="Więcej narzędzi rysunkowych" title="Ściany, sufit, podmiana PDF i koordynacja"><Icon name="Settings2" size={15}/><span className="tools-more">Więcej</span></button>}
+      </>}
       {drawing && <button type="button" className={snapping ? 'selected snap-toggle' : 'snap-toggle'} aria-pressed={snapping}
         aria-label="Przyciąganie" title="Przyciąganie do narożników i kątów 30°, 45°, 60°, 90°. Przytrzymaj Alt, aby rysować swobodnie."
         onClick={() => {setSnapping(v=>!v);container.current?.focus({preventScroll:true});}}>
@@ -469,7 +491,9 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     {selectFloor ? <div className="plan-controls">
       <div className="plan-file-row">{fileControls}</div>
       {drawingTools}
-      {!expanded && roomCheck}
+      {!expanded && !measuring && roomCheck}
+      {measuring && sheetReady && <PlanMeasure key={mode + vertices.length} mode={mode} points={vertices} project={project} edit={edit} room={room}
+        page={{ ...plan, width: pageWidth, height: pageHeight }} reset={() => drawingMode(mode)} close={() => drawingMode('pan')}/>}
     </div> : <>{fileControls}{drawingTools}</>}
     <div className={`plan-canvas ${aiming ? "placing" : ""} ${drawing ? "drawing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
       if (pinTools?.placing && e.target === container.current && e.key === 'Enter') {
@@ -508,13 +532,24 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               e.stopPropagation();
               if (!e.detail) return;
               const { x, y } = clickPosition(e.nativeEvent, pointer.current.last);
-              if (pinTools?.placing) dropIntegrationPin(pinTools.placing, x, y);
+              if (measuring && sheetReady && sheet.current) {
+                const pos = normalizedDrop(x, y, sheet.current.getBoundingClientRect());
+                if (pos && vertices.length < 2) {
+                  const first = vertices[0];
+                  if (first && Math.hypot(pos.x-first.x, pos.y-first.y) <= .000001) {
+                    setDrawingError('Wskaż inny punkt końcowy.');
+                  } else {
+                    setDrawingError('');
+                    setVertices([...vertices, pos]);
+                  }
+                }
+              } else if (pinTools?.placing) dropIntegrationPin(pinTools.placing, x, y);
               else if (circuits?.placing) circuitDrop.placeAt(x, y);
               else if (mode === 'place' && point) place(point.id, x, y);
               else if (drawing) markRoom(x, y, pointer.current.last?.pointerType === 'touch',e.altKey);
             }}>
             <canvas ref={canvas} data-plan-tone={sheetReady ? appearance.tone : undefined} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
-            {project.architecture && !readOnly && <Overlay p={project} page={{documentId:docId,page:pageNumber}} zoom={scale}/>}
+            {project.architecture && !reviewMode && !previewScene && <Overlay p={project} page={{documentId:docId,page:pageNumber}} zoom={scale}/>}
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
               {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-drop-active={circuits?.hover === r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
@@ -563,7 +598,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               return <CircuitPin key={d.id} source={roomSensorSource(owner, d.kind, d.id)} name={d.name || homeCatalog[d.kind].title} code={d.code}
                 position={d.placement} room={owner} tools={dropControl?undefined:circuits} scale={scale}/>;
             })}
-            {aiming && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
+            {measuring && vertices.length === 2 && <div className="arch-overlay"><Segment a={vertices[0]} b={vertices[1]}/></div>}
+            {aiming && !(measuring && vertices.length === 2) && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
               vertices={vertices} corner={corner} anchors={snapAnchors} invalid={!!drawingError}/>}
           </div>
         </TransformComponent>
@@ -587,7 +623,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
       {reviewMode && navigationTools}
     </div>
     {!reviewMode && !readOnly && <div className={`plan-status ${drawingError ? 'drawing-error' : ''}`}><span role="status">{drawingError || (roomMode ? (mode === 'polygon' ? `Narożniki: ${vertices.length}. Zamknij obrys pierwszym punktem lub Enter. ${snapping ? 'Alt · bez przyciągania.' : 'Rysowanie swobodne.'}` : mode === 'room' ? corner ? 'Kliknij przeciwległy narożnik obszaru.' : 'Kliknij pierwszy narożnik pomieszczenia.' : project.rooms.find(r => r.id === roomId)?.name ?? 'Wybierz pomieszczenie') : point ? `${point.code} · ${point.name}` : "Widok rzutu")}</span>
-      {roomMode && !readOnly && !drawing && project.rooms.find(r => r.id === roomId)?.planArea && <button className="quiet" onClick={() => edit(p => { delete p.rooms.find(r => r.id === roomId)!.planArea; })}>Usuń oznaczenie</button>}
+      {roomMode && !readOnly && !drawing && !measuring && project.rooms.find(r => r.id === roomId)?.planArea && <button className="quiet" onClick={() => edit(p => { delete p.rooms.find(r => r.id === roomId)!.planArea; })}>Usuń oznaczenie</button>}
       {!readOnly && !roomMode && point?.placement && <button className="quiet" onClick={() => edit(p => { delete p.points.find(x => x.id === point.id)!.placement; })}><Icon name="MapPinOff" size={16}/>Usuń z rzutu</button>}
       {point && !point.placement && (!readOnly && !roomMode && page ? <button className="quiet" onClick={() => {
         const center = roomArea && samePlan(roomArea,plan) ? roomLabelPosition(roomArea) : {x:0.5,y:0.5};

@@ -21,6 +21,7 @@ import { Field, Icon, NumberInput, Select, Tool, Check } from './components';
 import { ActionField } from './ActionField';
 import { ControlWorkspace } from './ControlWorkspace';
 import { PlanBoard } from './PlanBoard';
+import { RoomMeasurements } from './PlanMeasure';
 import { ScenePicker } from './ScenePicker';
 import { OrbitReview } from './OrbitReview';
 import type { MarkActivity } from './guide-progress';
@@ -39,6 +40,8 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
+  openDrawing: (tab: string, room: string) => void;
+  exportCards: (roomId?: string) => Promise<void>;
   logoControl: React.ReactNode;
   markActivity: MarkActivity;
   checkFloor?: {id:string};
@@ -72,6 +75,7 @@ function RoomData({ project, room, edit, select }: { project: Project; room: Roo
       <legend>Kolor pomieszczenia <span>{roomColor(room).name}</span></legend>
       <div className="room-color-options">{roomPalette.map(color => <button key={color.fill} type="button" className="room-color-swatch" style={{ backgroundColor: color.fill }} title={color.name} aria-label={`Kolor: ${color.name}`} aria-pressed={room.color === color.fill} onClick={() => update(r => { r.color = color.fill; })}>{room.color === color.fill && <Icon name="Check" size={17}/>}</button>)}</div>
     </fieldset>
+    <RoomMeasurements project={project} room={room} edit={edit}/>
     <details className="flow-details"><summary>Uwagi do pomieszczenia<Icon name="ChevronDown" size={16}/></summary><Field label="Uwagi"><textarea value={room.notes} maxLength={3000} onChange={e => update(r => { r.notes = e.target.value; })}/></Field></details>
   </div>;
 }
@@ -263,6 +267,7 @@ export function ProjectFlow(props: FlowProps) {
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={(step === 1 && tools === 'functions') || (step === 0 && properties && room) ? circuits : undefined}
         sceneCircuitCodes={step === 1 && tools === 'scenes' ? circuits.codes : undefined}
+        openTools={step === 0 && room ? () => props.openDrawing('Wymiary', room.id) : undefined}
         selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
         toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
         floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
@@ -274,6 +279,8 @@ export function ProjectFlow(props: FlowProps) {
     </section>
     {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
+      {!floor?.plan && <button className="outline" type="button" onClick={()=>props.openDrawing('Ściany', room.id)}>
+        <Icon name="Ruler" size={15}/>Szkic ściany i narzędzia</button>}
       <PlanCatalog room={room} tools={circuits} space/>
       {circuits.item && <button className="outline full" type="button" onClick={()=>{showFunctions();go(1);}}>
         <Icon name="Pencil" size={15}/>{circuits.item.name} · ustawienia</button>}
@@ -442,7 +449,7 @@ function SceneEditor({ openHome, project, scene, edit, preferredRoomId, configur
   </section>;
 }
 
-function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl, openHandoff, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl, openHandoff, openDrawing, exportCards, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
@@ -474,7 +481,7 @@ function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl
     cancelLight(next, id);
     return next;
   });
-  if (step === 4) return <ProjectAgreements project={project} edit={edit} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
+  if (step === 4) return <ProjectAgreements cards={{roomId, busy, exportCards, openDrawing}} project={project} edit={edit} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
   return <OrbitReview markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     advance={() => setSimulation(previous => advanceLights(previous, previous.scheduled?.[0]?.seconds ?? 0))}

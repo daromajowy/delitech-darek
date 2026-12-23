@@ -1,0 +1,106 @@
+.app .stage-map .plan-room-tools .scale-toggle {
+  color:var(--accent);
+}
+.app .measure-strip, .app .card-actions, .app .room-measures {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  min-width:0;
+}
+.app .measure-strip {
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:var(--lift);
+  padding:6px 10px;
+  border-radius:8px;
+  border-left:3px solid var(--accent);
+  font-size:12px;
+  max-width:100%;
+  flex-basis:100%;
+}
+.app .measure-strip strong { color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:175px }
+.app .measure-strip label, .app .mount-form .mount-check {
+  display:flex; align-items:center; gap:5px;
+}
+.app .measure-strip :is(button,input:not([type=checkbox])) { font-size:12px; min-height:32px; padding:5px 8px; }
+.app .measure-strip input[aria-label="Nazwa wymiaru"] { width:155px }
+.app .measure-strip input[type=number] { width:110px }
+.app :is(.measure-strip,.mount-form) input[type=checkbox] { width:15px; height:15px; min-height:0; accent-color:var(--accent); }
+.app .mounting-fields {
+  grid-column:1/-1;
+  background:var(--bg);
+  border:1px solid var(--line);
+  padding:0 10px;
+  min-width:0;
+  width:100%;
+  border-radius:8px;
+  color:var(--ink);
+}
+.app .mounting-fields > summary, .room-documents summary {
+  display:flex; align-items:center; gap:7px; cursor:pointer; padding:9px 0;
+  list-style:none; font-size:13px;
+}
+.app .mounting-fields > summary > svg:first-child,.app .card-actions h3 svg { color:var(--accent) }
+.app .mounting-fields > summary > svg { flex:none }
+.app .mounting-fields > summary > small, .room-documents summary > small {
+  margin-left:auto; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  color:var(--muted); font-weight:400; font-size:11px;
+}
+.app .mounting-fields[open] > summary > svg:last-child, .room-documents details[open] > summary svg { transform:rotate(180deg) }
+.app .mount-form { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:6px 0 11px; }
+.app .mount-form .mount-plan { height:83px; margin:auto; max-width:100% }
+.app .mounting-fields label { display:grid; gap:4px; font-size:12px; min-width:0; color:var(--ink); }
+.app .mounting-fields :is(input:not([type=checkbox]),select) { width:100%; min-width:0; font-size:13px; background:var(--surface); min-height:34px; padding:5px 7px; }
+.app .mount-distances { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); gap:7px; }
+.app .mount-form small { font-size:11px; line-height:1.45; color:var(--muted) }
+.app .mount-form small[role=alert] { color:var(--ink); border-left:2px solid #e6ad35; padding-left:6px }
+.app .mount-form button { width:100%; justify-content:center; color:var(--accent); }
+.app .room-documents {
+  margin:12px 0;
+  background:var(--surface);
+  border:1px solid var(--line);
+  color:var(--ink);
+  border-radius:10px;
+  padding:12px 15px 3px;
+  min-width:0;
+}
+.app .card-actions h3 { display:flex; align-items:center; gap:8px; margin:0 auto 0 0; font-size:15px; color:var(--ink) }
+.app .card-actions select { min-width:0; width:min(245px,100%); font-size:13px; }
+.app .card-actions button { min-height:36px; font-size:12px; }
+.app .room-documents details { margin-top:5px; }
+.app .room-documents details[open] { padding-bottom:9px; }
+.app .room-documents small,.app .room-documents p { font-size:12px; color:var(--muted); }
+.app .room-documents details .card-actions small { margin-right:auto }
+.app .room-measures span { background:var(--soft); border-radius:5px; font-size:12px; padding:5px 8px; overflow-wrap:anywhere; }
+.app .wall-previews { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:9px; margin:10px 0; }
+.app .wall-preview { margin:0; min-width:0; padding:11px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+.app .wall-preview :is(figcaption,.mount-row) { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:5px; overflow-wrap:anywhere; }
+.app .wall-preview .mount-row { border-top:1px solid var(--line); padding-top:5px; margin-top:5px; font-size:12px; }
+.app .wall-preview svg { height:155px; width:100%; font-size:11px; fill:var(--ink); display:block; }
+.app :is(.measure-strip,.mounting-fields,.room-documents) :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+@media (max-width:680px) {
+  .app .room-documents { padding:9px 10px 3px; }
+  .app .card-actions select { width:100%; }
+  .app .room-documents summary { flex-wrap:wrap; gap:5px; }
+  .app .room-documents summary small { margin-left:20px; }
+  .app .measure-strip { gap:5px; padding:5px; }
+  .app .stage-map .plan-room-tools { row-gap:3px; }
+}
+
+.app .plan-room-tools .scale-short { display:none }
+@media (max-width:520px) {
+  .app .stage-map .plan-room-tools .scale-name, .app .stage-map .plan-room-tools .tools-more { display:none }
+  .app .plan-room-tools .scale-short { display:inline }
+  .app .stage-map .plan-room-tools button { font-size:11px; gap:3px; padding-inline:5px }
+  .app .plan-room-tools button[aria-label="Więcej narzędzi rysunkowych"] { min-width:30px }
+}
+
+.app .room-measurements span { overflow-wrap:anywhere; flex:1; font-size:12px; }
+.app .wall-preview .mount-row b {
+  display:inline-grid; place-items:center; width:17px; height:17px; margin-right:6px; border-radius:50%;
+  font-size:10px; font-weight:500; color:var(--surface); background:var(--accent);
+}
+.app .wall-preview :is(.mount-row,figcaption) { width:100%; gap:8px; }
+.app .wall-preview .mount-row > span:last-of-type { font-variant-numeric:tabular-nums; color:var(--muted); }
+.app .room-documents summary .doc-counts { font-variant-numeric:tabular-nums; }
