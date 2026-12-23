@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { DragOverlay, useDndMonitor, useDraggable, type DragMoveEvent, type DragEndEvent } from '@dnd-kit/core';
 import { Icon } from './components';
 import type { BoxSymbol } from './box-modules';
+import { FloorboxInfo } from './FloorboxInfo';
 import { SocketSymbols } from './SocketBox';
 import { FrameMini } from './WallEditor';
 import { slotTitle, type WallSet } from './wall-set';
@@ -97,7 +98,8 @@ export function CircuitPin({ source, wallSet, sockets=[], name, code, position: 
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
-  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span>{code}</span></>;
+  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span>{code}</span>
+    {source.control === 'Floorbox' && <FloorboxInfo/>}</>;
   if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;
   return <button type="button" className="circuit-pin" data-scope={source.scope} ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}

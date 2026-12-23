@@ -1,3 +1,4 @@
+import { FloorboxInfo } from './FloorboxInfo';
 import { SocketBox } from './SocketBox';
 import { isSocketBox } from './box-modules';
 import { MountingFields } from './MountingFields';
@@ -71,7 +72,8 @@ function CircuitPreset({ kind, control, room, tools, plan, icon }: Pick<Props, '
     aria-current={kind === 'Klimat' && control === controls.Klimat[0] ? true : undefined}
     aria-label={(plan?'Poza KNX · ':'Dodaj · ') + control} title={control + '. Kliknij lub przeciągnij na rzut.'}
     onClick={() => tools.put(source, room.id)}>
-    <Icon name={wallControls.includes(control) ? presetIcon(kind,control) : icon ?? presetIcon(kind, control)} size={18}/><span>{plan && kind==='Oświetlenie' ? 'Punkt świetlny' : control}</span><Icon name="Plus" size={13}/>
+    <Icon name={wallControls.includes(control) ? presetIcon(kind,control) : icon ?? presetIcon(kind, control)} size={18}/><span>{plan && kind==='Oświetlenie' ? 'Punkt świetlny' : control}</span>
+    {control === 'Floorbox' && <FloorboxInfo/>}<Icon name="Plus" size={13}/>
   </button>;
 }
 
@@ -89,6 +91,7 @@ function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tool
     onClick={() => tools.select(selected ? undefined : source)}>
     <Icon name="GripVertical" size={12}/>
     <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
+    {item?.control === 'Floorbox' && <FloorboxInfo/>}
     <strong>{item ? item.name.trim() || 'Bez nazwy' : categoryLabels[kind]}</strong>
     {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || (item.offPlan ? 'Poza rzutem' : 'Na rzut')}</small>
       : <small>{count || <Icon name="Plus" size={12}/>}</small>}
@@ -280,7 +283,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
                   if ((signals.includes(control) || control==='Przejście') && inAutomation(c)) c.scope='integration';
                   if (control==='DALI') (c.details??={}).method='DALI';
                 }); }}>
-                <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span>{selected && <Icon name="Check" size={14}/>}
+                <Icon name={presetIcon(kind, control)} size={18}/><span>{control}</span>
+                {control === 'Floorbox' && <FloorboxInfo/>}{selected && <Icon name="Check" size={14}/>}
               </button>;
             })}
           </div>

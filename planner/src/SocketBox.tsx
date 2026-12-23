@@ -1,6 +1,7 @@
 import type { Circuit, Project } from './model';
 import { type Detail, type Edit, mount } from './architecture';
 import { boxModules, boxCount, boxSymbols, changeCount, floorFinishes, type BoxSymbol } from './box-modules';
+import { FloorboxInfo } from './FloorboxInfo';
 import { Icon } from './components';
 import { electricalSymbols } from './electrical-symbols';
 import { inAutomation, switchedCount } from './installation';
@@ -30,7 +31,7 @@ export function SocketBox({item,project,edit,update}:{
     <label>{label}<input maxLength={150} value={d?.[key]??''} placeholder={placeholder}
       onChange={e=>set({[key]:e.target.value})}/></label>;
   return <section className="socket-box" aria-label={'Konfiguracja · '+item.control}>
-    <div className="socket-box-title"><strong>{item.control}</strong><SocketSymbols symbols={boxSymbols(item)}/></div>
+    <div className="socket-box-title"><strong>{item.control}{floor && <FloorboxInfo standalone/>}</strong><SocketSymbols symbols={boxSymbols(item)}/></div>
     {floor ? <>
       <span>Wykończenie podłogi</span>
       <div role="group" aria-label="Wykończenie podłogi" className="socket-finishes">
