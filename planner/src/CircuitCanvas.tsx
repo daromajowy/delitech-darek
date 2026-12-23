@@ -89,16 +89,16 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
   return { placeAt, placeByKeyboard };
 }
 
-export function CircuitPin({ source, wallSet, sockets=[], name, code, position: pos, room, tools, scale, effect }: {
-  source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; scale: number; effect?: string;
+export function CircuitPin({ source, wallSet, sockets=[], name, code, position: pos, room, tools, effect }: {
+  source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; effect?: string;
 }) {
   const sensor = source.sensor;
   const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
   const label = [code,name,room.name,...wallSet?.slots.map(slotTitle)??[],...sockets.map(s=>s.count+' × '+s.label)].join(' · ');
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
-    transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: drag.isDragging ? .4 : 1 };
+    opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
-  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span>{code}</span>
+  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span className="pin-code">{code}</span>
     {source.control === 'Floorbox' && <FloorboxInfo/>}</>;
   if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;

@@ -20,6 +20,7 @@ import { documentBlob } from "./documents";
 import { normalizedDrop, type Placement, type Attachment, type PlanVertex, type Point, type Project, type Room, type RoomPlanArea } from "./model";
 import { MAX_ROOM_VERTICES, polygonRoomArea, roomLabelPosition, roomPolygonError, roomVertices } from './room-geometry';
 import { layoutRoomLabels } from './room-labels';
+import { layoutPlanMarkers } from './plan-markers';
 import { markerColors, roomColorStyle } from './room-colors';
 import { actionProblem } from './behavior';
 import { actionDescription } from './scene-timing';
@@ -61,11 +62,11 @@ function moveCamera(ref: ReactZoomPanPinchRef, x: number, y: number, scale: numb
     .finally(() => preference.removeEventListener('change', onPreferenceChange));
 }
 
-function Marker({ point, room, selected, affected, scale, select, edit, readOnly, canTrash }: { canTrash?: boolean; point: Point; room?: Room; selected: boolean; affected?: boolean; scale: number; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
+function Marker({ point, room, selected, affected, select, edit, readOnly, canTrash }: { canTrash?: boolean; point: Point; room?: Room; selected: boolean; affected?: boolean; select: () => void; edit: (fn: (p: Project) => void) => void; readOnly?: boolean }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `marker-${point.id}`, disabled: readOnly && !canTrash, data: { pointId: point.id, planItem: {kind:'point',id:point.id} } });
   const pos = point.placement!;
   return <button ref={setNodeRef} {...(readOnly && !canTrash ? {} : listeners)} {...(readOnly ? {} : attributes)} className={`plan-marker ${point.detector ? "detector-marker" : ""} ${selected ? "selected" : ""}`} title={`${point.code} · ${point.name}${point.detector ? ` · ${point.sensor}` : ""}${readOnly ? '' : ' · ' + nudgeHint}`} aria-label={`Punkt ${point.code} na rzucie`}
-    data-point-id={point.id} data-affected={affected} style={{ ...markerColors(room, 'point'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})`, opacity: isDragging ? 0.4 : 1 }}
+    data-point-id={point.id} data-affected={affected} style={{ ...markerColors(room, 'point'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, opacity: isDragging ? 0.4 : 1 }}
     onClick={e => { e.stopPropagation(); select(); }} onKeyDown={e => {
       const moved = !readOnly && nudgePlacement(pos, e.currentTarget.parentElement!.getBoundingClientRect(), e.key, e.shiftKey);
       if (moved) {
@@ -73,7 +74,7 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
         edit(p => { const pt = p.points.find(x => x.id === point.id); if (pt) pt.placement = moved; });
       }
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); }
-    }}><Icon name={pointIcon(point)} size={13} /><strong>{point.code}</strong></button>;
+    }}><Icon name={pointIcon(point)} size={13} /><strong className="pin-code">{point.code}</strong></button>;
 }
 
 export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck, openTools }: {
@@ -332,7 +333,9 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
   const markedRooms = project.rooms.filter(r => floorRooms.has(r.id) && r.planArea?.documentId === docId && r.planArea.page === pageNumber);
   useLayoutEffect(() => {
     const node = sheet.current;
-    if (!node || !markedRooms.length) return;
+    if (!node) return;
+    layoutPlanMarkers(node, scale, fit);
+    if (!markedRooms.length) return;
     const areas = markedRooms.map(r => r.planArea!);
     const update = () => layoutRoomLabels(node, areas);
     update();
@@ -341,7 +344,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
     const observer = new ResizeObserver(update);
     node.querySelectorAll('.room-label, .plan-marker, .circuit-pin, .camera-handle').forEach(el => observer.observe(el));
     return () => observer.disconnect();
-  }, [page, docId, pageNumber, floor?.id, size, scale, project.rooms, project.points, project.homeDevices,
+  }, [page, docId, pageNumber, floor?.id, size, scale, fit, project.rooms, project.points, project.homeDevices,
     visibleLayers, pinTools?.active, pinTools?.editor, pinTools?.placing, point?.id, roomId, focusRoom, previewScene, reviewFocus, reviewMode, !!circuits, !!sceneCircuitCodes, circuits?.item?.id, circuits?.sensor?.id]);
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
@@ -638,18 +641,18 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
             })}
             {markers.map(pt => codes && !dropControl && pt.detector && isFunctionDetector(pt.detector.kind) && roomsById.has(pt.roomId)
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
-                  position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits} scale={scale}/>
-              : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} scale={scale} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
+                  position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits}/>
+              : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
             {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
               <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
-                wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits} scale={scale}/>)))}
+                wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits}/>)))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
-              ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools} scale={scale}/> : null))}
+              ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools}/> : null))}
             {project.homeDevices?.map(d => {
               const owner = d.locationRoomId && roomsById.get(d.locationRoomId);
               if (!show('KNX') || !isRoomSensor(d.kind) || !owner || !floorRooms.has(owner.id) || !d.placement || !samePlan(d.placement, plan)) return null;
               return <CircuitPin key={d.id} source={roomSensorSource(owner, d.kind, d.id)} name={d.name || homeCatalog[d.kind].title} code={d.code}
-                position={d.placement} room={owner} tools={dropControl?undefined:circuits} scale={scale}/>;
+                position={d.placement} room={owner} tools={dropControl?undefined:circuits}/>;
             })}
             {measuring && vertices.length === 2 && <div className="arch-overlay"><Segment a={vertices[0]} b={vertices[1]}/></div>}
             {aiming && !(measuring && vertices.length === 2) && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}

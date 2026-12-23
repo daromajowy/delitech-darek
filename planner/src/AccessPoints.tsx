@@ -117,8 +117,8 @@ export function IntegrationPinList({ project, device, tools, edit }: { project: 
   </section>;
 }
 
-export function IntegrationPin({ item, project, device, tools, scale }: {
-  item: AccessPoint; project: Project; device: HomeDevice; tools?: PinTools; scale: number;
+export function IntegrationPin({ item, project, device, tools }: {
+  item: AccessPoint; project: Project; device: HomeDevice; tools?: PinTools;
 }) {
   const lens = device.cameras?.find(c => c.id === item.id);
   const source: PinSource = { deviceId:device.id, pinId:item.id, kind: lens ? 'camera' : 'ap' };
@@ -126,8 +126,8 @@ export function IntegrationPin({ item, project, device, tools, scale }: {
   const pos = item.placement!;
   const label = [item.code, item.name, accessPointLocation(project,item), lens && `kierunek ${lens.direction}°, kąt widzenia ${lens.fov}°`].filter(Boolean).join(' · ');
   const style = { ...markerColors(accessPointRoom(project,item), 'point'), left: pos.x * 100 + '%', top: pos.y * 100 + '%',
-    transform: `translate(-50%, -50%) scale(${1/scale})`, opacity: drag.isDragging ? .4 : 1 };
-  const content = <><Icon name={lens ? 'Cctv' : 'Wifi'} size={15}/><span>{item.code}</span></>;
+    opacity: drag.isDragging ? .4 : 1 };
+  const content = <><Icon name={lens ? 'Cctv' : 'Wifi'} size={15}/><span className="pin-code">{item.code}</span></>;
   const attrs = lens ? { 'data-camera-id':item.id } : { 'data-ap-id':item.id };
   if (!tools) return <span className="circuit-pin" {...attrs} role="img" aria-label={label} style={style}>{content}</span>;
   return <button type="button" className="circuit-pin" {...attrs} style={style} ref={drag.setNodeRef}

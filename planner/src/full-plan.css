@@ -1,5 +1,8 @@
 /* Full-plan workspace. Screen-only colours leave the printable agreement and PDF sources alone. */
 .plan-tone { display:none; }
+.app .plan-sheet :is(.plan-marker,.circuit-pin) {
+  transform:translate(-50%, -50%) scale(calc(var(--pin-compensation,1) * var(--pin-size,1)));
+}
 @media screen {
   :root {
     color-scheme: dark;
@@ -376,6 +379,18 @@
     padding:4px 7px; font-size:11px; border:1px solid;
     cursor:grab; touch-action:none; user-select:none; z-index:2;
   }
+  .app .plan-sheet :is(.circuit-pin,.plan-marker)[data-compact]:not(:has(.frame-mini,.socket-symbols)) {
+    box-sizing:border-box; width:26px; min-width:26px; height:26px; padding:2px;
+  }
+  .app .plan-sheet .plan-marker[data-compact] > svg { display:block; }
+  .app .plan-sheet [data-compact] > .pin-code { display:none; }
+  .app .plan-sheet :is(.circuit-pin,.plan-marker)[data-compact]:is(:hover,:focus-visible) { z-index:5; }
+  .app .plan-sheet [data-compact]:is(:hover,:focus-visible) > .pin-code {
+    display:block; position:absolute; bottom:calc(100% + 6px); left:50%; transform-origin:center bottom;
+    transform:translateX(-50%) scale(calc(1 / var(--pin-size,1)));
+    white-space:nowrap; pointer-events:none; padding:3px 6px; border-radius:5px; font-size:13px;
+    background:var(--surface); color:var(--ink); box-shadow:var(--lift);
+  }
   /* Keep the assigned room colour visible while selecting or simulating a device. */
   .app .plan-sheet :is(.circuit-pin,.plan-marker) {
     box-shadow:0 1px 2px #11181a66, 0 2px 6px #11181a30;
@@ -430,7 +445,7 @@
     .app .functions-scenes :is(.scene-shortcuts,.scene-ideas) { gap:4px; }
     .app .function-panel .circuit-tile, .app .functions-scenes .scene-tile { font-size:10px; padding:11px 1px 5px; }
     .app .circuit-pin { padding:5px; }
-    .app .circuit-pin:not([aria-pressed=true]) > span:not(.frame-mini) { display:none; }
+    .app .circuit-pin:not([aria-pressed=true]) > .pin-code { display:none; }
   }
   .app .function-panel .section-heading h2 { font-size:19px; overflow-wrap:anywhere; }
   .app .function-panel .form-grid { grid-template-columns:minmax(0,1fr); }
