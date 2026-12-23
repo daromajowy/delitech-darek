@@ -127,6 +127,9 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
     doc.setTextColor('#ffffff').text(label, left + w / 2, top + 0.9, { align: 'center' });
   };
   const pageRef = room.planArea ?? roomFloor(p, room)?.plan ?? rows.find((i) => i.pos)?.pos;
+  const walls = (a?.walls ?? []).filter((wall) =>
+    wall.roomId === id && ((!changes && role === 'Elektryk') || rows.some((item) => item.d.wall === wall.id))
+  );
   const pages: FloorPlan[] = [];
   for (const candidate of [pageRef, ...rows.map((i) => i.pos)])
     if (candidate && !pages.some((o) => samePlan(o, candidate))) pages.push(candidate);
@@ -149,7 +152,9 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
     canvas.width = Math.ceil(src.width * w);
     canvas.height = Math.ceil(src.height * h);
     canvas.getContext('2d')!.drawImage(src, -src.width * x0, -src.height * y0);
-    const ratio = Math.min(175 / canvas.width, 96 / canvas.height),
+    // Leave room for the elevation and its device list on the same A4 sheet.
+    const planHeight = walls.length ? 86 : 96;
+    const ratio = Math.min(175 / canvas.width, planHeight / canvas.height),
       width = canvas.width * ratio,
       height = canvas.height * ratio;
     ensure(height + 15);
@@ -169,13 +174,12 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
       if (end) doc.line(x(v.x), yy(v.y), x(end.x), yy(end.y));
       marker(x(v.x), yy(v.y), i.code);
     }
-    y += height + 10;
+    y += height + 8;
     line((p.attachments.find((f) => f.id === ref.documentId)?.name ?? 'Rzut') + ' · str. ' + ref.page, 8);
     for (const m of measures) line([m.label, measure(p, m)].filter(Boolean).join(' · '), 8);
   }
-  for (const w of a?.walls.filter((w) => w.roomId === id) ?? []) {
+  for (const w of walls) {
     const entries = rows.filter((i) => i.d.wall === w.id);
-    if (!entries.length && (changes || role !== 'Elektryk')) continue;
     const scale = Math.min(166 / w.length, 67 / w.height),
       width = scale * w.length,
       height = scale * w.height;
