@@ -2,7 +2,7 @@ Pracownia KNX · Delitech Automatyka
 
 @if ($invitation)
 Masz już dostęp do Pracowni KNX. Ustaw hasło, aby rozpocząć pracę.
-Link jest jednorazowy i ważny przez {{ $minutes }} minut.
+Link jest jednorazowy i ważny przez {{ $invitationHours }} godziny.
 @else
 Aby ustawić nowe hasło, otwórz poniższy link. Możesz go użyć raz w ciągu {{ $minutes }} minut.
 @endif

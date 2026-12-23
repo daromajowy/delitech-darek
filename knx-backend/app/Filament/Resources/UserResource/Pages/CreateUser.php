@@ -23,7 +23,7 @@ class CreateUser extends CreateRecord
     {
         return $schema->components([
             TextInput::make('email')->label('E-mail projektanta')->email()->required()->maxLength(254)
-                ->helperText('Wyślemy jednorazowy link do ustawienia hasła. Zaproszenie daje dostęp do Pracowni KNX jako projektant.'),
+                ->helperText('Wyślemy jednorazowy link do ustawienia hasła. Projektant ma 24 godziny na jego użycie.'),
         ]);
     }
 

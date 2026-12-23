@@ -99,6 +99,13 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        // Share the token slot so every new password link invalidates the previous one.
+        'planner_invitations' => [
+            'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 24 * 60,
+            'throttle' => 60,
+        ],
     ],
 
     /*

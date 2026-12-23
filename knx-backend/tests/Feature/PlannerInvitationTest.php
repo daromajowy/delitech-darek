@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Auth\PlannerLogin;
+use App\Filament\Auth\PlannerRequestPasswordReset;
 use App\Filament\Auth\PlannerResetPassword;
 use App\Filament\Resources\AdministratorResource\Pages\CreateAdministrator;
 use App\Filament\Resources\AdministratorResource\Pages\ListAdministrators;
@@ -68,12 +69,13 @@ class PlannerInvitationTest extends TestCase
         $mail = Mail::sent(PlannerPasswordLink::class)->sole();
         $this->assertTrue($mail->hasTo($user->email));
         $mail->assertHasSubject('Dostęp do Pracowni KNX – ustaw hasło');
-        $mail->assertSeeInText('Link jest jednorazowy i ważny przez 60 minut.');
+        $mail->assertSeeInText('Link jest jednorazowy i ważny przez 24 godziny.');
         $mail->assertSeeInText(route('filament.admin.auth.login'));
 
         Auth::logout();
         $this->flushSession();
         [$link, $fragment] = explode('#', $mail->url, 2);
+        $this->travel(1439)->minutes();
         $this->get($link)->assertOk()->assertSee('Ustaw hasło do Pracowni KNX');
         $password = Str::random(24).'a7';
         Livewire::test(PlannerResetPassword::class)->call('openLink', $fragment)
@@ -150,10 +152,53 @@ class PlannerInvitationTest extends TestCase
 
         Auth::logout();
         Livewire::test(PlannerResetPassword::class)->call('openLink', $old)->assertSet('token', null);
+        $this->travel(86355)->seconds();
         Livewire::test(PlannerResetPassword::class)->call('openLink', $new)->assertSet('email', $user->email);
         $user->setPlannerAccess($admin, false);
         $user->setPlannerAccess($admin, true);
         Livewire::test(PlannerResetPassword::class)->call('openLink', $new)->assertSet('token', null);
+    }
+
+    public function test_manual_invitation_expires_after_one_day_even_if_the_form_is_already_open(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'active' => true]));
+        $user = app(PlannerInvitations::class)->invite('expiry@example.test');
+        $fragment = parse_url(Mail::sent(PlannerPasswordLink::class)->sole()->url, PHP_URL_FRAGMENT);
+        Auth::logout();
+        $this->travel(1439)->minutes();
+        $page = Livewire::test(PlannerResetPassword::class)->call('openLink', $fragment)
+            ->assertSet('email', $user->email);
+        $broker = Filament::getAuthPasswordBroker();
+
+        $this->travel(61)->seconds();
+        $password = Str::random(24).'a7';
+        $page->fillForm(['password' => $password, 'passwordConfirmation' => $password])
+            ->call('resetPassword')->assertNotified('Link jest nieważny lub wygasł. Poproś o nowy.');
+        Livewire::test(PlannerResetPassword::class)->call('openLink', $fragment)->assertSet('token', null);
+
+        $this->assertSame($broker, Filament::getAuthPasswordBroker());
+        $this->assertNotNull($user->refresh()->planner_invited_at);
+        $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_requesting_recovery_replaces_the_invitation_and_expires_after_one_hour(): void
+    {
+        Mail::fake();
+        $this->withoutDefer();
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'active' => true]));
+        $user = app(PlannerInvitations::class)->invite('replace@example.test');
+        Auth::logout();
+        $this->travel(61)->seconds();
+
+        Livewire::test(PlannerRequestPasswordReset::class)->fillForm(['email' => $user->email])->call('request');
+        Mail::assertSent(PlannerPasswordLink::class, 2);
+        [$invite, $reset] = Mail::sent(PlannerPasswordLink::class)->map(fn (PlannerPasswordLink $mail): string => parse_url($mail->url, PHP_URL_FRAGMENT))->values()->all();
+        Livewire::test(PlannerResetPassword::class)->call('openLink', $invite)->assertSet('token', null);
+        Livewire::test(PlannerResetPassword::class)->call('openLink', $reset)->assertSet('email', $user->email);
+
+        $this->travel(61)->minutes();
+        Livewire::test(PlannerResetPassword::class)->call('openLink', $reset)->assertSet('token', null);
     }
 
     public function test_administrators_and_designers_have_separate_tables_and_edit_pages(): void

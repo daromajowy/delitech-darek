@@ -100,17 +100,16 @@ final class PlannerInvitations
             $this->fail('Na stronie testowej wysyłka zaproszeń jest wyłączona.');
         }
 
-        $invitation = $user->planner_invited_at !== null;
-        if ($invitation) {
+        if ($user->planner_invited_at !== null) {
             $user->planner_invited_at = now();
             $user->save();
         }
 
         try {
-            $result = Password::broker('users')->sendResetLink(
+            $result = Password::broker(PlannerPasswordLink::INVITATION_BROKER)->sendResetLink(
                 ['email' => $user->email, 'active' => true, 'role' => 'member'],
-                static function (User $recipient, #[SensitiveParameter] string $token) use ($invitation): void {
-                    $mail = new PlannerPasswordLink($recipient, $token, $invitation);
+                static function (User $recipient, #[SensitiveParameter] string $token): void {
+                    $mail = new PlannerPasswordLink($recipient, $token, invitation: true);
                     $sent = Mail::mailer(app()->isProduction() ? 'sendmail' : 'array')
                         ->to($recipient->getEmailForPasswordReset())->send($mail);
                     if (app()->isProduction() && ! $sent) {

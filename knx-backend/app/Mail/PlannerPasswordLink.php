@@ -14,6 +14,10 @@ use SensitiveParameter;
 
 class PlannerPasswordLink extends Mailable
 {
+    public const INVITATION_BROKER = 'planner_invitations';
+
+    public const INVITATION_PREFIX = 'invitation|';
+
     public readonly string $url;
 
     public function __construct(User $user, #[SensitiveParameter] string $token, public readonly bool $invitation = false)
@@ -24,7 +28,8 @@ class PlannerPasswordLink extends Mailable
         }
 
         // A fragment stays in the browser, outside the web server's access log.
-        $this->url = $form.'#'.Crypt::encryptString($token.'|'.$user->getEmailForPasswordReset());
+        $purpose = $invitation ? self::INVITATION_PREFIX : '';
+        $this->url = $form.'#'.Crypt::encryptString($purpose.$token.'|'.$user->getEmailForPasswordReset());
     }
 
     public function envelope(): Envelope
@@ -40,7 +45,10 @@ class PlannerPasswordLink extends Mailable
     {
         return new Content(
             text: 'password-email',
-            with: ['minutes' => config('auth.passwords.users.expire')],
+            with: [
+                'minutes' => config('auth.passwords.users.expire'),
+                'invitationHours' => intdiv(config('auth.passwords.'.self::INVITATION_BROKER.'.expire'), 60),
+            ],
         );
     }
 }

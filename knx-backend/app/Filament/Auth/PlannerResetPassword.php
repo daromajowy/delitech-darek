@@ -2,6 +2,7 @@
 
 namespace App\Filament\Auth;
 
+use App\Mail\PlannerPasswordLink;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
@@ -15,10 +16,14 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Livewire\Attributes\Locked;
 use SensitiveParameter;
 
 class PlannerResetPassword extends ResetPassword
 {
+    #[Locked]
+    public bool $invitation = false;
+
     public function mount(?string $email = null, #[SensitiveParameter] ?string $token = null): void
     {
         if (Filament::auth()->check()) {
@@ -40,13 +45,19 @@ class PlannerResetPassword extends ResetPassword
             return;
         }
 
+        $invitation = str_starts_with($payload, PlannerPasswordLink::INVITATION_PREFIX);
+        if ($invitation) {
+            $payload = substr($payload, strlen(PlannerPasswordLink::INVITATION_PREFIX));
+        }
         if (! str_contains($payload, '|')) {
             return;
         }
 
         [$token, $email] = explode('|', $payload, 2);
         $user = User::where('email', $email)->where('active', true)->first();
-        if ($user && Password::broker('users')->tokenExists($user, $token)) {
+        $broker = $invitation ? PlannerPasswordLink::INVITATION_BROKER : 'users';
+        if ($user && (! $invitation || $user->role === 'member') && Password::broker($broker)->tokenExists($user, $token)) {
+            $this->invitation = $invitation;
             $this->token = $token;
             $this->form->fill(['email' => $email]);
         }
@@ -96,6 +107,18 @@ class PlannerResetPassword extends ResetPassword
             'passwords.user' => 'Link jest nieważny lub wygasł. Poproś o nowy.',
         ], app()->getLocale());
 
-        return parent::resetPassword();
+        if (! $this->invitation) {
+            return parent::resetPassword();
+        }
+
+        $panel = Filament::getCurrentOrDefaultPanel();
+        $previous = $panel->getAuthPasswordBroker();
+        try {
+            $panel->authPasswordBroker(PlannerPasswordLink::INVITATION_BROKER);
+
+            return parent::resetPassword();
+        } finally {
+            $panel->authPasswordBroker($previous);
+        }
     }
 }
