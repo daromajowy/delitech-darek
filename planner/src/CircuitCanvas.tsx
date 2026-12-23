@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { lightSymbol } from './wall-geometry';
 import { circuitItem } from './plan-removal';
 import { dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import { createPortal } from 'react-dom';
@@ -33,7 +34,8 @@ export function CircuitOverlay({ tools, rooms }: { tools: CircuitTools; rooms: R
 
 export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], plan: FloorPlan,
   sheet: RefObject<HTMLDivElement | null>, ready: boolean, pointer: RefObject<{ last: PointerEvent | null }>,
-  dropOnTrash: (event:DragEndEvent) => boolean) {
+  dropOnTrash: (event:DragEndEvent) => boolean,
+  snap: (point:{x:number;y:number}, owner?:string)=>{x:number;y:number}) {
   function target(event: DragMoveEvent) {
     const { x, y } = dragPosition(event.activatorEvent as PointerEvent, event.delta, pointer.current.last);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -42,7 +44,7 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
     if (roomId) return roomId;
     if (!ready || !sheet.current || !sheet.current.contains(el)) return;
     const position = normalizedDrop(x, y, sheet.current.getBoundingClientRect());
-    if (position) return { ...plan, ...position };
+    if (position) return { ...plan, ...snap(position, event.active.data.current?.circuit?.roomId) };
   }
 
   useDndMonitor({
@@ -76,7 +78,7 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
   function placeAt(x: number, y: number) {
     if (!tools?.placing || !tools.current || !ready || !sheet.current) return;
     const position = normalizedDrop(x, y, sheet.current.getBoundingClientRect());
-    if (position) tools.put(tools.current, { ...plan, ...position });
+    if (position) tools.put(tools.current, { ...plan, ...snap(position, tools.current.roomId) });
   }
 
   function placeByKeyboard() {
@@ -89,8 +91,8 @@ export function useCircuitDrop(tools: CircuitTools | undefined, rooms: Room[], p
   return { placeAt, placeByKeyboard };
 }
 
-export function CircuitPin({ source, wallSet, sockets=[], name, code, position: pos, room, tools, effect }: {
-  source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; effect?: string;
+export function CircuitPin({ source, wallSet, sockets=[], name, code, position: pos, room, tools, effect, light }: {
+  source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; effect?: string; light?: number | null;
 }) {
   const sensor = source.sensor;
   const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
@@ -98,7 +100,11 @@ export function CircuitPin({ source, wallSet, sockets=[], name, code, position: 
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
-  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : <Icon name={icon} size={14}/>}<span className="pin-code">{code}</span>
+  const content = <>{wallSet ? <FrameMini set={wallSet}/> : sockets.length ? <SocketSymbols symbols={sockets}/> : light!==undefined ?
+    <svg data-light={light===null?'ceiling':'sconce'} aria-hidden="true" viewBox="1.5 1.5 21 21" width="14" height="14"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" style={{transform:'rotate('+(light??0)+'deg)'}}>
+      <path d={lightSymbol(light!==null)}/>
+    </svg> : <Icon name={icon} size={14}/>}<span className="pin-code">{code}</span>
     {source.control === 'Floorbox' && <FloorboxInfo/>}</>;
   if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;

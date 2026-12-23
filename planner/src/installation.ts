@@ -8,7 +8,8 @@ export const scopeNames = { knx: 'Sterowanie KNX', integration: 'Integracja', pl
 export type Details = Record<string, string>;
 export type FieldSpec = readonly [key: string, label: string, options?: readonly string[] | number, min?: number];
 export const blank = 'Do ustalenia';
-export const layers = ['KNX', 'Elektryka', 'Sieć', 'AV', 'Ochrona'] as const;
+export const architectureLayer = 'Ściany i sufit';
+export const layers = ['KNX', 'Elektryka', 'Sieć', 'AV', 'Ochrona', architectureLayer] as const;
 export type Layer = typeof layers[number];
 export const scopeOf = (c: Circuit): Scope => c.scope ?? 'knx';
 export const inAutomation = (c: Circuit) => scopeOf(c) !== 'plan';

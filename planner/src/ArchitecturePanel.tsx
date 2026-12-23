@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { fromEnd, type End } from './wall-geometry';
 import { ArrowLeft, Ruler, PanelsTopLeft, FileText, LampCeiling, Layers, Blocks, FileInput, MessagesSquare } from 'lucide-react';
 import { type Project, type FloorPlan, type Room, uid } from './model';
 import { roomFloor, samePlan } from './floors';
@@ -221,7 +222,7 @@ function Workspace({
       edit((p) =>
         mount(p, active.key, {
           wall: wall.id,
-          offset,
+          offset, dimension: active.d.dimension??'A',
           height: h,
           origin: 'Ręcznie',
           check: false,
@@ -463,6 +464,7 @@ function Workspace({
         room={room}
         wall={wallMode ? wall : undefined}
         image={view.image?.canvas}
+        snapPoints={snapping && (mode==='move' || mode==='trade' || mode==='kit')}
         measuring={action} guides={snapping ? view.image?.guides : undefined}
         sheet={view.image?.sheet}
         error={view.error}
@@ -593,7 +595,7 @@ function Workspace({
                 {pointSelect}
                 {active && (
                   <WallControls
-                    key={active.key + wall.id + active.d.offset + '-' + active.height}
+                    key={active.key + wall.id + active.d.dimension + '-' + active.d.offset + '-' + active.height}
                     wall={wall}
                     i={active}
                     edit={edit}
@@ -924,6 +926,7 @@ function WallControls({ wall: w, i, edit, place }: { wall: Wall; i: Item; edit: 
   const assigned = i.d.wall === w.id,
     projectedCm = projected(w, i.pos);
   const [input, change] = useState<number | undefined>(assigned ? i.d.offset : projectedCm);
+  const [from,chooseEnd]=useState<End>(i.d.dimension??'A');
   const [h, set] = useState<number | undefined>(i.height);
   const [reference, ref] = useState(i.d.reference ?? 'Oś ramki'),
     [checked, verify] = useState(i.d.origin === 'Budowa');
@@ -932,11 +935,14 @@ function WallControls({ wall: w, i, edit, place }: { wall: Wall; i: Item; edit: 
     <>
       <p>
         {assigned
-          ? 'Punkt przypisany · ' + (i.d.offset ?? '—') + ' cm od A'
+          ? 'Punkt przypisany · ' + (i.d.offset==null?'—':fromEnd(w.length,i.d.offset,from)) + ' cm od '+from
           : 'Wskaż punkt na ścianie lub wpisz wymiary.'}
       </p>
+      <div className="cad-end">{(['A','B'] as const).map(end=><button type="button" key={end}
+        onClick={()=>chooseEnd(end)} aria-pressed={from===end}>Od {end}</button>)}</div>
       <div className="arch-pair">
-        <NumberField label="Od A (cm)" value={input} max={w.length} update={change} />
+        <NumberField key={from} label={'Od '+from+' (cm)'} value={input==null?undefined:fromEnd(w.length,input,from)}
+          max={w.length} update={n=>change(n==null?undefined:fromEnd(w.length,n,from))} />
         <NumberField label="H od posadzki (cm)" value={h} integer max={i.pt ? 500 : 10000} update={set} />
       </div>
       <label>
@@ -950,12 +956,12 @@ function WallControls({ wall: w, i, edit, place }: { wall: Wall; i: Item; edit: 
       {h != null && h > w.height && <p role="alert">H przekracza wysokość ściany.</p>}
       <button
         className="primary"
-        disabled={h == null || input == null || input > w.length || h > w.height}
+        disabled={h == null || input == null || input < 0 || input > w.length || h > w.height}
         onClick={() =>
           edit((p) =>
             mount(p, i.key, {
               wall: w.id,
-              offset: input,
+              offset: input, dimension: from,
               height: h,
               reference,
               origin: checked ? 'Budowa' : input === projectedCm ? 'Z rzutu' : 'Ręcznie',

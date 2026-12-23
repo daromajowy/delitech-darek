@@ -32,3 +32,33 @@
   .app .measure-strip.wall-strip label { display:grid; gap:2px; font-size:11px }
   .app .measure-strip.wall-strip input:not([type=checkbox]) { min-width:0; width:100% }
 }
+
+.app .wall-strip button.outline[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--soft)}
+.app .wall-strip [role=alert] {color:var(--warning,#d99538)}
+.app .segment-preview {pointer-events:none}
+.app .segment-grip {cursor:ew-resize;pointer-events:all;touch-action:none;fill:#48d7d1;stroke:#122e33}
+.app .wall-mark {stroke:#56c5c6;opacity:.85;stroke-linecap:round;pointer-events:none}
+:root[data-planner-theme=light] .app .wall-mark {stroke:#097984}
+.app .wall-strip {flex-wrap:wrap}
+
+.app .measure-strip.point-measure {flex-wrap:wrap}
+.app .point-measure input[type=number] {width:86px}
+.app .point-measure select {min-height:32px; max-width:200px; font-size:12px}
+.app .cad-end {display:inline-flex; gap:3px; align-items:center}
+.app .cad-end button {background:var(--tile);color:var(--ink);border-radius:5px;padding:4px 8px;white-space:nowrap}
+.app .cad-end button[aria-pressed=true] {background:var(--lime);color:#182007}
+.app .cad-distance {pointer-events:none;color:#b9e6ef}
+:root[data-planner-theme=light] .app .cad-distance {color:#185670}
+.app .cad-distance[data-preview=true] {color:var(--accent)}
+.app .cad-value {font:500 11px system-ui;outline:0}
+.app .cad-distance[data-preview=false] .cad-value {pointer-events:all;cursor:pointer}
+.app .cad-value rect {fill:var(--surface);stroke:currentColor;stroke-width:.7}
+.app .cad-value text {fill:currentColor}
+.app .cad-value:is(:hover,:focus-visible) rect {stroke:var(--accent);stroke-width:2}
+.app .plan-canvas.placing .cad-value {pointer-events:none!important}
+.app .plan-sheet .circuit-pin > svg[data-light] {flex:none;overflow:visible}
+@media(max-width:680px){
+  .app .point-measure select {max-width:160px}
+  .app .point-measure input[type=number] {width:74px}
+}
+.app .cad-value .cad-height {font:italic 10px system-ui;paint-order:stroke;stroke:var(--surface);stroke-width:2px}

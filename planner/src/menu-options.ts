@@ -22,6 +22,7 @@ export type MenuActions = {
   edit:(fn:(p:Project)=>void)=>void;
   navigate:(to:MenuDestination)=>void;
   drawing:(tab:string,room:string,wall?:string,item?:string)=>void;
+  dimension?:(key:string)=>void;
 };
 
 const option=(label:string, icon:string, run:()=>void, detail?:string):MenuItem=>({label,icon,run,detail});
@@ -133,6 +134,7 @@ export function menuFor(ctx:MenuActions,hit:MenuHit):MenuPage | undefined {
   function finish(title:string,row:Item,del:MenuItem[]):MenuPage {
     const owner=row.room;
     if (owner && (!row.layers.length || row.layers.some(l=>visible.includes(l)))) {
+      if (ctx.dimension && row.pos && !row.node) options.push(option(row.d.dimension?'Edytuj wymiar':'Wymiar od ściany','Ruler',()=>ctx.dimension?.(row.key)));
       if (!isSocketBox(row.c)) options.push(option('Montaż na ścianie','Ruler',()=>drawing('Ściany',owner.id,row.d.wall,row.key)));
       options.push(list('Pomieszczenie','DoorOpen',()=>roomMenu(ctx,owner)));
     }

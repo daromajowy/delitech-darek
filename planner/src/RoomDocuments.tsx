@@ -1,3 +1,4 @@
+import { fromEnd } from './wall-geometry';
 import { useState } from 'react';
 import { items, type Item, type Wall } from './architecture';
 import { measure } from './architecture-geometry';
@@ -24,7 +25,7 @@ function Elevation({ wall, points }: { wall: Wall; points: Item[] }) {
         if (i.height == null || i.height > wall.height || i.d.offset == null) return null;
         const x = left + i.d.offset * scale, y = 136 - i.height * scale;
         return <g key={i.key} data-menu-id={i.c?.id ?? i.key} data-pin={i.index}>
-          <path d={'M'+left+' '+y+'H'+x+'V136'} stroke="var(--muted)" strokeDasharray="3 3" fill="none"/>
+          <path d={'M'+(i.d.dimension==='B'?left+width:left)+' '+y+'H'+x+'V136'} stroke="var(--muted)" strokeDasharray="3 3" fill="none"/>
           <circle cx={x} cy={y} r={8} fill="var(--accent)"><title>{i.code} · {i.name}</title></circle>
           <text x={x} y={y + 3.2} fontSize={index >= 99 ? 7 : 9} textAnchor="middle" fill="var(--surface)">{index + 1}</text>
         </g>;
@@ -32,7 +33,7 @@ function Elevation({ wall, points }: { wall: Wall; points: Item[] }) {
     </svg>
     {points.map((i, index) => <div key={i.key} data-menu-id={i.c?.id ?? i.key} data-pin={i.index} className="mount-row">
       <span><b>{index + 1}</b>{i.code} · {i.name}</span>
-      <span>{i.d.offset == null ? 'Brak odległości' : 'A + ' + i.d.offset + ' cm'} · {i.height == null ? 'Brak wysokości' : 'H ' + i.height + ' cm'}</span>
+      <span>{i.d.offset == null ? 'Brak odległości' : (i.d.dimension??'A')+' + ' + fromEnd(wall.length,i.d.offset,i.d.dimension??'A') + ' cm'} · {i.height == null ? 'Brak wysokości' : 'H ' + i.height + ' cm'}</span>
       {(i.d.check || (i.height != null && i.height > wall.height)) && <small>Sprawdź położenie</small>}
     </div>)}
   </figure>;

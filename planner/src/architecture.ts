@@ -9,6 +9,7 @@ import {
   type Project,
   type Room,
 } from './model';
+import { clockwiseVertices } from './room-geometry';
 import { boxSummary } from './box-modules';
 import { circuitCodes } from './circuit-plan';
 import { layersOf, pinCode, pins, scopeNames, scopeOf, type Layer } from './installation';
@@ -34,6 +35,8 @@ export type Detail = {
   key: string;
   wall?: string;
   offset?: number;
+  dimension?: 'A' | 'B';
+  boundary?: string;
   height?: number;
   origin?: string;
   reference?: string;
@@ -270,6 +273,10 @@ export function mount(p: Project, key: string, change: Partial<Detail>) {
   const row = items(p).find((r) => r.key === key);
   if (!row) return;
   const d = Object.assign(detail(p, key), change);
+  if ('wall' in change && !change.boundary) {
+    delete d.boundary;
+    if (!d.wall) delete d.dimension;
+  }
   if ('height' in change) {
     if (row.pt) row.pt.height = change.height ?? null;
     if (row.c && !row.index) {
@@ -306,7 +313,10 @@ export function reverseWall(p: Project, id: string) {
     w = a.walls.find((w) => w.id === id);
   if (!w) return;
   if (w.axis) [w.axis.a, w.axis.b] = [w.axis.b, w.axis.a];
-  for (const d of a.details) if (d.wall === id && d.offset != null) d.offset = cm(w.length - d.offset);
+  for (const d of a.details) if (d.wall === id && d.offset != null) {
+    d.offset = cm(w.length - d.offset);
+    if (d.dimension) d.dimension = d.dimension === 'A' ? 'B' : 'A';
+  }
 }
 // Extra light positions have numbered suffixes. When one disappears its successor
 // inherits the label, while its own measurements and questions follow it.
@@ -333,6 +343,24 @@ export function removePinDetails(p: Project, id: string, pin: number) {
       if (!Object.keys(c.details).length) delete c.details;
     }
   }
+}
+
+function boundaryAxis(p:Project, item:Item) {
+  const area=item.room.planArea;
+  if (!area || !item.d.boundary || !samePlan(item.pos,area)) return;
+  const scale=knownScale(p,area), vertices=clockwiseVertices(area);
+  const index=Number(item.d.boundary.slice(5));
+  const a=vertices[index], b=vertices[(index+1)%vertices.length];
+  if (!scale || !a || !b) return;
+  return {...scale,a,b,length:cm(distance(scale,a,b)*unit(scale))};
+}
+
+function detachDimension(d:Detail) {
+  delete d.wall;
+  delete d.boundary;
+  delete d.dimension;
+  delete d.offset;
+  delete d.origin;
 }
 
 export function reconcile(before: Project, p: Project) {
@@ -364,7 +392,23 @@ export function reconcile(before: Project, p: Project) {
     if (d.wall && !w) {
       delete d.wall;
       delete d.offset;
+      delete d.dimension;
       d.check = true;
+    }
+    if (d.boundary && prev && prev.room.id!==item.room.id) detachDimension(d);
+    if (!d.wall && !d.boundary) delete d.dimension;
+    // Keep an on-plan dimension in sync with a drag. A site measurement is never silently overwritten.
+    if (d.dimension && (item.pos || prev?.pos)) {
+      const axis=w?.axis ? {...w.axis,length:w.length} : boundaryAxis(p,item);
+      if (axis && item.pos && samePlan(axis,item.pos)) {
+        const station=distance(axis,axis.a,item.pos);
+        const ratio=station/distance(axis,axis.a,axis.b);
+        const onLine=ratio<=1.000001 && distance(axis,item.pos,interpolate(axis.a,axis.b,ratio))<.001;
+        if (d.origin==='Budowa') {
+          if (!onLine || cm(axis.length*ratio)!==d.offset) d.check=true;
+        } else if (onLine) d.offset=Math.min(axis.length,cm(axis.length*ratio));
+        else detachDimension(d);
+      } else if (d.boundary || (w?.axis && d.origin!=='Budowa')) detachDimension(d);
     }
     if (w && item.height != null && item.height > w.height) d.check = true;
     if (
@@ -419,11 +463,13 @@ export function reconcile(before: Project, p: Project) {
 export const noteFor = (p: Project, i: Item) => {
   const w = p.architecture?.walls.find((w) => w.id === i.d.wall);
   const f = p.architecture?.fixtures.find((f) => f.id === i.d.fixtureId);
+  const length = w?.length ?? boundaryAxis(p,i)?.length;
   const led = i.node?.end && i.pos && knownScale(p, i.pos);
   const linked = i.node?.target && p.rooms.flatMap((r) => r.circuits).find((c) => c.id === i.node?.target);
   return [
     w && w.name,
-    i.d.offset != null && 'od początku ' + i.d.offset + ' cm',
+    i.d.offset != null && (i.d.dimension === 'B' && length
+      ? 'od B ' + cm(length-i.d.offset) + ' cm' : 'od A ' + i.d.offset + ' cm'),
     i.height != null ? 'H ' + i.height + ' cm' : 'H do ustalenia',
     i.d.reference,
     i.d.origin,

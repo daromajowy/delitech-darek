@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { fromEnd, type End } from './wall-geometry';
 import { useWallTarget } from './WallPicker';
 import { Icon } from './components';
 import { items, mount, knownScale, type Edit, type Item } from './architecture';
@@ -18,7 +19,7 @@ export function MountingFields({ project, edit, target, pin = 0 }: Props) {
   return <details className="mounting-fields" key={target}>
     <summary>
       <Icon name="Ruler" size={16}/>Montaż
-      <small>{[wall?.name, item.d.offset != null && item.d.offset + ' cm', item.height != null ? 'H ' + item.height + ' cm' : !wall && 'Wysokość i ściana'].filter(Boolean).join(' · ')}</small>
+      <small>{[wall?.name, wall && item.d.offset != null && 'od '+(item.d.dimension??'A')+' '+fromEnd(wall.length,item.d.offset,item.d.dimension??'A') + ' cm', item.height != null ? 'H ' + item.height + ' cm' : !wall && 'Wysokość i ściana'].filter(Boolean).join(' · ')}</small>
       <Icon name="ChevronDown" size={15}/>
     </summary>
     {rows.length > 1 && <label>Znacznik na rzucie
@@ -26,7 +27,7 @@ export function MountingFields({ project, edit, target, pin = 0 }: Props) {
         {rows.map(i => <option value={i.key} key={i.key}>{i.code} · {i.name}</option>)}
       </select>
     </label>}
-    <MountForm key={[item.key, item.room.id, item.d.wall, item.d.offset, item.height, item.pos?.x, item.pos?.y].join('/')}
+    <MountForm key={[item.key, item.room.id, item.d.wall, item.d.dimension, item.d.offset, item.height, item.pos?.x, item.pos?.y].join('/')}
       project={project} item={item} edit={edit}/>
   </details>;
 }
@@ -54,7 +55,8 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
   const nearest = sides.filter(s => s.gap != null).sort((a,b) => a.gap! - b.gap!)[0];
   const [choice, choose] = useState(d.wall ?? '');
   const side = sides.find(s => s.id === choice);
-  const [distance, setDistance] = useState(String(d.offset ?? ''));
+  const [from,chooseEnd]=useState<End>(d.dimension??'A');
+  const [distance, setDistance] = useState(String(side && d.offset!=null ? fromEnd(side.length,d.offset,from) : ''));
   const [height, setHeight] = useState(String(item.height ?? ''));
   const [wallH, setWallH] = useState(String(sides.find(s => s.wall)?.wall?.height ?? 270));
   const [checked, verify] = useState(d.origin === 'Budowa');
@@ -68,14 +70,17 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
     (side && height !== '' && distance !== '' && wallHeight > 0 && wallHeight <= 10000));
   const changeSide = (id: string) => {
     choose(id);
-    setDistance(String((id === d.wall ? d.offset : sides.find(s => s.id === id)?.offset) ?? ''));
+    const next=sides.find(s=>s.id===id);
+    const offset=id===d.wall ? d.offset : next?.offset;
+    setDistance(String(next && offset!=null ? fromEnd(next.length,offset,from) : ''));
     verify(id === d.wall && d.origin === 'Budowa');
   };
   const form = useWallTarget({
     roomId: item.room.id, selected: choice, sides,
     pick(id, offset) {
       changeSide(id);
-      if (offset != null) { setDistance(String(offset)); verify(false); }
+      const selected=sides.find(s=>s.id===id);
+      if (offset!=null && selected) {setDistance(String(fromEnd(selected.length,offset,from))); verify(false);}
       done(false);
     },
   });
@@ -84,11 +89,11 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
     if (side) {
       const id = uid();
       edit(p => assignMount(p, item, side, {
-        id, height: Number(height), wallHeight, length: side.length, offset: Number(distance), checked,
+        id, height: Number(height), wallHeight, length: side.length, offset: fromEnd(side.length,Number(distance),from), from, checked,
       }));
     } else {
       edit(p => mount(p, item.key, { height: height === '' ? undefined : Number(height),
-        wall: undefined, offset: undefined, origin: undefined, check: false }));
+        ...(d.boundary ? {} : {wall: undefined, offset: undefined, origin: undefined, check: false}) }));
     }
     done(true);
   }
@@ -107,8 +112,10 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
     {side && <>
       <SidePlan project={project} side={side} item={item}/>
       {side.wall && <small>{side.length} × {side.wall.height} cm · szerokość i wysokość ściany</small>}
+      <div className="cad-end">{(['A','B'] as const).map(end=><button type="button" key={end} aria-pressed={from===end}
+        onClick={()=>{if(from!==end && distance!=='')setDistance(String(fromEnd(side.length,Number(distance),'B')));chooseEnd(end);}}>Od {end}</button>)}</div>
       <div className="mount-distances">
-        <label>Od narożnika A (cm)
+        <label>Od narożnika {from} (cm)
           <input type="number" step={0.1} min={0} max={side.length} value={distance} onChange={e => setDistance(e.target.value)}/>
         </label>
         {!side.wall && <label>Wysokość ściany (cm)
@@ -116,14 +123,14 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
         </label>}
       </div>
       <label className="mount-check"><input type="checkbox" checked={checked} onChange={e => verify(e.target.checked)}/>Sprawdzono na budowie</label>
-      <small>{item.c?.offPlan ? 'Punkt pozostanie poza rzutem.' : side.wall?.axis || !side.wall ? 'Zastosowanie przesunie znacznik na ścianę.' : 'Ściana bez osi na rzucie.'} Odległość liczymy od lewej, patrząc z pokoju.</small>
+      <small>{item.c?.offPlan ? 'Punkt pozostanie poza rzutem.' : side.wall?.axis || !side.wall ? 'Zastosowanie przesunie znacznik na ścianę.' : 'Ściana bez osi na rzucie.'} Odległość od końca {from}.</small>
     </>}
     {!sides.length && <small>Zaznacz obrys pokoju i ustaw skalę na tej samej stronie PDF w kroku 01.</small>}
     {d.check && <small role="alert">Sprawdź położenie po zmianie projektu.</small>}
     {invalidHeight ? <small role="alert">Podaj pełne centymetry od 0 do {maxH}.</small> :
       badOffset ? <small role="alert">Wpisz odległość od 0 do {side?.length} cm.</small> :
       tooHigh ? <small role="alert">Punkt jest wyżej niż ściana.</small> :
-      side && !ready && <small>Uzupełnij wysokości i odległość od A.</small>}
+      side && !ready && <small>Uzupełnij wysokości i odległość od {from}.</small>}
     <button className="outline" type="button" disabled={!ready} onClick={apply}>
       <Icon name="Check" size={15}/>{saved ? 'Zastosowano' : !choice && d.wall ? 'Odłącz od ściany' : 'Zastosuj montaż'}
     </button>

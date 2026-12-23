@@ -9,6 +9,7 @@ type Popup = {x:number; y:number; source:HTMLElement; pages:MenuPage[]};
 
 function locate(node:Element, x:number, y:number, ctx:MenuActions) {
   const board=node.closest('.plan-canvas');
+  if (!board) ctx={...ctx,dimension:undefined};
   if (board?.classList.contains('placing') || node.closest('.arch-board.aiming')) return;
   let owner=node.closest<HTMLElement>(targets);
   // In the scene preview a passive marker has pointer-events:none. Keep the

@@ -5,6 +5,7 @@ import { targets, type FloorPlan, type Project } from './model';
 import { roomFloor, samePlan } from './floors';
 import { items, noteFor, type Item } from './architecture';
 import { renderSheet } from './architecture-pdf';
+import { fromEnd } from './wall-geometry';
 import { measure } from './architecture-geometry';
 import { concerns } from './architecture-sets';
 import { commandsOf } from './key-commands';
@@ -197,11 +198,13 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
           top = y + height - i.height * scale;
         doc.setDrawColor('#829798').setLineWidth(0.16);
         doc.line(x, top, x, y + height);
-        doc.line(20, top, x, top);
+        const start=i.d.dimension==='B' ? 20+width : 20;
+        const distance=fromEnd(w.length,i.d.offset,i.d.dimension??'A');
+        doc.line(start, top, x, top);
         font(7);
-        const labelSpace = doc.getTextWidth(i.d.offset + ' cm') + Math.max(9, doc.getTextWidth(i.code) + 3) + 3;
-        if (i.d.offset * scale > labelSpace) {
-          doc.text(i.d.offset + ' cm', 20 + (x - 20) / 2, top - 1.6, { align: 'center' });
+        const labelSpace = doc.getTextWidth(distance + ' cm') + Math.max(9, doc.getTextWidth(i.code) + 3) + 3;
+        if (distance * scale > labelSpace) {
+          doc.text(distance + ' cm', (start + x) / 2, top - 1.6, { align: 'center' });
         }
         if (i.height * scale > 14) {
           font(7);
@@ -210,7 +213,7 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
         marker(x, top, i.code);
       }
     y += height + 6;
-    line('A   –   B' + '    ·    od lewej krawędzi', 8);
+    line('A po lewej   ·   B po prawej', 8);
   }
   const labels = new Map(targets(p).map((t) => [t.id, t.label]));
   for (const i of rows) {

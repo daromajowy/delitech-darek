@@ -155,12 +155,19 @@ final class ArchitecturePayload
                         self::check(isset($keys[$v['key']]));
                         break;
                     case 'details':
-                        self::fields($v, 'key', 'wall offset height origin reference phase previous family finish parts floor depth cover opening inserts fixtureId angle note check xCm yCm');
+                        self::fields($v, 'key', 'wall offset dimension boundary height origin reference phase previous family finish parts floor depth cover opening inserts fixtureId angle note check xCm yCm');
                         self::check(isset($keys[$v['key']]) && ! isset($details[$v['key']]));
                         $details[$v['key']] = true;
                         if (isset($v['wall'])) {
                             $w = $walls[$v['wall']] ?? null;
                             self::check($w && (! $keys[$v['key']] || $keys[$v['key']] === $w['roomId']) && ($v['offset'] ?? 0) <= $w['length']);
+                        }
+                        if (isset($v['dimension'])) {
+                            self::check(in_array($v['dimension'], ['A', 'B'], true) && isset($v['offset']));
+                            self::check(isset($v['wall']) !== isset($v['boundary']));
+                        }
+                        if (isset($v['boundary'])) {
+                            self::check(isset($v['dimension']) && preg_match('/^edge:(0|[1-9][0-9]{0,2})$/D', $v['boundary']) === 1);
                         }
                         if (isset($v['fixtureId'])) {
                             self::check(isset($fixtures[$v['fixtureId']]));

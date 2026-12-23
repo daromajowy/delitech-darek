@@ -1,17 +1,20 @@
 import { usePlanLayers } from './LayerContext';
 import { Overlay, Segment } from './ArchitectureDrawing';
-import { knownScale } from './architecture';
+import { items, knownScale } from './architecture';
+import { closestLine, isLine, lightAngle, snapDevice } from './wall-geometry';
+import { DimensionStrip, Dimensions } from './Dimensions';
+import { WallStrip } from './WallStrip';
 import { roomSides } from './mounting';
-import { WallEdges, WallStrip, useWallEditor, type Edge } from './WallPicker';
+import { WallEdges, useDimension, useWallEditor, type Edge } from './WallPicker';
 import { PlanMeasure, type MeasureMode } from './PlanMeasure';
-import { isRoute, layerOf, layersOf, pinCode, pins, type Layer } from './installation';
+import { architectureLayer, isRoute, layerOf, layersOf, pinCode, pins, type Layer } from './installation';
 import { circuitCodes } from './circuit-plan';
 import type { ControlChoice } from './control-palette';
 import { IntegrationPin, type PinTools } from './AccessPoints';
 import { integrationPins, accessPointRoom, type PinSource } from './access-points';
 import { CameraField } from './CameraField';
 import { pointIcon } from './detector-config';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
@@ -201,7 +204,8 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
   function controlPosition(x:number, y:number) {
     if (readOnly || !page || !sheetReady || !sheet.current || !container.current) return;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !sheet.current.contains(document.elementFromPoint(x,y))) return;
-    return normalizedDrop(x,y,sheet.current.getBoundingClientRect());
+    const pos=normalizedDrop(x,y,sheet.current.getBoundingClientRect());
+    return pos && snapPosition(pos);
   }
   function place(id: string, x: number, y: number) {
     const position = controlPosition(x,y);
@@ -288,7 +292,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
   function dropIntegrationPin(source: PinSource, x: number, y: number) {
     const hit = Number.isFinite(x) && Number.isFinite(y) && sheet.current?.contains(document.elementFromPoint(x,y));
     const pos = hit && sheet.current && sheetReady && samePlan(floor?.plan, plan) && normalizedDrop(x,y,sheet.current.getBoundingClientRect());
-    pinTools?.put(source, pos ? { ...plan, ...pos } : undefined);
+    pinTools?.put(source, pos ? { ...plan, ...snapPosition(pos) } : undefined);
   }
   const plan = { documentId: docId, page: pageNumber };
   const pinOwner = pinTools?.active && project.homeDevices?.find(d => d.id === pinTools.editor);
@@ -382,26 +386,58 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
     paintedSheet.current?.docId===docId && paintedSheet.current?.pageNumber===pageNumber ? page ?? undefined : undefined,
     canvas,plan,project,markedRooms,roomId,measuring);
   useEdgePan(drawing && sheetReady && !dragging && !positioning && scale>fit*1.001,transform,sheet,pointer);
-  const edgeRoom = openTools ? roomId : wallEditor?.roomId;
-  const edges: Edge[] = !sheetReady || aiming || reviewMode || previewScene || (!openTools && !wallEditor) ? [] :
-    markedRooms.filter(r => openTools || r.id === edgeRoom)
-      .sort((a,b) => Number(a.id === edgeRoom) - Number(b.id === edgeRoom))
-      .flatMap(r => (openTools ? roomSides(project, r) : wallEditor!.sides)
-        .filter(s => s.a && s.b && (!s.wall || samePlan(s.wall.axis, plan)))
-        .map(side => ({room:r, side})));
-  const selectedWall = edges.find(({room:r,side}) => r.id === edgeRoom && (openTools
-    ? pickedWall?.room.id === r.id && samePlan(pickedWall.room.planArea,plan)
-      && pickedWall.side.a?.x === side.a?.x && pickedWall.side.a?.y === side.a?.y
-      && pickedWall.side.b?.x === side.b?.x && pickedWall.side.b?.y === side.b?.y
-    : side.id === wallEditor?.selected));
+  const architectureOn=visibleLayers.includes(architectureLayer) && !reviewMode;
+  const pageSheet={...plan,width:pageWidth,height:pageHeight};
+  const outlines=useMemo(()=>project.rooms.filter(r=>samePlan(r.planArea,plan) && floorRooms.has(r.id))
+    .map(room=>({room,lines:roomSides(project,room).filter(isLine)})),[project,docId,pageNumber,floor?.id]);
+  const walls=outlines.flatMap(({room,lines})=>lines.filter(side=>side.wall).map(side=>({room,side})));
+  const [dimension,selectDimension]=useDimension();
+  const drawn=useMemo(()=>architectureOn && (dimension || project.architecture?.details.some(d=>d.dimension)) ?
+    items(project).filter(row=>samePlan(row.pos,plan) && row.layers.some(show) && floorRooms.has(row.room.id) &&
+      (!row.c || (codes && (!dropControl || row.c.wallSet)))) : [],
+    [project,dimension,architectureOn,docId,pageNumber,visibleLayers,floor?.id,!!codes,!!dropControl]);
+  const editing=dimension && drawn.find(i=>i.key===dimension.key);
+  useEffect(()=>{
+    if (dimension && (!architectureOn || aiming || !editing)) selectDimension();
+    if (dimension || !architectureOn) pickWall(undefined);
+  },[dimension,architectureOn,aiming,editing?.key]);
+  function snapHit(pos:PlanVertex,owner?:string) {
+    const event=pointer.current.last, rect=sheet.current?.getBoundingClientRect();
+    if (!architectureOn || !snapping || event?.altKey || !rect) return;
+    return snapDevice(outlines,pos,rect,owner??roomId,event?.pointerType==='touch');
+  }
+  function snapPosition(pos:PlanVertex,owner?:string) {
+    return snapHit(pos,owner)?.pos??pos;
+  }
+  function pointCursor(pos:PlanVertex) {
+    const hit=snapHit(pos,circuits?.current?.roomId);
+    if (hit) return {point:hit.pos,hint:hit.line.wall?'Ściana':'Granica',guides:[{a:hit.line.a,b:hit.line.b,source:'Ściana' as const}]};
+  }
+  const available=editing ? roomSides(project,editing.room,editing.pos,true).filter(isLine).filter(s=>s.length>0) : [];
+  const chosen=editing && (available.find(s=>s.id===(dimension?.side??editing.d.wall??editing.d.boundary)) ??
+    closestLine(available,editing.pos!,pageSheet)?.line);
+  const edgeRoom=editing?.room.id ?? (openTools ? roomId : wallEditor?.roomId);
+  const edges:Edge[]=!sheetReady || aiming || !architectureOn || previewScene ? [] :
+    outlines.flatMap(({room,lines})=>(editing ? available : lines).filter(side=>editing ? room.id===edgeRoom :
+      openTools || !!side.wall || (room.id===edgeRoom && wallEditor?.sides.some(s=>s.id===side.id)))
+      .map(side=>({room,side})))
+    .sort((a,b)=>Number(!!a.side.wall)-Number(!!b.side.wall) || Number(a.room.id===edgeRoom)-Number(b.room.id===edgeRoom));
+  const selectedWall=edges.find(({room:r,side})=>r.id===edgeRoom && (editing
+    ? side.id===chosen?.id : openTools
+    ? pickedWall?.room.id===r.id && samePlan(pickedWall.room.planArea,plan) && pickedWall.side.id===side.id
+    : side.id===wallEditor?.selected));
   function pickEdge(edge: Edge, offset?: number) {
-    if (!openTools) return wallEditor?.pick(edge.side.id,offset);
+    if (editing) return selectDimension({key:editing.key,side:edge.side.id});
+    if (!openTools) {
+      if (edge.room.id===wallEditor?.roomId) wallEditor.pick(edge.side.id,offset);
+      return;
+    }
     if (edge.room.id !== roomId) selectRoom?.(edge.room.id);
     pickWall(edge);
   }
   const circuitRooms = codes ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
   const assignedPage = samePlan(room?.planArea ?? floor?.plan, plan);
-  const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer, trash.drop);
+  const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer, trash.drop,snapPosition);
   // A new execution recentres even when it repeats the same scene after a manual pan.
   const cameraKey = [docId, pageNumber, activeFocus?.revision ?? '', initialX, initialY, initialScale].join('|');
   useEffect(() => {
@@ -535,9 +571,12 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
     {selectFloor ? <div className="plan-controls">
       <div className="plan-file-row">{fileControls}</div>
       {drawingTools}
-      {!expanded && !measuring && !selectedWall && roomCheck}
-      {openTools && selectedWall && <WallStrip key={selectedWall.room.id+selectedWall.side.id}
-        edge={selectedWall} project={project} edit={edit} sheet={{...plan,width:pageWidth,height:pageHeight}}
+      {!expanded && !measuring && !selectedWall && !editing && roomCheck}
+      {editing && sheetReady && <DimensionStrip key={editing.key+'-'+chosen?.id} side={chosen} sides={available} row={editing}
+        edit={edit} sheet={pageSheet} zoom={scale} svg={sheet.current?.querySelector<SVGSVGElement>('.room-shapes')??null}/>}
+      {openTools && selectedWall && !editing && <WallStrip key={selectedWall.room.id+selectedWall.side.id}
+        edge={selectedWall} project={project} edit={edit} sheet={pageSheet} saved={side=>pickWall({room:selectedWall.room,side})}
+        zoom={scale} svg={sheet.current?.querySelector<SVGSVGElement>('.room-shapes')??null}
         close={()=>pickWall(undefined)} show={id=>{setExpanded(false);openTools(id);}}/>}
       {measuring && sheetReady && <PlanMeasure snapping={snapping} toggleSnap={() => setSnapping(v => !v)} key={mode + vertices.length} mode={mode} points={vertices} project={project} edit={edit} room={room}
         page={{ ...plan, width: pageWidth, height: pageHeight }} reset={() => drawingMode(mode)} close={() => drawingMode('pan')}/>}
@@ -561,7 +600,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
         initialScale={initialScale}
         initialPositionX={initialX}
         initialPositionY={initialY}
-        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle"], velocityDisabled: true }}
+        panning={{ disabled: dragging || positioning || mode !== "pan", excluded: ["plan-marker", "circuit-pin", "camera-handle", "segment-grip", "cad-value"], velocityDisabled: true }}
         onPanningStart={({ state }) => {
           panGesture.current = { x: state.positionX, y: state.positionY, moved: false };
         }}
@@ -577,7 +616,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
           <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }}
             onClickCapture={e => {
               if (mode === 'pan' && !positioning) {
-                if (pickedWall && !panGesture.current.moved && !(e.target as Element).closest('.wall-hit')) pickWall(undefined);
+                if (pickedWall && !panGesture.current.moved && !(e.target as Element).closest('.wall-hit,.segment-grip,.cad-value')) pickWall(undefined);
                 return;
               }
               e.stopPropagation();
@@ -603,7 +642,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
               else if (drawing) markRoom(x, y, pointer.current.last?.pointerType === 'touch',e.altKey);
             }}>
             <canvas ref={canvas} data-plan-tone={sheetReady ? appearance.tone : undefined} role="img" aria-label={`Rzut PDF, strona ${pageNumber}`} style={{ width: pageWidth, height: pageHeight }}/>
-            {project.architecture && !reviewMode && !previewScene && <Overlay p={project} page={{documentId:docId,page:pageNumber}} zoom={scale}/>}
+            {project.architecture && !reviewMode && !previewScene && <Overlay p={project} page={{documentId:docId,page:pageNumber}} zoom={scale} showCeiling={architectureOn}/>}
             <svg className="room-shapes" width={pageWidth} height={pageHeight} viewBox={`0 0 ${pageWidth} ${pageHeight}`}>
               {markedRooms.map(r => <polygon key={r.id} data-room-id={r.id} data-drop-active={circuits?.hover === r.id} data-affected={reviewMode || previewScene ? litRooms.has(r.id) : undefined} className={`room-outline ${r.id === roomId ? 'selected' : ''}`} points={svgPoints(roomVertices(r.planArea!))} vectorEffect={focusRoom ? undefined : 'non-scaling-stroke'}
                 role={reviewMode && !selectRoom ? 'img' : 'button'} aria-label={[`Pomieszczenie ${r.name} na rzucie`, ...(activeFocus?.roomEffects?.[r.id] ?? [])].join('. ')} aria-pressed={reviewMode && !selectRoom ? undefined : r.id === roomId} tabIndex={selectRoom && mode === 'pan' ? 0 : -1} style={{ ...roomColorStyle(r), ...(focusRoom ? { strokeWidth: (r.id === roomId ? 1.5 : 1) / scale } : {}), pointerEvents: mode === 'pan' && selectRoom ? 'visiblePainted' : 'none' }}
@@ -614,8 +653,13 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
                 onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+              {architectureOn && walls.map(({side})=><line key={'wall-'+side.id} data-built-wall={side.id} className="wall-mark"
+                x1={side.a.x*pageWidth} y1={side.a.y*pageHeight} x2={side.b.x*pageWidth} y2={side.b.y*pageHeight}
+                strokeWidth={3/scale}/>)}
               {!!edges.length && <WallEdges edges={edges} selected={selectedWall} width={pageWidth} height={pageHeight}
                 zoom={scale} lastPointer={()=>pointer.current.last} moved={()=>panGesture.current.moved} pick={pickEdge}/>}
+              {architectureOn && !previewScene && !project.architecture?.hidden?.includes('Wymiary') && <Dimensions project={project}
+                rows={drawn} sheet={pageSheet} zoom={scale} skip={editing?.key}/>}
             </svg>
             {codes && !dropControl && circuitRooms.map(r=>r.circuits.filter(c=>isRoute(c) && show(layerOf(c)) && samePlan(c.placement,plan)).map(c=>
               <svg key={c.id} className="route-line" width={pageWidth} height={pageHeight} aria-hidden="true">
@@ -643,9 +687,11 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
               ? <CircuitPin key={pt.id} source={detectorSource(roomsById.get(pt.roomId)!, pt.detector.kind, pt.id)} name={pt.name} code={pt.code!}
                   position={pt.placement!} room={roomsById.get(pt.roomId)!} tools={circuits}/>
               : previewScene ? null : <Marker key={pt.id} point={pt} room={roomsById.get(pt.roomId)} selected={point?.id === pt.id} affected={reviewMode ? litPoints.has(pt.id) : undefined} select={() => select(pt.id)} edit={edit} readOnly={readOnly || roomMode} canTrash={!!circuits} />)}
-            {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>
-              <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
-                wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits}/>)))}
+            {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>{
+              const light=c.kind==='Oświetlenie' ? lightAngle(r,outlines.find(o=>o.room===r)?.lines??[],position,pageSheet)??null : undefined;
+              return <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
+                light={light} wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits}/>;
+            })))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools}/> : null))}
             {project.homeDevices?.map(d => {
@@ -656,7 +702,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
             })}
             {measuring && vertices.length === 2 && <div className="arch-overlay"><Segment a={vertices[0]} b={vertices[1]}/></div>}
             {aiming && !(measuring && vertices.length === 2) && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
-              vertices={vertices} corner={corner} anchors={snapAnchors} findLines={findLines} measuring={measuring} invalid={!!drawingError}/>}
+              device={!drawing && !measuring ? pointCursor : undefined} vertices={vertices} corner={corner} anchors={snapAnchors} findLines={findLines} measuring={measuring} invalid={!!drawingError}/>}
           </div>
         </TransformComponent>
       </TransformWrapper>}

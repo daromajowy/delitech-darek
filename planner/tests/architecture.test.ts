@@ -14,6 +14,7 @@ import {
   unit,
   type Sheet,
 } from '../src/architecture';
+import { commitWall, dimensionPoint, foot, isLine, lightAngle, measuredLine, segment, segmentError, snapDevice } from '../src/wall-geometry';
 import { mountingSides, assignMount, roomSides, saveSide } from '../src/mounting';
 import { fitSheets, measure, replaced } from '../src/architecture-geometry';
 import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
@@ -288,4 +289,83 @@ test('Wspólna krawędź dwóch pokoi dostaje własny kierunek i rozwinięcie po
   assert.notEqual(u.roomId,v.roomId);
   for (const [a,b] of [[u.axis!.a,v.axis!.b], [u.axis!.b,v.axis!.a]])
     assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-12);
+});
+
+test('Dwie części granicy, przerwa na okno i wymiar od B zachowują geometrię po zapisie', () => {
+  const {p,r,a,s,pt,w}=sample();
+  a.walls=[];
+  const [base]=roomSides(p,r).filter(isLine);
+  assert.equal(base.length,560);
+  assert.equal(segment(base,560,400,170,'B'),undefined);
+  const first={...w,length:180,axis:{...s,...segment(base,560,40,180,'A')!}};
+  const last={...w,id:uid(),length:180,axis:{...s,...segment(base,560,40,180,'B')!}};
+  assert.ok(Math.abs(first.axis.a.x-.15)<1e-8 && Math.abs(last.axis.a.x-.525)<1e-8);
+  assert.equal(commitWall(p,r.id,base,s,first),first.id);
+  assert.equal(commitWall(p,r.id,base,s,last),last.id);
+  assert.ok(!mountingSides(p,items(p)[0]).some(s=>s.id===base.id));
+  assert.equal(saveSide(p,r.id,base,s,{id:uid(),name:'Cała ściana',height:270,length:560}),undefined);
+  assert.ok(segmentError(p,r,base,segment(base,560,130,100,'A')!,s));
+  assert.equal(dimensionPoint(p,pt.id,first.id,'B',181),false);
+  assert.equal(dimensionPoint(p,pt.id,first.id,'B',108,120),true);
+  assert.ok(Math.abs(pt.placement!.x-.24)<1e-8);
+  assert.equal(pt.height,120);
+  assert.equal(items(p).find(i=>i.pt===pt)!.d.offset,72);
+  assert.ok(segmentError(p,r,base,segment(base,560,40,65,'A')!,s,first));
+  const next=JSON.parse(JSON.stringify(p));
+  reconcile(p,next);
+  const saved=measuredLine(next,items(next).find(i=>i.key===pt.id)!)!;
+  assert.equal(saved.from,'B');
+  assert.equal(saved.offset,72);
+  assert.equal(saved.line.id,first.id);
+  reverseWall(p,first.id);
+  assert.equal(a.details[0].dimension,'A');
+  assert.equal(a.details[0].offset,108);
+  assert.ok(Math.abs(pt.placement!.x-.24)<1e-8);
+  const sides=roomSides(p,r).filter(isLine);
+  assert.equal(lightAngle(r,sides,{x:.44,y:.25},s),undefined);
+  assert.equal(lightAngle(r,sides,{x:.24,y:.25},s)!%360,0);
+  assert.equal(lightAngle(r,sides,{x:.67,y:.25},s),0);
+});
+
+test('Wymiar od granicy bez tworzenia ściany podąża za przeciągnięciem i znika po odsunięciu',()=>{
+  const {p,r,a,s,c}=sample();
+  a.walls=[];
+  assert.equal(dimensionPoint(p,c.id,'edge:1','B',100),true);
+  assert.equal(a.walls.length,0);
+  assert.equal(a.details[0].boundary,'edge:1');
+  assert.equal(a.details[0].offset,120);
+  assert.ok(Math.abs(c.placement!.y-.55)<1e-8);
+  const before=structuredClone(p);
+  c.placement!.y=.5;
+  reconcile(before,p);
+  assert.equal(a.details[0].offset,100);
+  const line=measuredLine(p,items(p)[0])!;
+  assert.equal(line.from,'B');
+  assert.equal(line.offset,100);
+  const saved=structuredClone(p);
+  c.placement!.x=.6;
+  reconcile(saved,p);
+  assert.equal(a.details[0].dimension,undefined);
+  assert.equal(a.details[0].offset,undefined);
+  assert.equal(a.details[0].boundary,undefined);
+  assert.equal(lightAngle(r,roomSides(p,r).filter(isLine),c.placement!,s),undefined);
+});
+
+test('Przyciąganie liczy piksele ekranu, uwzględnia proporcje PDF i orientację kinkietu',()=>{
+  const {p,r,a,s}=sample();
+  a.walls=[];
+  const lines=roomSides(p,r).filter(isLine);
+  const room=[{room:r,lines}];
+  const near={x:.4,y:.27};
+  assert.equal(snapDevice(room,near,s)?.pos.y,.25);
+  assert.equal(snapDevice(room,near,{width:1600,height:800}),undefined);
+  assert.equal(snapDevice(room,{x:.4,y:.28},s,r.id,true)?.pos.y,.25);
+  assert.equal(snapDevice(room,{x:.4,y:.5},s),undefined);
+  assert.equal(lightAngle(r,lines,{x:.8,y:.4},s),90);
+  assert.equal(lightAngle(r,lines,{x:.2,y:.8},s),180);
+  const diagonal={...lines[0],a:{x:0,y:0},b:{x:1,y:1}};
+  assert.equal(foot(diagonal,{x:.5,y:0},s).t,.4);
+  a.scales=[];
+  assert.equal(snapDevice([{room:r,lines:roomSides(p,r).filter(isLine)}],near,s)?.pos.y,.25);
+  assert.equal(dimensionPoint(p,p.points[0].id,'edge:0','A',12),false);
 });

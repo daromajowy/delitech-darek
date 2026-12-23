@@ -43,7 +43,8 @@ export function usePlanPointer(enabled: boolean) {
 }
 
 // Only the overlay updates on pointer movement, even on a plan with hundreds of markers.
-export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, findLines, invalid, measuring }: {
+export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, findLines, invalid, measuring, device }: {
+  device?:(p:PlanVertex)=>RoomCursor|undefined;
   pointer: RefObject<Tracker>; sheet: RefObject<HTMLDivElement | null>;
   width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; findLines?: FindLines; invalid: boolean; measuring?: boolean;
 }) {
@@ -62,7 +63,7 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       const rect = node.getBoundingClientRect();
       const p = normalizedDrop(event.clientX, event.clientY, rect);
       if (!p) { setCursor(null); return; }
-      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors,findLines,measuring);
+      const result = (!free && device?.(p)) || roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors,findLines,measuring);
       setCursor({...result.point,closing:result.closing,hint:result.hint,guides:result.guides});
     };
     tracker.refresh = () => {
@@ -85,7 +86,7 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       window.removeEventListener('keydown',modifier,true);
       window.removeEventListener('keyup',modifier,true);
     };
-  }, [pointer, sheet, scale, width, height, vertices, anchors, findLines, measuring]);
+  }, [pointer, sheet, scale, width, height, vertices, anchors, findLines, measuring, device]);
 
   const fixed = corner ? [corner] : vertices;
   const draft = corner && cursor

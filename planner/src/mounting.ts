@@ -1,5 +1,5 @@
 import { cm, design, distance, interpolate, knownScale, mount, projected, unit, type Item, type Sheet, type Wall, type XY } from './architecture';
-import { roomVertices } from './room-geometry';
+import { clockwiseVertices, onSegment } from './room-geometry';
 import { roomFloor, samePlan } from './floors';
 import type { Placement, Project, Room } from './model';
 
@@ -14,15 +14,22 @@ export interface Side {
   gap?: number;
 }
 
+function containsWall(side:Side,sides:Side[]) {
+  const {a,b}=side;
+  return !!a && !!b && sides.some(s=>s.wall && s.a && s.b && onSegment(s.a,a,b) && onSegment(s.b,a,b));
+}
+
 const matches = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y) < .000001;
 
 export function mountingSides(p: Project, item: Item) {
-  return roomSides(p, item.room, item.pos).filter(s => s.length > 0);
+  const sides=roomSides(p,item.room,item.pos);
+  // A full wall behind a shorter fragment would incorrectly fill the window opening.
+  return sides.filter(s => s.length>0 && (s.wall || !containsWall(s,sides)));
 }
 
 // A room can be picked before calibration. Its length must then be supplied by hand.
 // Clockwise traversal in PDF screen coordinates puts A on the left as seen from inside.
-export function roomSides(p: Project, room: Room, pos?: Placement): Side[] {
+export function roomSides(p: Project, room: Room, pos?: Placement, includeCovered = false): Side[] {
   const area = room.planArea;
   const scale = knownScale(p, area);
   const page = area ?? roomFloor(p, room)?.plan ?? pos;
@@ -33,17 +40,12 @@ export function roomSides(p: Project, room: Room, pos?: Placement): Side[] {
     offset: projected(w, pos),
   }));
   if (!area || (pos && !samePlan(pos, area))) return result;
-  const pts = roomVertices(area);
-  const signed = pts.reduce((sum, v, i) => {
-    const next = pts[(i + 1) % pts.length];
-    return sum + v.x * next.y - v.y * next.x;
-  }, 0);
-  const vertices = signed < 0 ? [pts[0], ...pts.slice(1).reverse()] : pts;
+  const vertices = clockwiseVertices(area);
   for (let i = 0; i < vertices.length; i++) {
     const a = vertices[i], b = vertices[(i + 1) % vertices.length];
     const found = existing.some(({ axis }) => axis && samePlan(axis, area) && (
       (matches(axis.a, a) && matches(axis.b, b)) || (matches(axis.b, a) && matches(axis.a, b))));
-    if (found || matches(a, b)) continue;
+    if ((!includeCovered && found) || matches(a, b)) continue;
     const label = !area.vertices ? ['górna', 'prawa', 'dolna', 'lewa'][i] : '';
     const name = 'Ściana ' + (i + 1) + (label ? ' · ' + label : '');
     const length = scale ? cm(distance(scale, a, b) * unit(scale)) : 0;
@@ -69,9 +71,11 @@ export function saveSide(p: Project, roomId: string, side: Side, sheet: Sheet, i
   const { a, b } = side;
   const { documentId, page, width, height } = sheet;
   if (!room || !a || !b || !samePlan(room.planArea, sheet) || matches(a, b)) return;
-  const current = roomSides(p, room).find(s => s.a && s.b && (
+  const sides=roomSides(p,room);
+  const current = sides.find(s => s.a && s.b && (
     (matches(s.a, a) && matches(s.b, b)) || (matches(s.b, a) && matches(s.a, b))));
   if (!current || current.wall) return current?.wall;
+  if (containsWall(current,sides)) return;
   if (![input.height, input.length, width, height].every(v => Number.isFinite(v) && v > 0)
       || input.height > 10000) return;
   const wall: Wall = {
@@ -83,7 +87,7 @@ export function saveSide(p: Project, roomId: string, side: Side, sheet: Sheet, i
 }
 
 export function assignMount(p: Project, item: Item, side: Side, values: {
-  id: string; length: number; wallHeight: number; offset: number; height: number; checked: boolean;
+  id: string; length: number; wallHeight: number; offset: number; height: number; checked: boolean; from?: 'A'|'B';
 }) {
   const { id, length, wallHeight, offset, height, checked } = values;
   if (![length, wallHeight, offset, height].every(Number.isFinite) || length <= 0 || wallHeight <= 0 ||
@@ -99,7 +103,7 @@ export function assignMount(p: Project, item: Item, side: Side, values: {
     })?.id !== id) return;
   }
   mount(p, item.key, {
-    wall: wall?.id ?? id, offset, height,
+    wall: wall?.id ?? id, offset, height, dimension: values.from ?? 'A',
     origin: checked ? 'Budowa' : offset === side.offset ? 'Z rzutu' : 'Ręcznie',
     check: false,
   });

@@ -5,7 +5,7 @@ const EPSILON = 1e-10;
 const cross = (a: PlanVertex, b: PlanVertex, c: PlanVertex) =>
   (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
-function onSegment(p: PlanVertex, a: PlanVertex, b: PlanVertex) {
+export function onSegment(p: PlanVertex, a: PlanVertex, b: PlanVertex) {
   return Math.abs(cross(a, b, p)) <= EPSILON
     && p.x >= Math.min(a.x, b.x) - EPSILON && p.x <= Math.max(a.x, b.x) + EPSILON
     && p.y >= Math.min(a.y, b.y) - EPSILON && p.y <= Math.max(a.y, b.y) + EPSILON;
@@ -60,6 +60,16 @@ export function roomVertices(area: RoomPlanArea): PlanVertex[] {
     { x: area.x, y: area.y }, { x: area.x + area.width, y: area.y },
     { x: area.x + area.width, y: area.y + area.height }, { x: area.x, y: area.y + area.height },
   ];
+}
+
+// In screen coordinates a clockwise outline keeps the room on the right of A → B.
+export function clockwiseVertices(area: RoomPlanArea) {
+  const pts=roomVertices(area);
+  const signed=pts.reduce((sum,v,i)=>{
+    const next=pts[(i+1)%pts.length];
+    return sum+v.x*next.y-next.x*v.y;
+  },0);
+  return signed<0 ? [pts[0],...pts.slice(1).reverse()] : pts;
 }
 
 export function pointInPolygon(point: PlanVertex, vertices: PlanVertex[]): boolean {

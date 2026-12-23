@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { fromEnd, isLine, snapDevice } from './wall-geometry';
+import { architectureLayer } from './installation';
+import { usePlanLayers } from './LayerContext';
+import { roomSides } from './mounting';
 import { type FloorPlan, type Project, type Room } from './model';
 import { WallGuides } from './WallGuides';
 import { useDrawingZoom } from './useDrawingZoom';
@@ -81,7 +85,7 @@ export function Segment({ a, b, text, area }: { a: XY; b: XY; text?: string; are
     </>
   );
 }
-export function Overlay({ p, page, zoom }: { p: Project; page: FloorPlan; zoom: number }) {
+export function Overlay({ p, page, zoom, showCeiling=true }: { p: Project; page: FloorPlan; zoom: number; showCeiling?:boolean }) {
   const a = p.architecture;
   if (!a) return null;
   return (
@@ -96,7 +100,7 @@ export function Overlay({ p, page, zoom }: { p: Project; page: FloorPlan; zoom: 
           .map((m) => <Segment key={m.id} a={m.a} b={m.b} text={measure(p, m)} />)}
       {!a.hidden?.includes('Koordynacja') &&
         a.nodes
-          .filter((n) => samePlan(n.placement, page))
+          .filter((n) => samePlan(n.placement, page) && (showCeiling || !['Nawiewnik','Wywiewnik','Rewizja','Profil LED'].includes(n.kind)))
           .map((n) => (
             <div key={n.id}>
               {n.end && (
@@ -126,6 +130,7 @@ type Props = {
   click?: (v: XY) => void;
   marks: XY[];
   measuring?: boolean;
+  snapPoints?: boolean;
   guides?: FindLines;
   message: string;
   clear: () => void;
@@ -148,6 +153,7 @@ export function Drawing({
   click,
   marks,
   measuring,
+  snapPoints,
   guides,
   message,
   clear,
@@ -155,7 +161,8 @@ export function Drawing({
   map = (v) => v,
 }: Props) {
   const [cursor, hover] = useState<XY>();
-  const pointer = usePlanPointer(!!measuring || !!(wall && click));
+  const showWalls=usePlanLayers().includes(architectureLayer);
+  const pointer = usePlanPointer(!!measuring || !!snapPoints || !!(wall && click));
   const [box, resize] = useState({ w: 640, h: 500 }),
     ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -182,13 +189,17 @@ export function Drawing({
       x: Math.min(1, Math.max(0, (at.x - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (at.y - rect.top) / rect.height)),
     };
+    if (snapPoints && showWalls && !e.altKey && samePlan(room.planArea,sheet)) {
+      const lines=roomSides(p,room).filter(isLine);
+      return snapDevice([{room,lines}],raw,rect,room.id,pointer.current.last?.pointerType==='touch')?.pos??raw;
+    }
     return measuring ? roomCursor(raw,vertices,rect,pointer.current.last?.pointerType==='touch',
       e.altKey ? undefined : anchors,guides,true).point : raw;
   };
   const a = p.architecture;
   // Move only the label. The anchor stays at the exact mounting location.
   const occupied: XY[] = [];
-  if (!wall && !plain && w > 0 && h > 0)
+  if (showWalls && !wall && !plain && w > 0 && h > 0)
     for (const t of a?.walls ?? []) {
       if (t.roomId === room.id && t.axis && samePlan(t.axis, sheet)) {
         const mid = interpolate(t.axis.a, t.axis.b, 0.5);
@@ -287,7 +298,7 @@ export function Drawing({
                     .map((m) => (
                       <Segment key={m.id} a={m.a} b={m.b} text={measure(p, m)} />
                     ))}
-                  {a?.walls
+                  {showWalls && a?.walls
                     .filter((t) => t.roomId === room.id && t.axis && samePlan(t.axis, sheet))
                     .map((t) => (
                       <div key={t.id} className="arch-wall-label">
@@ -303,7 +314,7 @@ export function Drawing({
                 <div key={i.key}>
                   {wall && !click && i === active && (
                     <>
-                      <Segment a={{ x: 0, y: v.y }} b={v} text={i.d.offset + ' cm'} />
+                      <Segment a={{ x: i.d.dimension==='B'?1:0, y: v.y }} b={v} text={fromEnd(wall.length,i.d.offset!,i.d.dimension??'A') + ' cm'} />
                       <Segment a={v} b={{ x: v.x, y: 1 }} text={'H ' + i.height} />
                     </>
                   )}

@@ -1,4 +1,6 @@
 import { ProjectMenu } from './ProjectMenu';
+import { useDimension } from './WallPicker';
+import { architectureLayer } from './installation';
 import { deleteScene, type MenuDestination } from './project-shortcuts';
 import { usePlanLayers } from './LayerContext';
 import { homeLayer, visibleCircuit } from './installation';
@@ -112,10 +114,12 @@ export function ProjectFlow(props: FlowProps) {
   const [tools, setTools] = useState<'scenes' | 'home' | 'functions'>('functions');
   const [focus,requestFocus] = useState<MenuDestination>();
   const [panelRequest, requestPanel] = useState<object>();
+  const [,dimension] = useDimension();
+  useLayoutEffect(()=>dimension(),[step,project.id,props.drawing!=null]);
   useLayoutEffect(()=>{ if (focus && focus.step!==step) requestFocus(undefined); },[step,focus]);
   const [homeId, setHomeId] = useState('');
   const visible=usePlanLayers(), knx=visible.includes('KNX');
-  const homeAvailable=visible.some(l=>l!=='AV');
+  const homeAvailable=visible.some(l=>l!=='AV' && l!==architectureLayer);
   const device=project.homeDevices?.find(d=>d.id===homeId);
   useLayoutEffect(()=>{
     if ((tools==='scenes' && !knx) || (tools==='home' && !homeAvailable)) setTools('functions');
@@ -237,6 +241,7 @@ export function ProjectFlow(props: FlowProps) {
     }
   };
   const menu=<ProjectMenu project={project} edit={edit} step={step} pending={!!pending} room={room} visible={visible}
+    dimension={step<3 && visible.includes(architectureLayer) ? key=>dimension({key}) : undefined}
     navigate={navigate} drawing={(...args)=>{requestPanel({});props.openDrawing(...args);}}/>;
   if (step >= 3 && !props.drawing) return <DndContext>{menu}<ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
   function workOn(next: Room) {

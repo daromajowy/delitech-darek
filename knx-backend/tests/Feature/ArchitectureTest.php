@@ -38,6 +38,33 @@ class ArchitectureTest extends TestCase
         return $this->actingAs($user)->withSession(['_token' => $token])->putJson('/api?api='.$action, $data, ['X-CSRF-Token' => $token]);
     }
 
+    public function test_point_dimensions_survive_reload_and_ambiguous_origins_return_422(): void
+    {
+        $p = $this->payload();
+        $user = $this->person();
+        $p['architecture']['details'][0]['dimension'] = 'B';
+
+        $saved = $this->putAs($user, $p)->assertOk()->json('project');
+        $this->actingAs($user)->getJson('/api?api=project&id='.$p['id'])
+            ->assertOk()->assertJsonPath('project.architecture.details', $p['architecture']['details']);
+
+        $draft = $saved;
+        $draft['architecture']['details'][0]['boundary'] = 'edge:0';
+        $this->putAs($user, $draft)->assertStatus(422);
+        unset($draft['architecture']['details'][0]['wall']);
+        $this->putAs($user, $draft)->assertOk()->assertJsonPath('project.architecture.details', $draft['architecture']['details']);
+        $saved = $this->actingAs($user)->getJson('/api?api=project&id='.$p['id'])
+            ->assertOk()->assertJsonPath('project.architecture.details', $draft['architecture']['details'])->json('project');
+
+        foreach ([['dimension' => 'C'], ['boundary' => 'edge:-1'], ['dimension' => null], ['offset' => null]] as $invalid) {
+            $bad = $saved;
+            $bad['architecture']['details'][0] = array_filter($invalid + $bad['architecture']['details'][0], fn ($value) => $value !== null);
+            $this->putAs($user, $bad)->assertStatus(422);
+        }
+        $this->actingAs($user)->getJson('/api?api=project&id='.$p['id'])
+            ->assertOk()->assertJsonPath('project.architecture.details', $draft['architecture']['details']);
+    }
+
     public function test_geometry_survives_reload_and_rejects_bad_coordinates_and_foreign_photos(): void
     {
         $p = $this->payload();
