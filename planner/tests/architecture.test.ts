@@ -14,7 +14,7 @@ import {
   unit,
   type Sheet,
 } from '../src/architecture';
-import { mountingSides, assignMount } from '../src/mounting';
+import { mountingSides, assignMount, roomSides, saveSide } from '../src/mounting';
 import { fitSheets, measure, replaced } from '../src/architecture-geometry';
 import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
 import { cadPoint, dxf } from '../src/architecture-dxf';
@@ -256,4 +256,36 @@ test('Nieprawidłowa pozycja nie tworzy ściany. Zmiana skali sygnalizuje weryfi
   assert.equal(a.details[0].offset,0);
   assert.equal(a.details[0].origin,'Budowa');
   assert.equal(a.scales.length,2);
+});
+
+test('Wybór ściany bez skali przyjmuje ręczny wymiar i ponownie wykorzystuje tę samą oś po odwróceniu', () => {
+  const {p, r, a, scale} = sample();
+  a.walls=[]; a.scales=[];
+  const [side]=roomSides(p,r);
+  assert.equal(side.length,0);
+  const input={id:uid(), name:'Przy wejściu', length:420, height:280};
+  assert.equal(saveSide(p,r.id,side,{...scale,page:3},input),undefined);
+  assert.equal(saveSide(p,r.id,side,scale,{...input,height:0}),undefined);
+  const wall=saveSide(p,r.id,side,scale,input)!;
+  reverseWall(p,wall.id);
+  assert.equal(saveSide(p,r.id,side,scale,{...input,id:uid()}),wall);
+  assert.equal(a.walls.length,1);
+  assert.equal(mountingSides(p,items(p)[0])[0].id,wall.id);
+  assert.equal(wall.axis!.b.x,side.a!.x);
+  assert.deepEqual(Object.keys(wall.axis!).sort(),['a','b','documentId','height','page','width']);
+});
+
+test('Wspólna krawędź dwóch pokoi dostaje własny kierunek i rozwinięcie po obu stronach', () => {
+  const {p, r, a, scale}=sample();
+  a.walls=[];
+  const other={...r,id:uid(),circuits:[],planArea:{...r.planArea!,x:.8,width:.1}};
+  p.rooms.push(other);
+  const right=roomSides(p,r)[1], left=roomSides(p,other)[3];
+  const input={id:uid(), name:'Wspólna',length:right.length,height:270};
+  const u=saveSide(p,r.id,right,scale,input)!;
+  const v=saveSide(p,other.id,left,scale,{...input,id:uid()})!;
+  assert.equal(a.walls.length,2);
+  assert.notEqual(u.roomId,v.roomId);
+  for (const [a,b] of [[u.axis!.a,v.axis!.b], [u.axis!.b,v.axis!.a]])
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-12);
 });

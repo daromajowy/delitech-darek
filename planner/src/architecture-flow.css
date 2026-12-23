@@ -93,7 +93,7 @@
   .app .stage-map .plan-room-tools .scale-name, .app .stage-map .plan-room-tools .tools-more { display:none }
   .app .plan-room-tools .scale-short { display:inline }
   .app .stage-map .plan-room-tools button { font-size:11px; gap:3px; padding-inline:5px }
-  .app .plan-room-tools button[aria-label="Więcej narzędzi rysunkowych"] { min-width:30px }
+  .app .plan-room-tools button[aria-label="Narzędzia rysunkowe"] { min-width:30px }
 }
 
 .app .room-measurements span { overflow-wrap:anywhere; flex:1; font-size:12px; }

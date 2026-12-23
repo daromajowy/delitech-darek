@@ -1,26 +1,3 @@
-.modal:has(.architect) {
-  width: min(1280px, 96vw);
-  max-width: 96vw;
-  height: min(890px, 94dvh);
-  max-height: 96dvh;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.modal:has(.architect):not([open]) {
-  display: none;
-}
-.modal:has(.architect) .modal-head {
-  flex: none;
-  padding: 10px 16px;
-  margin: 0;
-  border-bottom: 1px solid var(--line);
-}
 .architect {
   display: flex;
   flex-direction: column;
@@ -125,13 +102,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.arch-nav select:first-child {
-  width: min(36%, 300px);
-  margin-right: auto;
-}
-.arch-nav select:last-child {
-  width: 152px;
-}
+
 .arch-nav button,
 .arch-caption button,
 .arch-record button {
@@ -481,18 +452,6 @@
     gap: 4px;
     padding: 6px;
   }
-  .arch-nav select:first-child {
-    width: 100%;
-  }
-  .arch-nav select:last-child {
-    width: 95px;
-    flex: 1;
-  }
-  .arch-nav button,
-  .arch-nav select:last-child {
-    font-size: 11px;
-    padding: 4px;
-  }
   .arch-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(125px, 45%) 1fr;
@@ -507,10 +466,64 @@
     gap: 3px;
     padding: 3px 6px;
   }
-  .modal:has(.architect) .modal-head {
-    padding: 5px 12px;
-  }
   .arch-caption button {
     min-height: 26px;
   }
+}
+
+/* Keep the zoomed plan mounted while the selected tool occupies its grid row. */
+.app .drawing-mode > [inert] { visibility:hidden; pointer-events:none; }
+.app .inline-architecture {
+  grid-column:1/-1; grid-row:1; min-width:0; gap:var(--gap); order:1;
+}
+.app .inline-architecture .arch-nav {
+  align-self:flex-start; max-width:100%; flex-wrap:wrap; gap:3px; padding:4px;
+  border:0; border-radius:10px; box-shadow:var(--lift);
+}
+.app .inline-architecture .arch-nav button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:12px;
+  min-height:34px; padding:5px 10px; white-space:nowrap;
+}
+.app .inline-architecture .arch-back { color:var(--accent); background:var(--bg) }
+.app .inline-architecture .arch-nav button[aria-pressed=true] {
+  background:var(--lime); color:#182005; border-color:transparent;
+}
+.app .inline-architecture .arch-body {
+  grid-template-columns:minmax(0,1fr) clamp(324px,30vw,455px); gap:var(--gap)
+}
+.app .inline-architecture .arch-panel, .app .inline-architecture .arch-caption {
+  border:0; border-radius:10px; box-shadow:var(--lift); background:var(--surface);
+}
+.app .inline-architecture .arch-panel { padding:14px; }
+.app .inline-architecture .arch-room {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; justify-content:space-between;
+  padding-bottom:9px; border-bottom:1px solid var(--line); overflow-wrap:anywhere;
+}
+.app .inline-architecture .arch-room strong { font-size:15px; font-weight:500; color:var(--accent) }
+.app .inline-architecture .arch-room span { color:var(--muted); font-size:12px }
+.app .inline-architecture .arch-drawing { background:transparent; min-width:0; gap:8px }
+.app .inline-architecture .arch-viewport { border-radius:8px }
+.app .inline-architecture .is-wall:not(:has(.arch-paper)) {
+  background:var(--surface); outline:1px solid var(--muted);
+  border-bottom:3px solid var(--accent);
+}
+.app .inline-architecture :is(.arch-a,.arch-b,.arch-base,.arch-h) { background:var(--soft); color:var(--accent); border-radius:3px }
+@media (max-width:1050px) {
+  .app .drawing-mode > [inert] { position:absolute !important; inset:0; overflow:hidden; }
+  .app .drawing-mode { position:relative }
+  .app .inline-architecture { min-height:clamp(465px,68dvh,750px) }
+  .app .inline-architecture .arch-nav button { padding:4px 7px; gap:4px }
+}
+@media (max-width:800px) {
+  .app .inline-architecture .arch-body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(210px,42%) minmax(225px,1fr) }
+  .app .inline-architecture .arch-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100% }
+  .app .inline-architecture .arch-nav button { padding:3px 1px; font-size:11px; white-space:normal }
+  .app .inline-architecture { height:max(640px,76dvh); flex:none }
+}
+@media (max-width:900px) and (orientation:landscape) and (max-height:520px) {
+  .app .inline-architecture { flex:1; min-height:0; height:auto }
+  .app .inline-architecture .arch-nav { display:flex; width:100%; gap:2px }
+  .app .inline-architecture .arch-nav button { min-height:26px; padding:2px 3px; font-size:10px }
+  .app .inline-architecture .arch-nav svg { display:none }
+  .app .inline-architecture .arch-body { grid-template-columns:minmax(0,1fr) minmax(230px,38%); grid-template-rows:minmax(0,1fr) }
 }

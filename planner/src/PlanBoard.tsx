@@ -1,6 +1,8 @@
 import { usePlanLayers } from './LayerContext';
 import { Overlay, Segment } from './ArchitectureDrawing';
 import { knownScale } from './architecture';
+import { roomSides } from './mounting';
+import { WallEdges, WallStrip, useWallEditor, type Edge } from './WallPicker';
 import { PlanMeasure, type MeasureMode } from './PlanMeasure';
 import { isRoute, layerOf, layersOf, pinCode, pins, type Layer } from './installation';
 import { circuitCodes } from './circuit-plan';
@@ -31,6 +33,7 @@ import { circuitItem, type PlanItem } from './plan-removal';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { Magnet } from 'lucide-react';
+import { useRoomGuides } from './useRoomGuides';
 import { roomCursor } from './room-snap';
 import { clickPosition, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
 import type { CircuitTools } from './useCircuitTools';
@@ -72,7 +75,7 @@ function Marker({ point, room, selected, affected, scale, select, edit, readOnly
 }
 
 export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCircuitCodes, pinTools, dropControl, point, select, edit, upload, busy, dragging, floorId, roomId, selectRoom, roomMode = false, previewScene, readOnly = false, focusRoom = false, reviewFocus, reviewMode = !!reviewFocus, reviewPageNavigation, selectFloor, inspectorToggle, toggleFocus, roomCheck, openTools }: {
-  openTools?: () => void;
+  openTools?: (wall?: string) => void;
   selectFloor?: (id: string) => void; inspectorToggle?: ReactNode; toggleFocus?: () => void; roomCheck?: ReactNode;
   dropControl?: (choice:ControlChoice, position:Placement) => void;
   drawRequest?: {roomId:string};
@@ -101,6 +104,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const [vertices, setVertices] = useState<PlanVertex[]>([]);
   const pointer = usePlanPointer(!readOnly || !!circuits || !!pinTools);
   const [snapping,setSnapping] = useState(true);
+  const wallEditor = useWallEditor();
+  const [pickedWall, pickWall] = useState<Edge>();
   const [drawingError, setDrawingError] = useState('');
   const [followEffects, setFollowEffects] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -111,7 +116,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const panGesture = useRef({ x: 0, y: 0, moved: false });
-  const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number } | undefined>(undefined);
+  const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number; wall: boolean } | undefined>(undefined);
   const lastPanRequest = useRef(panRequest);
   const pendingPan = useRef<{roomId:string; zoom:number} | undefined>(undefined);
   const reviewCameraKey = useRef('');
@@ -201,6 +206,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   }
   function drawingMode(next: typeof mode) {
     setCorner(null); setVertices([]); setDrawingError(''); setMode(next);
+    if (next !== 'pan') pickWall(undefined);
     if (next !== 'pan') container.current?.focus({ preventScroll: true });
   }
   useEffect(()=>{
@@ -222,7 +228,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     const rect = sheet.current.getBoundingClientRect();
     const raw = normalizedDrop(x, y, rect);
     if (!raw) return;
-    const {point:pos,closing} = roomCursor(raw,vertices,rect,touch,free ? undefined : snapAnchors);
+    const {point:pos,closing} = roomCursor(raw,vertices,rect,touch,free ? undefined : snapAnchors,findLines);
     container.current?.focus({ preventScroll: true });
     setDrawingError('');
     if (mode === 'polygon') {
@@ -365,6 +371,26 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const initialX = size.width / 2 - pageWidth * initialScale * (targetView?.centerX ?? 0.5);
   const initialY = size.height / 2 - pageHeight * initialScale * (targetView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
+  const findLines = useRoomGuides(drawing && snapping && sheetReady && paintedSheet.current?.page===page &&
+    paintedSheet.current?.docId===docId && paintedSheet.current?.pageNumber===pageNumber ? page ?? undefined : undefined,
+    canvas,plan,project,markedRooms,roomId);
+  const edgeRoom = openTools ? roomId : wallEditor?.roomId;
+  const edges: Edge[] = !sheetReady || aiming || reviewMode || previewScene || (!openTools && !wallEditor) ? [] :
+    markedRooms.filter(r => openTools || r.id === edgeRoom)
+      .sort((a,b) => Number(a.id === edgeRoom) - Number(b.id === edgeRoom))
+      .flatMap(r => (openTools ? roomSides(project, r) : wallEditor!.sides)
+        .filter(s => s.a && s.b && (!s.wall || samePlan(s.wall.axis, plan)))
+        .map(side => ({room:r, side})));
+  const selectedWall = edges.find(({room:r,side}) => r.id === edgeRoom && (openTools
+    ? pickedWall?.room.id === r.id && samePlan(pickedWall.room.planArea,plan)
+      && pickedWall.side.a?.x === side.a?.x && pickedWall.side.a?.y === side.a?.y
+      && pickedWall.side.b?.x === side.b?.x && pickedWall.side.b?.y === side.b?.y
+    : side.id === wallEditor?.selected));
+  function pickEdge(edge: Edge, offset?: number) {
+    if (!openTools) return wallEditor?.pick(edge.side.id,offset);
+    if (edge.room.id !== roomId) selectRoom?.(edge.room.id);
+    pickWall(edge);
+  }
   const circuitRooms = codes ? project.rooms.filter(r => floorRooms.has(r.id)) : [];
   const assignedPage = samePlan(room?.planArea ?? floor?.plan, plan);
   const circuitDrop = useCircuitDrop(circuits, circuitRooms, plan, sheet, sheetReady && assignedPage, pointer, trash.drop);
@@ -389,7 +415,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     if (pendingPan.current?.roomId !== roomId || !floor?.plan && !roomArea) pendingPan.current = undefined;
     if (reviewMode || !page || !transform.current) return;
     const previous = editorView.current;
-    editorView.current = { page, roomId, ...size };
+    editorView.current = { page, roomId, ...size, wall: !!pickedWall };
     if (pendingPan.current) {
       if (!samePlan(floor?.plan ?? roomArea, plan)) return;
       const {zoom} = pendingPan.current;
@@ -404,6 +430,16 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
       return;
     }
     if (!previous || previous.page !== page) return;
+    // Opening and closing the dimension strip changes the canvas height. Keep
+    // the user's zoom relative to fit and the same centre in PDF coordinates.
+    if (openTools && (pickedWall || previous.wall) && previous.width === size.width) {
+      const current = transform.current;
+      const oldFit = Math.min(Math.max(1,previous.width-32)/pageWidth,Math.max(1,previous.height-32)/pageHeight);
+      const ratio = fit/oldFit;
+      moveCamera(current, size.width/2 - (previous.width/2 - current.state.positionX)*ratio,
+        size.height/2 - (previous.height/2 - current.state.positionY)*ratio, current.state.scale*ratio, 0);
+      return;
+    }
     const roomChange = focusRoom && previous.roomId !== roomId
       && previous.width === size.width && previous.height === size.height;
     moveCamera(transform.current, initialX, initialY, initialScale, roomChange ? 460 : 0);
@@ -475,11 +511,11 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
         <button type="button" className={mode === 'measure' ? 'selected' : ''} disabled={!sheetReady || !room}
           title={room ? 'Zmierz odcinek w pomieszczeniu ' + room.name : 'Najpierw dodaj pomieszczenie'}
           aria-pressed={mode === 'measure'} onClick={() => toggleMeasure('measure')}><Icon name="Plus" size={15}/>Wymiar</button>
-        {openTools && <button type="button" onClick={openTools} disabled={!room}
-          aria-label="Więcej narzędzi rysunkowych" title="Ściany, sufit, podmiana PDF i koordynacja"><Icon name="Settings2" size={15}/><span className="tools-more">Więcej</span></button>}
+        {openTools && <button type="button" onClick={() => {setExpanded(false); openTools();}} disabled={!room}
+          aria-label="Narzędzia rysunkowe" title="Narzędzia · ściany, sufit, karty i koordynacja"><Icon name="Settings2" size={15}/><span className="tools-more">Narzędzia</span></button>}
       </>}
       {drawing && <button type="button" className={snapping ? 'selected snap-toggle' : 'snap-toggle'} aria-pressed={snapping}
-        aria-label="Przyciąganie" title="Przyciąganie do narożników i kątów 30°, 45°, 60°, 90°. Przytrzymaj Alt, aby rysować swobodnie."
+        aria-label="Przyciąganie" title="Przyciąganie do linii PDF, ścian, wymiarów, narożników i kątów. Przytrzymaj Alt, aby rysować swobodnie."
         onClick={() => {setSnapping(v=>!v);container.current?.focus({preventScroll:true});}}>
         <Magnet size={16} aria-hidden/>Przyciąganie</button>}
       {drawing && <div className="plan-drawing-actions">
@@ -491,7 +527,10 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     {selectFloor ? <div className="plan-controls">
       <div className="plan-file-row">{fileControls}</div>
       {drawingTools}
-      {!expanded && !measuring && roomCheck}
+      {!expanded && !measuring && !selectedWall && roomCheck}
+      {openTools && selectedWall && <WallStrip key={selectedWall.room.id+selectedWall.side.id}
+        edge={selectedWall} project={project} edit={edit} sheet={{...plan,width:pageWidth,height:pageHeight}}
+        close={()=>pickWall(undefined)} show={id=>{setExpanded(false);openTools(id);}}/>}
       {measuring && sheetReady && <PlanMeasure key={mode + vertices.length} mode={mode} points={vertices} project={project} edit={edit} room={room}
         page={{ ...plan, width: pageWidth, height: pageHeight }} reset={() => drawingMode(mode)} close={() => drawingMode('pan')}/>}
     </div> : <>{fileControls}{drawingTools}</>}
@@ -504,6 +543,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
       if (circuits?.placing && e.target === container.current && e.key === 'Enter') {
         e.preventDefault(); circuitDrop.placeByKeyboard(); return;
       }
+      if (selectedWall && openTools && e.key === 'Escape') { e.stopPropagation(); pickWall(undefined); }
       if (readOnly || mode === 'pan') return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drawingMode('pan'); }
       if (mode === 'polygon' && e.target === container.current && e.key === 'Enter') { e.preventDefault(); finishPolygon(); }
@@ -528,7 +568,10 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
         <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
           <div ref={sheet} data-document-id={docId} data-page={pageNumber} className={`plan-sheet ${focusRoom || reviewMode ? `focused-plan-sheet ${sheetReady ? 'is-rendered' : ''}` : ''}`} style={{ width: pageWidth, height: pageHeight }}
             onClickCapture={e => {
-              if (mode === 'pan' && !positioning) return;
+              if (mode === 'pan' && !positioning) {
+                if (pickedWall && !panGesture.current.moved && !(e.target as Element).closest('.wall-hit')) pickWall(undefined);
+                return;
+              }
               e.stopPropagation();
               if (!e.detail) return;
               const { x, y } = clickPosition(e.nativeEvent, pointer.current.last);
@@ -560,6 +603,8 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
                 onKeyDown={e => { if (selectRoom && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectRoom(r.id); } }}/>) }
               {markedRooms.map(r => <line key={'leader-' + r.id} className="room-leader" aria-hidden="true"
                 stroke="var(--room-stroke)" style={roomColorStyle(r)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+              {!!edges.length && <WallEdges edges={edges} selected={selectedWall} width={pageWidth} height={pageHeight}
+                zoom={scale} lastPointer={()=>pointer.current.last} moved={()=>panGesture.current.moved} pick={pickEdge}/>}
             </svg>
             {codes && !dropControl && circuitRooms.map(r=>r.circuits.filter(c=>isRoute(c) && show(layerOf(c)) && samePlan(c.placement,plan)).map(c=>
               <svg key={c.id} className="route-line" width={pageWidth} height={pageHeight} aria-hidden="true">
@@ -600,7 +645,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
             })}
             {measuring && vertices.length === 2 && <div className="arch-overlay"><Segment a={vertices[0]} b={vertices[1]}/></div>}
             {aiming && !(measuring && vertices.length === 2) && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
-              vertices={vertices} corner={corner} anchors={snapAnchors} invalid={!!drawingError}/>}
+              vertices={vertices} corner={corner} anchors={snapAnchors} findLines={findLines} invalid={!!drawingError}/>}
           </div>
         </TransformComponent>
       </TransformWrapper>}

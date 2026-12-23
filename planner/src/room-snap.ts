@@ -1,14 +1,15 @@
 import type { PlanVertex } from './model';
+import { lineSnap, type FindLines, type SnapLine } from './snap-lines';
 import { closesOutline } from './plan-position';
 
 type Size = {width:number; height:number};
-export type RoomCursor = {point:PlanVertex; hint?:string; closing?:boolean};
+export type RoomCursor = {point:PlanVertex; hint?:string; closing?:boolean; guides?:SnapLine[]};
 const inside = (p:PlanVertex) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 
 // Distances are CSS pixels on the transformed sheet. Angles in normalized
 // coordinates would be distorted by the PDF's aspect ratio.
 export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, touch:boolean,
-  anchors:PlanVertex[] | undefined):RoomCursor {
+  anchors:PlanVertex[] | undefined, findLines?:FindLines):RoomCursor {
   if (closesOutline(vertices,raw,size,touch))
     return {point:vertices[0],closing:true,hint:'Zamknij'};
   if (!anchors) return {point:raw};
@@ -22,7 +23,8 @@ export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, tou
     if (d <= radius && inside(p) && !vertices.some(v=>distance(v,p)<1)) { nearest=p; radius=d; }
   }
   if (nearest) return {point:nearest,hint:'Narożnik'};
-  if (!last) return {point:raw};
+  const toLine = (angle?:PlanVertex) => findLines && lineSnap(raw,size,tolerance,findLines(raw,size,tolerance),vertices,angle);
+  if (!last) return toLine() ?? {point:raw};
   const dx = (raw.x-last.x)*w, dy = (raw.y-last.y)*h;
   const length = Math.hypot(dx,dy);
   if (length < 5) return {point:raw};
@@ -66,5 +68,5 @@ export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, tou
       }
     }
   }
-  return result;
+  return toLine(result.hint ? result.point : undefined) ?? result;
 }

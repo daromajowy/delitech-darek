@@ -1,4 +1,5 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { ArrowLeft, Ruler, PanelsTopLeft, FileText, LampCeiling, Layers, Blocks, FileInput, MessagesSquare } from 'lucide-react';
 import { type Project, type FloorPlan, type Room, uid } from './model';
 import { roomFloor, samePlan } from './floors';
 import { type Layer } from './installation';
@@ -34,12 +35,18 @@ import { dxf } from './architecture-dxf';
 import { download } from './App';
 import './architecture.css';
 
-const primary = ['Wymiary', 'Ściany', 'Karta pokoju'];
-const more = ['Sufit', 'Koordynacja', 'Zestawy', 'Podmiana PDF', 'Uzgodnienia'];
+const views = [
+  ['Wymiary', Ruler], ['Ściany', PanelsTopLeft], ['Sufit', LampCeiling], ['Koordynacja', Layers],
+  ['Zestawy', Blocks], ['Podmiana PDF', FileInput], ['Uzgodnienia', MessagesSquare], ['Karta pokoju', FileText],
+] as const;
 type Props = {
   p: Project;
   roomId: string;
   initial: string;
+  initialWall?: string;
+  selectRoom: (id: string) => void;
+  close: () => void;
+  step: number;
   edit: Edit;
   persist: () => Promise<Project>;
   upload: Upload;
@@ -50,50 +57,44 @@ type Props = {
 };
 type Mode = 'scale' | 'measure' | 'wall' | 'mount' | 'move' | 'trade' | 'kit' | 'old' | 'new';
 export function ArchitecturePanel(props: Props) {
-  const [id, room] = useState(props.roomId);
-  const r = props.p.rooms.find((o) => o.id === id) ?? props.p.rooms[0];
+  const r = props.p.rooms.find((o) => o.id === props.roomId) ?? props.p.rooms[0];
+  const [wallId, show] = useState(props.initialWall ?? '');
+  const back = useRef<HTMLButtonElement>(null);
+  const close = useRef(props.close);
+  close.current = props.close;
+  useEffect(() => {
+    const trigger = document.activeElement;
+    back.current?.focus({preventScroll: true});
+    back.current?.scrollIntoView({block:'nearest'});
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      e.preventDefault();
+      close.current();
+    }
+    window.addEventListener('keydown',escape);
+    return () => {
+      window.removeEventListener('keydown',escape);
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
+    };
+  }, []);
   const [tab, go] = useState(props.initial);
   const [role, choose] = useState('Elektryk');
   const [selected, select] = useState('');
   return (
-    <div className="architect">
-      <div className="arch-nav">
-        <select
-          aria-label="Pomieszczenie na rysunku"
-          value={r?.id ?? ''}
-          onChange={(e) => {
-            room(e.target.value);
-            select('');
-          }}
-        >
-          {props.p.rooms.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.floor} · {t.name}
-            </option>
-          ))}
-        </select>
-        {primary.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
-            {t}
-          </button>
+    <div className="architect inline-architecture" role="region" aria-label="Narzędzia rysunkowe">
+      <div className="arch-nav" role="group" aria-label="Widok rysunku">
+        <button ref={back} className="arch-back" onClick={props.close} title="Wróć do konfiguratora (Esc)">
+          <ArrowLeft size={16}/>{['Rzut','Funkcje','Sterowanie','Działanie domu','Podsumowanie'][props.step]}
+        </button>
+        {views.map(([t, Symbol]) => (
+          <button key={t} aria-pressed={tab === t} onClick={() => go(t)}><Symbol size={16}/>{t}</button>
         ))}
-        <select
-          aria-label="Więcej narzędzi"
-          value={more.includes(tab) ? tab : ''}
-          onChange={(e) => go(e.target.value)}
-        >
-          <option value="" disabled>
-            Więcej
-          </option>
-          {more.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
       </div>
       {r ? (
         <Workspace
           {...props}
           key={r.id + tab}
+          wallId={wallId} show={show}
           room={r}
           role={role}
           choose={choose}
@@ -104,7 +105,7 @@ export function ArchitecturePanel(props: Props) {
           jump={(key) => {
             const i = items(props.p).find((o) => o.key === key);
             if (i) {
-              room(i.room.id);
+              props.selectRoom(i.room.id);
               select(key);
               go('Wymiary');
             }
@@ -122,6 +123,8 @@ function Workspace({
   room,
   tab,
   go,
+  wallId,
+  show,
   edit,
   upload,
   persist,
@@ -135,6 +138,8 @@ function Workspace({
   role,
   choose,
 }: Props & {
+  wallId: string;
+  show: (id: string) => void;
   role: string;
   choose: (v: string) => void;
   room: Room;
@@ -150,8 +155,7 @@ function Workspace({
     [height, setH] = useState<number>(270),
     [name, rename] = useState(''),
     [checked, verify] = useState(false);
-  const [wallId, show] = useState(''),
-    [changes, filter] = useState(false),
+  const [changes, filter] = useState(false),
     [phase, limit] = useState(''),
     [trade, setTrade] = useState<Trade>('Nawiewnik');
   const [replacement, replace] = useState<FloorPlan>(),
@@ -478,7 +482,8 @@ function Workspace({
         opacity={opacity}
         plain={tab === 'Podmiana PDF'}
       />
-      <aside ref={panel} className="arch-panel">
+      <aside ref={panel} className="arch-panel" aria-label={tab + ' · ' + room.name}>
+        <div className="arch-room"><strong>{tab}</strong><span>{room.floor} · {room.name}</span></div>
         {(error || warning || view.error) && (
           <p role="alert">{error || warning || 'Nie można otworzyć tej strony PDF.'}</p>
         )}
@@ -777,6 +782,7 @@ function Workspace({
                   samePlan(page, active.pos) ? start('move') : warn('Wybierz punkt na bieżącej stronie.')
                 }
                 showWall={() => {
+                  show(active.d.wall ?? '');
                   select(active.key);
                   go('Ściany');
                 }}

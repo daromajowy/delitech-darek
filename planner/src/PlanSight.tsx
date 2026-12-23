@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { normalizedDrop, type PlanVertex } from './model';
-import { roomCursor } from './room-snap';
+import { roomCursor, type RoomCursor } from './room-snap';
+import type { FindLines } from './snap-lines';
 import './plan-sight.css';
 
 type Tracker = { last: PointerEvent | null; refresh?: () => void };
@@ -42,11 +43,11 @@ export function usePlanPointer(enabled: boolean) {
 }
 
 // Only the overlay updates on pointer movement, even on a plan with hundreds of markers.
-export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, invalid }: {
+export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, findLines, invalid }: {
   pointer: RefObject<Tracker>; sheet: RefObject<HTMLDivElement | null>;
-  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; invalid: boolean;
+  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; findLines?: FindLines; invalid: boolean;
 }) {
-  const [cursor, setCursor] = useState<(PlanVertex & { closing?: boolean; hint?: string }) | null>(null);
+  const [cursor, setCursor] = useState<(PlanVertex & Omit<RoomCursor,"point">) | null>(null);
   useLayoutEffect(() => {
     const tracker = pointer.current;
     let free = tracker.last?.altKey ?? false;
@@ -60,8 +61,8 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       const rect = node.getBoundingClientRect();
       const p = normalizedDrop(event.clientX, event.clientY, rect);
       if (!p) { setCursor(null); return; }
-      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors);
-      setCursor({...result.point,closing:result.closing,hint:result.hint});
+      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors,findLines);
+      setCursor({...result.point,closing:result.closing,hint:result.hint,guides:result.guides});
     };
     tracker.refresh = () => { free=tracker.last?.altKey ?? false; refresh(); };
     const modifier = (e:KeyboardEvent) => { if (e.key==='Alt') {free=e.altKey;refresh();} };
@@ -75,7 +76,7 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       window.removeEventListener('keydown',modifier,true);
       window.removeEventListener('keyup',modifier,true);
     };
-  }, [pointer, sheet, scale, width, height, vertices, anchors]);
+  }, [pointer, sheet, scale, width, height, vertices, anchors, findLines]);
 
   const fixed = corner ? [corner] : vertices;
   const draft = corner && cursor
@@ -84,6 +85,8 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
   return <svg className="plan-sight" aria-hidden="true" width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
     {draft.length > 1 && <polygon className={`room-draft ${invalid ? 'invalid' : ''}`}
       points={draft.map(p => `${p.x * width},${p.y * height}`).join(' ')} vectorEffect="non-scaling-stroke"/>}
+    {cursor?.guides?.map(({a,b},i)=><line key={'guide'+i} className="snap-line"
+      x1={a.x*width} y1={a.y*height} x2={b.x*width} y2={b.y*height} vectorEffect="non-scaling-stroke"/>)}
     {fixed.map((v, i) => <circle key={i} className={`room-vertex ${i === 0 ? 'first' : ''}`}
       cx={v.x * width} cy={v.y * height} r={(i === 0 && !corner ? 5 : 3) / scale} vectorEffect="non-scaling-stroke"/>)}
     {cursor && <g className="plan-crosshair" transform={`translate(${cursor.x * width} ${cursor.y * height}) scale(${1 / scale})`}>

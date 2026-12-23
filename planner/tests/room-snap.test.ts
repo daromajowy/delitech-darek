@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LineIndex } from '../src/snap-lines';
+import { pdfLines } from '../src/pdf-lines';
 import { roomCursor } from '../src/room-snap';
 
 const size = {width:1000,height:500};
@@ -39,4 +41,46 @@ test('magnet respects zoom, touch, freehand and existing room corners', () => {
   assert.deepEqual(roomCursor(raw,[],{width:2000,height:1000},true,[b]).point,b);
   assert.deepEqual(roomCursor(raw,[],size,false,undefined).point,raw);
   assert.equal(roomCursor(pt(108,102),[a],size,false,[]).hint,undefined);
+});
+
+test('Rzut przyciąga do środka odcinka i do przecięcia, Alt oraz zmiana skali są respektowane', () => {
+  const idx=new LineIndex();
+  idx.add({a,b,source:'Obrys'});
+  idx.add({a:pt(180,45), b:pt(180,260), source:'PDF'});
+  const p=pt(244,105);
+  assert.deepEqual(roomCursor(p,[],size,false,[],idx.near).point,pt(244,100));
+  const cross=roomCursor(pt(184,103),[],size,false,[],idx.near);
+  assert.equal(cross.guides?.length,2);
+  assert.deepEqual(cross.point,pt(180,100));
+  assert.deepEqual(roomCursor(p,[],size,false,undefined,idx.near).point,p);
+  assert.deepEqual(roomCursor(p,[],{width:2000,height:1000},false,[],idx.near).point,p);
+  assert.equal(roomCursor(pt(320,103),[],size,true,[],idx.near).hint,undefined);
+});
+
+test('Linia PDF zachowuje prostopadłość wielokąta i działa także na skosie',()=>{
+  const idx=new LineIndex();
+  idx.add({a:pt(240,60),b:pt(240,280),source:'PDF'});
+  assert.deepEqual(roomCursor(pt(243,104),[a],size,false,[],idx.near).point,pt(240,100));
+  idx.add({a:pt(300,100),b:pt(600,400),source:'PDF'});
+  const v=roomCursor(pt(399,201),[],size,false,[],idx.near);
+  assert.equal(v.hint,'PDF');
+  assert.ok(Math.hypot(v.point.x-.4,v.point.y-.4)<1e-8);
+  assert.equal(roomCursor(pt(104,102),[a,b,c],size,false,[],idx.near).closing,true);
+});
+
+test('Wektory PDF uwzględniają obrót, transformację i obcięcie. Krzywe i ścieżki bez rysunku są pomijane',()=>{
+  const op={save:10,restore:11,transform:12,paintFormXObjectBegin:74,paintFormXObjectEnd:75,constructPath:91,
+    endPath:28,paintImageXObject:85,paintInlineImageXObject:86,beginAnnotation:80,endAnnotation:81} as const;
+  const draw=(...ops:number[])=>[20,[new Float32Array(ops)]];
+  const {index}=pdfLines({width:1000,height:500,transform:[0,1,-1,0,1000,0]},{
+    fnArray:[10,12,91,11,91,91,91,74,91,75],
+    argsArray:[null,[2,0,0,2,100,100],draw(0,0,0,1,100,0),null,
+      draw(0,0,400,2,100,90,120,700,400,300),[28,[[0,0,150,1,500,150]]],
+      draw(0,50,900,1,50,1200),[[1,0,0,1,30,0]],draw(0,0,100,1,0,200),null]
+  },op);
+  assert.equal(index.count,3);
+  assert.equal(roomCursor(pt(904,190),[],size,false,[],index.near).point.x,.9);
+  assert.equal(roomCursor(pt(14,48),[],size,false,[],index.near).point.y,.1);
+  assert.equal(roomCursor(pt(870,34),[],size,false,[],index.near).point.y,.06);
+  assert.equal(roomCursor(pt(851,180),[],size,false,[],index.near).hint,undefined);
 });

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useWallTarget } from './WallPicker';
 import { Icon } from './components';
 import { items, mount, knownScale, type Edit, type Item } from './architecture';
 import { uid, type Project } from './model';
@@ -70,6 +71,14 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
     setDistance(String((id === d.wall ? d.offset : sides.find(s => s.id === id)?.offset) ?? ''));
     verify(id === d.wall && d.origin === 'Budowa');
   };
+  const form = useWallTarget({
+    roomId: item.room.id, selected: choice, sides,
+    pick(id, offset) {
+      changeSide(id);
+      if (offset != null) { setDistance(String(offset)); verify(false); }
+      done(false);
+    },
+  });
   function apply() {
     if (!ready) return;
     if (side) {
@@ -83,7 +92,7 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
     }
     done(true);
   }
-  return <div className="mount-form" onChange={() => done(false)}>
+  return <div ref={form} className="mount-form" onChange={() => done(false)}>
     <label>Wysokość od posadzki (cm)
       <input type="number" min={0} max={maxH} step={1} placeholder="Do ustalenia" value={height} onChange={e => setHeight(e.target.value)}/>
     </label>
@@ -94,6 +103,7 @@ function MountForm({ project, item, edit }: { project: Project; item: Item; edit
         {sides.map(s => <option key={s.id} value={s.id}>{s.name} · {s.length} cm{nearest === s ? ' · najbliższa' : ''}</option>)}
       </select>
     </label>}
+    {sides.some(s => s.a && s.b) && <small>Kliknij ścianę na rzucie, aby wskazać miejsce montażu.</small>}
     {side && <>
       <SidePlan project={project} side={side} item={item}/>
       {side.wall && <small>{side.length} × {side.wall.height} cm · szerokość i wysokość ściany</small>}

@@ -13,6 +13,7 @@ import {
 import { Brand, Icon, Modal, Tool } from './components';
 import { normalizeProject, detachDocument, exampleProject, newProject, issues, uid, type Project } from './model';
 import { updateSceneTrials } from './scene-trials';
+import { WallPickerProvider } from './WallPicker';
 import { ProjectFlow } from './ProjectFlow';
 import { roomChecks, updateRoomChecks } from './floors';
 import { PlannerAssistant } from './PlannerAssistant';
@@ -84,8 +85,12 @@ export function App() {
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [drawingTool, showDrawingTool] = useState<{ tab: string; room: string }>();
-  const openDrawing = (tab: string, room: string) => showDrawingTool({tab, room});
+  const [drawingTool, showDrawingTool] = useState<{ tab: string; wall?: string }>();
+  const closeDrawing = () => showDrawingTool(undefined);
+  const openDrawing = (tab: string, room: string, wall?: string) => {
+    if (room) setRoomId(room);
+    showDrawingTool({tab, wall});
+  };
   const [userId, setUserId] = useState<number>();
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
@@ -489,6 +494,7 @@ export function App() {
     markActivity('documentation');
   };
   const go = (n: number) => {
+    closeDrawing();
     if (n > 0 && pending) { returnToRooms(); return; }
     setStep(n);
     setNotice("");
@@ -678,9 +684,15 @@ export function App() {
           <main aria-labelledby="stage-heading" className={`workspace step-${step} unified-workspace`}>
             <LayerContext.Provider value={visibleLayers}>
             <PlanAppearanceProvider key={project.id}>
-              <ProjectFlow openDrawing={openDrawing} exportCards={exportCards} logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
-                pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
-                edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
+              <WallPickerProvider>
+                <ProjectFlow openDrawing={openDrawing} closeDrawing={closeDrawing}
+                  drawing={drawingTool && <ArchitecturePanel p={project} edit={edit} initial={drawingTool.tab}
+                    initialWall={drawingTool.wall} layers={visibleLayers} user={userId} upload={upload} roomId={roomId}
+                    selectRoom={setRoomId} close={closeDrawing} step={step} busy={busy} persist={persist} error={error}/>}
+                  exportCards={exportCards} logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
+                  pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
+                  edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
+              </WallPickerProvider>
             </PlanAppearanceProvider>
             </LayerContext.Provider>
           </main>
@@ -689,9 +701,6 @@ export function App() {
       {training.start!==null && !authExpired && <Training project={project} activity={activity} step={step} roomId={roomId} pointId={pointId} save={training.save} exit={training.exit} exported={exported} start={training.start} restart={training.restart}/>}
       {historyOpen && project && <ProjectHistory project={project} close={() => setHistoryOpen(false)} download={downloadJson}
         restored={p => { adopt(p); setHistoryOpen(false); setStep(0); setNotice('Przywrócono projekt jako wersję ' + p.revision + '.'); }}/>}
-      {drawingTool && project && <Modal title="Wymiary, ściany i karty" onClose={()=>showDrawingTool(undefined)}>
-        <ArchitecturePanel p={project} edit={edit} initial={drawingTool.tab} layers={visibleLayers} user={userId} upload={upload} roomId={drawingTool.room} busy={busy} persist={persist} error={error}/>
-      </Modal>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
         <button className="outline arch-shortcut" onClick={()=>{setShowHandoff(false);openDrawing('Karta pokoju',roomId)}}><Icon name="Ruler" size={16}/> Karty pomieszczeń i DXF</button>
         <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}

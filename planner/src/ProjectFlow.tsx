@@ -40,7 +40,9 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
-  openDrawing: (tab: string, room: string) => void;
+  openDrawing: (tab: string, room: string, wall?: string) => void;
+  closeDrawing: () => void;
+  drawing?: React.ReactNode;
   exportCards: (roomId?: string) => Promise<void>;
   logoControl: React.ReactNode;
   markActivity: MarkActivity;
@@ -132,6 +134,7 @@ export function ProjectFlow(props: FlowProps) {
     if (step === 2 && !project.points.some(p => p.roomId === id)) setDetails(true);
   };
   const addRoom = project.rooms.length >= MAX_ROOMS ? undefined : (name?: string) => {
+    props.closeDrawing();
     const next = { ...emptyRoom(name, floor?.name), floorId: floor?.id };
     edit(p => {
       p.rooms.push(next);
@@ -146,6 +149,7 @@ export function ProjectFlow(props: FlowProps) {
     });
   };
   const selectFloor = (id: string) => {
+    props.closeDrawing();
     if (!project.floors?.some(f=>f.id===id) && step !== 0) go(0);
     setFloorId(id);
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
@@ -207,7 +211,7 @@ export function ProjectFlow(props: FlowProps) {
     setInspectors(previous => ({ ...previous, functions: true }));
     go(1);
   };
-  if (step >= 3) return <DndContext><ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
+  if (step >= 3 && !props.drawing) return <DndContext><ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
   function workOn(next: Room) {
     chooseRoom(next.id);
     if (!namedRoom(next)) {
@@ -242,6 +246,9 @@ export function ProjectFlow(props: FlowProps) {
       if (step === 0) setPanRequest({roomId:id});
       chooseRoom(id);
     }} inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>;
+  if (props.drawing && step !== 0) return <DndContext>
+    <div className="plan-stage drawing-mode">{props.drawing}{roomNavigation}</div>
+  </DndContext>;
   const asideOpen = step === 0 ? properties && !!room : details;
   const panelLabel = (asideOpen ? 'Ukryj ' : 'Pokaż ') + ['dane pokoju','panel funkcji i scen','panel sterowania'][step];
   const PanelIcon = asideOpen ? PanelRightClose : PanelRightOpen;
@@ -254,7 +261,7 @@ export function ProjectFlow(props: FlowProps) {
     select={setPointId} edit={edit} upload={upload} busy={busy} roomNavigation={roomNavigation}
     tryScene={id => { setSceneId(id); go(3); }} selectFloor={selectFloor} inspectorToggle={inspectorToggle} showEditor={details} revealEditor={() => setDetails(true)}/>;
   return <DndContext sensors={sensors} autoScroll={{ threshold: { x: .04, y: .045 },
-    canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}`}>
+    canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}><div className={`plan-stage flow-step-${step}${props.drawing ? " drawing-mode" : ""}`}>
     {step === 1 && details && <div className="stage-toolbar">
       <div className="view-switch">
         <button data-guide="functions" aria-pressed={tools === 'functions' || !!leakEditor} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
@@ -263,11 +270,12 @@ export function ProjectFlow(props: FlowProps) {
       </div>
     </div>}
     {review && asideOpen && <div className="stage-toolbar">{review}</div>}
-    <section className="stage-map">
+    {props.drawing}
+    <section className="stage-map" inert={!!props.drawing}>
       <PlanBoard key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={(step === 1 && tools === 'functions') || (step === 0 && properties && room) ? circuits : undefined}
         sceneCircuitCodes={step === 1 && tools === 'scenes' ? circuits.codes : undefined}
-        openTools={step === 0 && room ? () => props.openDrawing('Wymiary', room.id) : undefined}
+        openTools={step === 0 && room ? (wall?: string) => props.openDrawing(wall ? 'Ściany' : 'Wymiary', room.id, wall) : undefined}
         selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
         toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
         floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
@@ -277,7 +285,7 @@ export function ProjectFlow(props: FlowProps) {
         {room.area != null && <em>{room.area.toLocaleString('pl')} m²</em>}<Icon name="Pencil" size={14}/>
       </button>}
     </section>
-    {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
+    {step === 0 && room && properties && <aside inert={!!props.drawing} className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
       {!floor?.plan && <button className="outline" type="button" onClick={()=>props.openDrawing('Ściany', room.id)}>
         <Icon name="Ruler" size={15}/>Szkic ściany i narzędzia</button>}
