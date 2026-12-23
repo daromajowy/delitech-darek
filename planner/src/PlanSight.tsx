@@ -43,14 +43,15 @@ export function usePlanPointer(enabled: boolean) {
 }
 
 // Only the overlay updates on pointer movement, even on a plan with hundreds of markers.
-export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, findLines, invalid }: {
+export function PlanSight({ pointer, sheet, width, height, scale, vertices, corner, anchors, findLines, invalid, measuring }: {
   pointer: RefObject<Tracker>; sheet: RefObject<HTMLDivElement | null>;
-  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; findLines?: FindLines; invalid: boolean;
+  width: number; height: number; scale: number; vertices: PlanVertex[]; corner: PlanVertex | null; anchors?: PlanVertex[]; findLines?: FindLines; invalid: boolean; measuring?: boolean;
 }) {
   const [cursor, setCursor] = useState<(PlanVertex & Omit<RoomCursor,"point">) | null>(null);
   useLayoutEffect(() => {
     const tracker = pointer.current;
-    let free = tracker.last?.altKey ?? false;
+    let sample = tracker.last;
+    let free = sample?.altKey ?? false;
     const refresh = () => {
       const event = tracker.last, node = sheet.current;
       if (!node || !event || (event.type === 'pointerup' && event.pointerType === 'touch') ||
@@ -61,10 +62,18 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       const rect = node.getBoundingClientRect();
       const p = normalizedDrop(event.clientX, event.clientY, rect);
       if (!p) { setCursor(null); return; }
-      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors,findLines);
+      const result = roomCursor(p,vertices,rect,event.pointerType==='touch',free ? undefined : anchors,findLines,measuring);
       setCursor({...result.point,closing:result.closing,hint:result.hint,guides:result.guides});
     };
-    tracker.refresh = () => { free=tracker.last?.altKey ?? false; refresh(); };
+    tracker.refresh = () => {
+      // Auto-pan reprojects the same pointer sample. Preserve any Alt change
+      // since that sample until a new pointer event supplies the modifier state.
+      if (sample !== tracker.last) {
+        sample=tracker.last;
+        free=sample?.altKey ?? false;
+      }
+      refresh();
+    };
     const modifier = (e:KeyboardEvent) => { if (e.key==='Alt') {free=e.altKey;refresh();} };
     window.addEventListener('keydown',modifier,true);
     window.addEventListener('keyup',modifier,true);
@@ -76,7 +85,7 @@ export function PlanSight({ pointer, sheet, width, height, scale, vertices, corn
       window.removeEventListener('keydown',modifier,true);
       window.removeEventListener('keyup',modifier,true);
     };
-  }, [pointer, sheet, scale, width, height, vertices, anchors, findLines]);
+  }, [pointer, sheet, scale, width, height, vertices, anchors, findLines, measuring]);
 
   const fixed = corner ? [corner] : vertices;
   const draft = corner && cursor

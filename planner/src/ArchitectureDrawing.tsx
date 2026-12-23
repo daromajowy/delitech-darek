@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { type FloorPlan, type Project, type Room } from './model';
+import { useDrawingZoom } from './useDrawingZoom';
+import { PlanSight, usePlanPointer } from './PlanSight';
+import { roomCursor } from './room-snap';
+import { clickPosition } from './plan-position';
+import type { FindLines } from './snap-lines';
 import { inspectPaper } from './plan-paper';
 import { renderSheet } from './architecture-pdf';
 import { measure } from './architecture-geometry';
@@ -7,7 +12,7 @@ import { roomVertices } from './room-geometry';
 import { samePlan } from './floors';
 import { type Item, type Sheet, type Wall, type XY, interpolate } from './architecture';
 
-export function useSheet(project: string, page?: FloorPlan) {
+export function useSheet(project: string, page?: FloorPlan, withGuides = false) {
   const [image, set] = useState<Awaited<ReturnType<typeof renderSheet>>>(),
     [error, fail] = useState(false);
   useEffect(() => {
@@ -15,7 +20,7 @@ export function useSheet(project: string, page?: FloorPlan) {
     set(undefined);
     fail(false);
     if (page)
-      renderSheet(project, page).then(
+      renderSheet(project, page, withGuides).then(
         (v) => {
           if (live) set(v);
         },
@@ -26,7 +31,7 @@ export function useSheet(project: string, page?: FloorPlan) {
     return () => {
       live = false;
     };
-  }, [project, page?.documentId, page?.page]);
+  }, [project, page?.documentId, page?.page, withGuides]);
   return { image: page && samePlan(image?.sheet, page) ? image : undefined, error };
 }
 function Background({ source }: { source: HTMLCanvasElement }) {
@@ -119,6 +124,8 @@ type Props = {
   select: (id: string) => void;
   click?: (v: XY) => void;
   marks: XY[];
+  measuring?: boolean;
+  guides?: FindLines;
   message: string;
   clear: () => void;
   plain?: boolean;
@@ -139,13 +146,15 @@ export function Drawing({
   select,
   click,
   marks,
+  measuring,
+  guides,
   message,
   clear,
   plain,
   map = (v) => v,
 }: Props) {
-  const [zoom, set] = useState(1),
-    [cursor, hover] = useState<XY>();
+  const [cursor, hover] = useState<XY>();
+  const pointer = usePlanPointer(!!measuring);
   const [box, resize] = useState({ w: 640, h: 500 }),
     ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -153,19 +162,27 @@ export function Drawing({
     o.observe(ref.current!);
     return () => o.disconnect();
   }, []);
-  useEffect(() => {
-    set(1);
-    hover(undefined);
-  }, [room.id, wall?.id, sheet?.documentId, sheet?.page]);
+  const key = [room.id, wall?.id, sheet?.documentId, sheet?.page].join('/');
+  const {board,zoom,change} = useDrawingZoom(ref,key,!!click);
+  useEffect(() => { hover(undefined); }, [key,measuring]);
   const ratio = wall ? wall.length / wall.height : sheet ? sheet.width / sheet.height : 1;
-  const w = Math.min(box.w - 32, (box.h - 48) * ratio) * zoom,
-    h = w / ratio;
+  const base = Math.max(1, Math.min(box.w - 32, (box.h - 48) * ratio));
+  const w = base * zoom, h = w / ratio;
+  const margin = zoom === 1 ? undefined : Math.max(0,(box.h-base/ratio)/2)+'px '+Math.max(0,(box.w-base)/2)+'px';
+  // A bare elevation can fill the viewport at high zoom. Keep a subtle
+  // 10 cm reference grid anchored at the floor and corner A.
+  const grid = wall && !image && zoom>1 ? 10*w/wall.length : 0;
+  const anchors = guides ? [] : undefined;
+  const vertices = marks.length === 2 ? [] : marks;
   const read = (e: React.MouseEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+    const at = clickPosition(e.nativeEvent,pointer.current.last);
+    const raw = {
+      x: Math.min(1, Math.max(0, (at.x - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (at.y - rect.top) / rect.height)),
     };
+    return measuring ? roomCursor(raw,vertices,rect,pointer.current.last?.pointerType==='touch',
+      e.altKey ? undefined : anchors,guides,true).point : raw;
   };
   const a = p.architecture;
   // Move only the label. The anchor stays at the exact mounting location.
@@ -216,15 +233,17 @@ export function Drawing({
       : undefined;
   return (
     <div className="arch-drawing">
-      <div className="arch-viewport" ref={ref}>
+      <div className="arch-viewport" data-pan={zoom>1 && !click} ref={ref}>
         {wall || image ? (
           <div
             className={'arch-board' + (wall ? ' is-wall' : '') + (click ? ' aiming' : '')}
-            style={{ width: w, height: h }}
-            onMouseMove={(e) => click && hover(read(e))}
+            ref={board} style={{ width: w, height: h, margin }}
+            onMouseMove={(e) => click && !measuring && hover(read(e))}
             onMouseLeave={() => hover(undefined)}
             onClick={(e) => click?.(read(e))}
           >
+            {grid>=12 && <div className="arch-wall-grid" aria-hidden="true"
+              style={{backgroundSize:grid+'px '+grid+'px'}}/>}
             {image && <Background source={image} />}
             {under && matrix && (
               <div
@@ -329,26 +348,28 @@ export function Drawing({
                 {k + 1}
               </span>
             ))}
-            {click && cursor && marks.length === 1 && <Segment a={marks[0]} b={cursor} />}
+            {measuring && <PlanSight pointer={pointer} sheet={board} width={w} height={h} scale={1}
+              vertices={vertices} corner={null} anchors={anchors} findLines={guides} measuring invalid={false}/>}
+            {!measuring && click && cursor && marks.length === 1 && <Segment a={marks[0]} b={cursor} />}
           </div>
         ) : (
           <p>{error ? 'Nie udało się odczytać strony PDF.' : message}</p>
         )}
       </div>
       <div className="arch-caption">
-        <span>{message}</span>
+        <span>{message}{grid>=12 && ' · siatka 10 cm'}</span>
         {click && (
           <button className="outline" onClick={clear}>
             Anuluj
           </button>
         )}
-        <button aria-label="Oddal widok" disabled={zoom <= 1} onClick={() => set(Math.max(1, zoom / 1.5))}>
+        <button aria-label="Oddal widok" disabled={zoom <= 1} onClick={() => change(1/1.5)}>
           −
         </button>
-        <button title="Dopasuj" onClick={() => set(1)}>
+        <button title="Dopasuj" onClick={() => change(0)}>
           {Math.round(zoom * 100)}%
         </button>
-        <button aria-label="Powiększ widok" disabled={zoom >= 8} onClick={() => set(Math.min(8, zoom * 1.5))}>
+        <button aria-label="Powiększ widok" disabled={zoom >= 8} onClick={() => change(1.5)}>
           +
         </button>
       </div>

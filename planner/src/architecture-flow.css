@@ -104,3 +104,20 @@
 .app .wall-preview :is(.mount-row,figcaption) { width:100%; gap:8px; }
 .app .wall-preview .mount-row > span:last-of-type { font-variant-numeric:tabular-nums; color:var(--muted); }
 .app .room-documents summary .doc-counts { font-variant-numeric:tabular-nums; }
+
+.app .measure-magnet {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:32px; border:1px solid var(--line); padding:4px 9px; border-radius:6px;
+  color:var(--ink); background:var(--surface); font-size:12px;
+}
+.app .measure-magnet[aria-pressed=true] { border-color:var(--accent); background:var(--soft); color:var(--accent) }
+.app .arch-viewport { overflow-anchor:none; overscroll-behavior:contain; scroll-behavior:auto }
+.app .arch-viewport[data-pan=true] { cursor:grab }
+.app .arch-viewport[data-pan=true]:active { cursor:grabbing }
+.app .arch-board.aiming:has(.plan-crosshair) { cursor:none }
+.app .arch-wall-grid {
+  position:absolute; inset:0; pointer-events:none; opacity:.34;
+  background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),
+    linear-gradient(to top,var(--line) 1px,transparent 1px);
+  background-position:left bottom;
+}

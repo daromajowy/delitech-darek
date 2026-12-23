@@ -9,7 +9,7 @@ const inside = (p:PlanVertex) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 // Distances are CSS pixels on the transformed sheet. Angles in normalized
 // coordinates would be distorted by the PDF's aspect ratio.
 export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, touch:boolean,
-  anchors:PlanVertex[] | undefined, findLines?:FindLines):RoomCursor {
+  anchors:PlanVertex[] | undefined, findLines?:FindLines, forMeasure = false):RoomCursor {
   if (closesOutline(vertices,raw,size,touch))
     return {point:vertices[0],closing:true,hint:'Zamknij'};
   if (!anchors) return {point:raw};
@@ -23,7 +23,7 @@ export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, tou
     if (d <= radius && inside(p) && !vertices.some(v=>distance(v,p)<1)) { nearest=p; radius=d; }
   }
   if (nearest) return {point:nearest,hint:'Narożnik'};
-  const toLine = (angle?:PlanVertex) => findLines && lineSnap(raw,size,tolerance,findLines(raw,size,tolerance),vertices,angle);
+  const toLine = (angle?:PlanVertex) => findLines && lineSnap(raw,size,tolerance,findLines(raw,size,tolerance),vertices,angle,forMeasure);
   if (!last) return toLine() ?? {point:raw};
   const dx = (raw.x-last.x)*w, dy = (raw.y-last.y)*h;
   const length = Math.hypot(dx,dy);
@@ -68,5 +68,7 @@ export function roomCursor(raw:PlanVertex, vertices:PlanVertex[], size:Size, tou
       }
     }
   }
-  return toLine(result.hint ? result.point : undefined) ?? result;
+  // Don't straighten an unmarked measurement or change its length unless
+  // a printed edge is actually within reach.
+  return toLine(result.hint ? result.point : undefined) ?? (forMeasure ? {point:raw} : result);
 }

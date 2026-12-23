@@ -33,6 +33,7 @@ import { circuitItem, type PlanItem } from './plan-removal';
 import { CircuitPin, useCircuitDrop } from './CircuitCanvas';
 import { PlanSight, usePlanPointer } from './PlanSight';
 import { Magnet } from 'lucide-react';
+import { useEdgePan } from './useEdgePan';
 import { useRoomGuides } from './useRoomGuides';
 import { roomCursor } from './room-snap';
 import { clickPosition, dragPosition, nudgeHint, nudgePlacement } from './plan-position';
@@ -116,7 +117,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const container = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const panGesture = useRef({ x: 0, y: 0, moved: false });
-  const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number; wall: boolean } | undefined>(undefined);
+  const editorView = useRef<{ page: PDFPageProxy; roomId?: string; width: number; height: number; usingTools: boolean } | undefined>(undefined);
   const lastPanRequest = useRef(panRequest);
   const pendingPan = useRef<{roomId:string; zoom:number} | undefined>(undefined);
   const reviewCameraKey = useRef('');
@@ -351,7 +352,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const measuring = mode === 'measure' || mode === 'scale';
   const measuredPage = knownScale(project, plan);
   const drawing = mode === 'room' || mode === 'polygon';
-  const snapAnchors = drawing && snapping ? markedRooms.filter(r=>r.id!==roomId).flatMap(r => roomVertices(r.planArea!)) : undefined;
+  const snapAnchors = measuring && snapping ? [] : drawing && snapping ? markedRooms.filter(r=>r.id!==roomId).flatMap(r => roomVertices(r.planArea!)) : undefined;
   const svgPoints = (points: PlanVertex[]) => points.map(p => `${p.x * pageWidth},${p.y * pageHeight}`).join(' ');
   const positioning = !!circuits?.placing || !!pinTools?.placing;
   useEffect(() => {
@@ -371,9 +372,10 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
   const initialX = size.width / 2 - pageWidth * initialScale * (targetView?.centerX ?? 0.5);
   const initialY = size.height / 2 - pageHeight * initialScale * (targetView?.centerY ?? 0.5);
   const sheetReady = rendered && (!reviewMode || (paintedSheet.current?.docId === docId && paintedSheet.current.pageNumber === pageNumber && paintedSheet.current.page === page));
-  const findLines = useRoomGuides(drawing && snapping && sheetReady && paintedSheet.current?.page===page &&
+  const findLines = useRoomGuides((drawing || measuring) && snapping && sheetReady && paintedSheet.current?.page===page &&
     paintedSheet.current?.docId===docId && paintedSheet.current?.pageNumber===pageNumber ? page ?? undefined : undefined,
-    canvas,plan,project,markedRooms,roomId);
+    canvas,plan,project,markedRooms,roomId,measuring);
+  useEdgePan(drawing && sheetReady && !dragging && !positioning && scale>fit*1.001,transform,sheet,pointer);
   const edgeRoom = openTools ? roomId : wallEditor?.roomId;
   const edges: Edge[] = !sheetReady || aiming || reviewMode || previewScene || (!openTools && !wallEditor) ? [] :
     markedRooms.filter(r => openTools || r.id === edgeRoom)
@@ -415,7 +417,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     if (pendingPan.current?.roomId !== roomId || !floor?.plan && !roomArea) pendingPan.current = undefined;
     if (reviewMode || !page || !transform.current) return;
     const previous = editorView.current;
-    editorView.current = { page, roomId, ...size, wall: !!pickedWall };
+    editorView.current = { page, roomId, ...size, usingTools: !!pickedWall || drawing || measuring };
     if (pendingPan.current) {
       if (!samePlan(floor?.plan ?? roomArea, plan)) return;
       const {zoom} = pendingPan.current;
@@ -432,7 +434,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
     if (!previous || previous.page !== page) return;
     // Opening and closing the dimension strip changes the canvas height. Keep
     // the user's zoom relative to fit and the same centre in PDF coordinates.
-    if (openTools && (pickedWall || previous.wall) && previous.width === size.width) {
+    if (openTools && (pickedWall || drawing || measuring || previous.usingTools) && previous.width === size.width) {
       const current = transform.current;
       const oldFit = Math.min(Math.max(1,previous.width-32)/pageWidth,Math.max(1,previous.height-32)/pageHeight);
       const ratio = fit/oldFit;
@@ -531,7 +533,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
       {openTools && selectedWall && <WallStrip key={selectedWall.room.id+selectedWall.side.id}
         edge={selectedWall} project={project} edit={edit} sheet={{...plan,width:pageWidth,height:pageHeight}}
         close={()=>pickWall(undefined)} show={id=>{setExpanded(false);openTools(id);}}/>}
-      {measuring && sheetReady && <PlanMeasure key={mode + vertices.length} mode={mode} points={vertices} project={project} edit={edit} room={room}
+      {measuring && sheetReady && <PlanMeasure snapping={snapping} toggleSnap={() => setSnapping(v => !v)} key={mode + vertices.length} mode={mode} points={vertices} project={project} edit={edit} room={room}
         page={{ ...plan, width: pageWidth, height: pageHeight }} reset={() => drawingMode(mode)} close={() => drawingMode('pan')}/>}
     </div> : <>{fileControls}{drawingTools}</>}
     <div className={`plan-canvas ${aiming ? "placing" : ""} ${drawing ? "drawing" : ""}`} ref={container} tabIndex={0} aria-label="Obszar rzutu PDF" onKeyDown={e => {
@@ -576,8 +578,11 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
               if (!e.detail) return;
               const { x, y } = clickPosition(e.nativeEvent, pointer.current.last);
               if (measuring && sheetReady && sheet.current) {
-                const pos = normalizedDrop(x, y, sheet.current.getBoundingClientRect());
-                if (pos && vertices.length < 2) {
+                const rect = sheet.current.getBoundingClientRect();
+                const raw = normalizedDrop(x, y, rect);
+                if (raw && vertices.length < 2) {
+                  const {point:pos} = roomCursor(raw,vertices,rect,pointer.current.last?.pointerType === 'touch',
+                    e.altKey ? undefined : snapAnchors,findLines,true);
                   const first = vertices[0];
                   if (first && Math.hypot(pos.x-first.x, pos.y-first.y) <= .000001) {
                     setDrawingError('Wskaż inny punkt końcowy.');
@@ -645,7 +650,7 @@ export function PlanBoard({ project, drawRequest, panRequest, circuits, sceneCir
             })}
             {measuring && vertices.length === 2 && <div className="arch-overlay"><Segment a={vertices[0]} b={vertices[1]}/></div>}
             {aiming && !(measuring && vertices.length === 2) && <PlanSight pointer={pointer} sheet={sheet} width={pageWidth} height={pageHeight} scale={scale}
-              vertices={vertices} corner={corner} anchors={snapAnchors} findLines={findLines} invalid={!!drawingError}/>}
+              vertices={vertices} corner={corner} anchors={snapAnchors} findLines={findLines} measuring={measuring} invalid={!!drawingError}/>}
           </div>
         </TransformComponent>
       </TransformWrapper>}

@@ -28,6 +28,7 @@ import {
 import { fitSheets, measure, replaced } from './architecture-geometry';
 import { Shopping, Kits } from './ArchitectureKits';
 import { concerns, insertKit, type Kit } from './architecture-sets';
+import { MeasurementMagnet } from './PlanMeasure';
 import { Drawing, useSheet } from './ArchitectureDrawing';
 import { PointEditor, NumberField, FileField, type Upload } from './ArchitecturePoint';
 import { Reviews } from './ProjectReviews';
@@ -149,6 +150,7 @@ function Workspace({
   select: (key: string) => void;
   jump: (key: string) => void;
 }) {
+  const [snapping,setSnapping] = useState(true);
   const [mode, act] = useState<Mode>(),
     [marks, mark] = useState<XY[]>([]),
     [manual, setLength] = useState<number>(),
@@ -174,7 +176,7 @@ function Workspace({
   const floor = roomFloor(p, room);
   const page = room.planArea ?? floor?.plan ?? picks.find((i) => i.pos)?.pos;
   const wallMode = tab === 'Ściany' && mode !== 'wall' && !!wall;
-  const old = useSheet(p.id, page),
+  const old = useSheet(p.id, page, tab === 'Wymiary' || tab === 'Ściany'),
     next = useSheet(p.id, tab === 'Podmiana PDF' ? replacement : wallMode ? wall?.background : undefined);
   const sheet = old.image?.sheet,
     scale = knownScale(p, page);
@@ -459,6 +461,7 @@ function Workspace({
         room={room}
         wall={wallMode ? wall : undefined}
         image={view.image?.canvas}
+        measuring={action} guides={snapping ? view.image?.guides : undefined}
         sheet={view.image?.sheet}
         error={view.error}
         message={hint}
@@ -531,6 +534,7 @@ function Workspace({
                   ? 'Wskaż lewy i prawy koniec na rzucie lub wpisz długość bez powiązania z PDF.'
                   : 'Wskaż dwa punkty. Możesz nadpisać pomiar wartością z budowy.'}
             </p>
+            <MeasurementMagnet active={snapping} toggle={()=>setSnapping(v=>!v)}/>
             {mode !== 'scale' && (
               <label>
                 Nazwa

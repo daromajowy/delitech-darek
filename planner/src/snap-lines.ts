@@ -36,7 +36,7 @@ export class LineIndex {
   };
 }
 
-export function lineSnap(raw: XY, size: Box, tolerance: number, lines: SnapLine[], vertices: XY[], aligned?: XY) {
+export function lineSnap(raw: XY, size: Box, tolerance: number, lines: SnapLine[], vertices: XY[], aligned?: XY, forMeasure = false) {
   const {width:w, height:h} = size;
   const near: {line: SnapLine; point: XY; d: number; x: number; y: number; length: number}[] = [];
   const dist = (a: XY, b: XY) => Math.hypot((a.x-b.x)*w,(a.y-b.y)*h);
@@ -44,7 +44,7 @@ export function lineSnap(raw: XY, size: Box, tolerance: number, lines: SnapLine[
   for (const line of lines) {
     const {a,b} = line;
     const dx=(b.x-a.x)*w, dy=(b.y-a.y)*h, length=Math.hypot(dx,dy);
-    if (length < (line.source==='PDF' ? 16 : 1)) continue;
+    if (length < (line.source==='PDF' ? (forMeasure ? 5 : 16) : 1)) continue;
     const x=dx/length, y=dy/length;
     const t=((raw.x-a.x)*w*x+(raw.y-a.y)*h*y);
     if (t < -tolerance || t > length+tolerance) continue;
@@ -59,9 +59,15 @@ export function lineSnap(raw: XY, size: Box, tolerance: number, lines: SnapLine[
   const hit = (point:XY, hint:string, guides:SnapLine[]) => ({point:{x:point.x,y:point.y},hint,guides});
   // Prefer a real corner or intersection, without extending past either wall.
   let best = tolerance, corner: ReturnType<typeof hit> | undefined;
+  // A printed dimension often ends in short ticks. The crossing with the
+  // dimension line is more accurate than either tip of the tick.
+  let crossing = false;
   const consider = (point: XY, guides: SnapLine[]) => {
     const d=dist(raw,point);
-    if (d <= best && valid(point)) {
+    const cross = forMeasure && guides.length > 1;
+    if (crossing && !cross) return;
+    if (d <= (cross && !crossing ? tolerance : best) && valid(point)) {
+      crossing = cross;
       best=d;
       corner=hit(point,'Narożnik',guides);
     }

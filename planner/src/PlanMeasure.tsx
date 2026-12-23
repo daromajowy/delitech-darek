@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Magnet } from 'lucide-react';
 import { Icon, Tool } from './components';
 import { measure } from './architecture-geometry';
 import { uid, type Project, type Room } from './model';
@@ -6,7 +7,15 @@ import { cm, design, distance, knownScale, setPageScale, unit, type Edit, type S
 
 export type MeasureMode = 'scale' | 'measure';
 
-export function PlanMeasure({ project, edit, room, page, mode, points, reset, close }: {
+export function MeasurementMagnet({active, toggle}: {active:boolean; toggle:()=>void}) {
+  return <button className="measure-magnet" type="button" aria-pressed={active} onClick={toggle}
+    title="Przyciąganie do linii i przecięć PDF. Przytrzymaj Alt, aby chwilowo je wyłączyć.">
+    <Magnet size={15} aria-hidden/>Przyciąganie
+  </button>;
+}
+
+export function PlanMeasure({ project, edit, room, page, mode, points, reset, close, snapping, toggleSnap }: {
+  snapping: boolean; toggleSnap: () => void;
   project: Project; edit: Edit; room?: Room; page: Sheet; mode: MeasureMode; points: XY[];
   reset: () => void; close: () => void;
 }) {
@@ -39,6 +48,7 @@ export function PlanMeasure({ project, edit, room, page, mode, points, reset, cl
     onSubmit={e => { e.preventDefault(); save(); }}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
     <strong>{calibration ? 'Skala · str. ' + page.page : room?.name}</strong>
+    {!b && <MeasurementMagnet active={snapping} toggle={toggleSnap}/>}
     {!b ? <span role="status">{a ? 'Wskaż koniec odcinka' : calibration ? 'Wskaż początek odcinka o znanej długości' : 'Wskaż początek wymiaru'}</span> : <>
       {!calibration && <input aria-label="Nazwa wymiaru" maxLength={90} placeholder="Nazwa wymiaru" value={name} onChange={e => rename(e.target.value)}/>}
       {measured != null && <span>PDF · {measured} cm</span>}

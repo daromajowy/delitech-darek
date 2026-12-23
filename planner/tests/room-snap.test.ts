@@ -84,3 +84,25 @@ test('Wektory PDF uwzględniają obrót, transformację i obcięcie. Krzywe i ś
   assert.equal(roomCursor(pt(870,34),[],size,false,[],index.near).point.y,.06);
   assert.equal(roomCursor(pt(851,180),[],size,false,[],index.near).hint,undefined);
 });
+
+test('Wymiar i skala trafiają w przecięcie kreski wymiarowej, także przy krótkich znacznikach',()=>{
+  const index=new LineIndex();
+  index.add({a:pt(30,100),b:pt(960,100),source:'PDF'});
+  for(const x of [100,300]) index.add({a:pt(x,95),b:pt(x,105),source:'PDF'});
+  const first=roomCursor(pt(103,104),[],size,false,[],index.near,true);
+  const second=roomCursor(pt(297,96),[first.point],size,false,[],index.near,true);
+  assert.ok(Math.abs(first.point.x-.1)<1e-10 && Math.abs(first.point.y-.2)<1e-10);
+  assert.ok(Math.abs(second.point.x-.3)<1e-10 && Math.abs(second.point.y-.2)<1e-10);
+  assert.equal(first.guides?.length,2);
+  assert.equal(second.hint,'Narożnik');
+});
+
+test('Pomiar bez linii pod kursorem i pomiar z Alt zachowują rzeczywiste współrzędne',()=>{
+  const idx=new LineIndex();
+  idx.add({a,b,source:'PDF'});
+  const raw=pt(272,104);
+  assert.deepEqual(roomCursor(raw,[a],size,false,undefined,idx.near,true).point,raw);
+  assert.deepEqual(roomCursor(raw,[a],size,false,[],()=>[],true).point,raw);
+  assert.equal(roomCursor(raw,[a],size,false,[],idx.near,true).point.y,a.y);
+  assert.deepEqual(roomCursor(raw,[a],{width:2000,height:1000},false,[],idx.near,true).point,raw);
+});
