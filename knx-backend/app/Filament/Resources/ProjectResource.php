@@ -25,6 +25,12 @@ class ProjectResource extends Resource
 
     protected static ?string $navigationLabel = 'Projekty i briefy';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Pracownia';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-square-3-stack-3d';
+
+    protected static ?int $navigationSort = 1;
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->accessibleTo(auth()->user());
@@ -32,7 +38,7 @@ class ProjectResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->stackedOnMobile(auth()->user()->isAdmin())->columns([
             TextColumn::make('name')->label('Projekt')->searchable()->sortable(),
             TextColumn::make('studio')->label('Pracownia')->searchable(),
             TextColumn::make('owner.name')->label('Właściciel'),

@@ -16,6 +16,12 @@ class AdministratorResource extends UserResource
 
     protected static ?string $navigationLabel = 'Administratorzy';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Dostęp';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
+
+    protected static ?int $navigationSort = 5;
+
     public static function getPages(): array
     {
         return [

@@ -2,7 +2,6 @@ import {exampleProject, normalizeProject, type Project} from './model';
 
 const first = exampleProject();
 first.name = 'Dom pokazowy · podgląd';
-first.studio = 'Przykładowa pracownia';
 first.updatedAt = new Date().toISOString();
 first.revision = 1;
 const projects = new Map<string, Project>([[first.id, first]]);

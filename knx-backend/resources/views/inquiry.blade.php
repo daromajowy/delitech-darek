@@ -1,11 +1,7 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{{ $inquiry->reference }} · Delitech Automatyka</title><link rel="icon" type="image/svg+xml" href="{{ asset('planner/brand/favicon.svg') }}">
-<style>body{font:16px/1.6 system-ui;background:#f4f6f5;color:#17211c;margin:0}main{max-width:900px;margin:32px auto;padding:24px;background:white;border-radius:16px}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #ddd;overflow-wrap:anywhere}td{white-space:pre-wrap}a{color:#0e6655}.access{margin:24px 0;padding:20px;border:1px solid #d5e3d3;border-radius:12px;background:#f6faf3;overflow-wrap:anywhere}
-.access h2{margin:0;font-size:1.15rem}.access p{margin:8px 0}.access button{margin:8px 0;padding:12px 17px;border:none;border-radius:8px;background:#b7d537;color:#1b2508;font:inherit;font-weight:600;cursor:pointer}
-.access button:hover{background:#a7c22e}.access :focus-visible{outline:3px solid #0e6655;outline-offset:3px}.access [role=alert]{color:#9c2619}.access [role=status]{color:#166441}
-@media(max-width:600px){main{margin:0;padding:16px}th,td{font-size:14px;padding:8px}table{table-layout:fixed}th{width:37%}}
-</style></head>
-<body><main><div style="margin-bottom: 16px;">@include('brand')</div><a href="{{ route('filament.admin.resources.inquiries.index') }}">← Zapytania ze strony</a><h1>{{ $inquiry->reference }}</h1><p>{{ $inquiry->created_at->timezone('Europe/Warsaw')->format('d.m.Y H:i') }}</p><table>
+@include('admin-standalone')</head>
+<body class="knx-document"><main><div style="margin-bottom: 16px;">@include('brand')</div><a href="{{ route('filament.admin.resources.inquiries.index') }}">← Wnioski i zapytania</a><h1>{{ $inquiry->reference }}</h1><p>{{ $inquiry->created_at->timezone('Europe/Warsaw')->format('d.m.Y H:i') }}</p><table>
 @php($labels = ['kind'=>'Rodzaj','name'=>'Imię i nazwisko / firma','email'=>'E-mail','phone'=>'Telefon','company'=>'Pracownia / firma','investmentType'=>'Inwestycja','location'=>'Lokalizacja','stage'=>'Etap','areaSquareMeters'=>'Powierzchnia','description'=>'Opis','notes'=>'Uwagi','mode'=>'Forma spotkania','preferredTime'=>'Preferowana pora','topic'=>'Temat','sourceContext'=>'Źródło','scopeItems'=>'Zakres','consent'=>'Zgoda na kontakt','consentMarketing'=>'Zgoda marketingowa'])
 @if ($inquiry->kind === 'planner_access')
     @php($labels = ['name' => 'Nazwa pracowni', 'description' => 'Opis pracowni', 'nip' => 'NIP'] + $labels)

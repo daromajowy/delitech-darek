@@ -5,16 +5,19 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\PlannerLogin;
 use App\Filament\Auth\PlannerRequestPasswordReset;
 use App\Filament\Auth\PlannerResetPassword;
+use App\Filament\Dashboard;
+use App\Filament\InitialsAvatar;
 use App\Http\Middleware\RequireBackofficePassword;
 use App\Http\Middleware\WorkspaceAccess;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\Pages\EditProfile;
+use Filament\Enums\ThemeMode;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationItem;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -29,6 +32,15 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        Filament::serving(function (): void {
+            if (Filament::getCurrentPanel()?->getId() === 'admin') {
+                Filament::getCurrentPanel()->defaultThemeMode(auth()->user()?->isAdmin() ? ThemeMode::Dark : ThemeMode::System);
+            }
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -44,8 +56,11 @@ class AdminPanelProvider extends PanelProvider
                 .(auth()->guest() ? '' : ' · Pracownia KNX'))
             ->brandLogo(fn () => view('brand'))
             ->brandLogoHeight('3rem')
+            ->defaultAvatarProvider(InitialsAvatar::class)
             ->favicon(asset('planner/brand/favicon.svg'))
             ->renderHook('panels::body.end', fn () => view('staging-banner'))
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => auth()->user()?->isAdmin() ? view('admin-theme') : '')
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => auth()->user()?->isAdmin() ? view('admin-editor-link') : '')
             ->profile()
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('planner-links'), [
                 PlannerLogin::class, PlannerRequestPasswordReset::class, PlannerResetPassword::class, EditProfile::class,
@@ -55,11 +70,12 @@ class AdminPanelProvider extends PanelProvider
                 'studio' => auth()->user()->planner_studio ?? [],
             ]), [EditProfile::class])
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
+            ->navigationGroups(['Pracownia', 'Dostęp', 'Informacje'])
             ->navigationItems([
-                NavigationItem::make('Otwórz Pracownię KNX')->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),
-                NavigationItem::make('Regulamin Pracowni KNX')->url(fn () => route('planner.regulamin'), shouldOpenInNewTab: true)->icon('heroicon-o-document-text')->sort(97),
-                NavigationItem::make('Polityka prywatności')->url(fn () => route('planner.polityka-prywatnosci'), shouldOpenInNewTab: true)->icon('heroicon-o-shield-check')->sort(98),
-                NavigationItem::make('Strona Delitech Automatyka')->url(fn () => config('app.website_url'))->icon('heroicon-o-home')->sort(100),
+                NavigationItem::make('Otwórz Pracownię KNX')->visible(fn () => ! auth()->user()?->isAdmin())->url(fn () => route('planner'))->icon('heroicon-o-squares-2x2')->sort(-10),
+                NavigationItem::make('Regulamin Pracowni KNX')->group('Informacje')->url(fn () => route('planner.regulamin'), shouldOpenInNewTab: true)->icon('heroicon-o-document-text')->sort(97),
+                NavigationItem::make('Polityka prywatności')->group('Informacje')->url(fn () => route('planner.polityka-prywatnosci'), shouldOpenInNewTab: true)->icon('heroicon-o-shield-check')->sort(98),
+                NavigationItem::make('Strona Delitech')->group('Informacje')->url(fn () => config('app.website_url'))->icon('heroicon-o-arrow-top-right-on-square')->sort(100),
             ])
             ->colors([
                 'primary' => Color::Teal,

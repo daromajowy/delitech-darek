@@ -6,6 +6,9 @@
     <meta name="robots" content="noindex,nofollow">
     <title>Potwierdź dostęp do backoffice · Delitech Automatyka</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('planner/brand/favicon.svg') }}">
+    @if (auth()->user()->isAdmin())
+        @include('admin-standalone')
+    @else
     <style>
         *{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#193040;font:16px/1.5 system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center;padding:24px}
         main{width:100%;max-width:460px;padding:36px;background:#fff;border:1px solid #dde4e3;border-radius:16px;box-shadow:0 12px 40px #1930400a}
@@ -15,8 +18,9 @@
         .error{font-size:14px;color:#a62629;margin:8px 0 0}.back{display:block;text-align:center;color:#167381;font-size:14px;margin-top:24px;text-underline-offset:4px}.note{font-size:13px;margin:24px 0 0;padding-top:20px;border-top:1px solid #e2e8e7}
         @media(max-width:480px){body{padding:16px}main{padding:26px 22px}}
     </style>
+    @endif
 </head>
-<body>
+<body @class(['knx-document knx-confirm' => auth()->user()->isAdmin()])>
 <main>
     @include('brand')
     <h1>Potwierdź dostęp<br>do backoffice</h1>

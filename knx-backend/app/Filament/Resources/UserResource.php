@@ -31,7 +31,13 @@ class UserResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Projektanci';
 
-    protected static ?string $navigationLabel = 'Dostęp do Pracowni KNX';
+    protected static ?string $navigationLabel = 'Projektanci';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Dostęp';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
+
+    protected static ?int $navigationSort = 4;
 
     public static function getEloquentQuery(): Builder
     {
@@ -53,7 +59,7 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->stackedOnMobile()->columns([
             TextColumn::make('name')->label('Użytkownik')->searchable(),
             TextColumn::make('email')->label('E-mail')->searchable(),
             TextColumn::make('active')->label('Dostęp')->badge()

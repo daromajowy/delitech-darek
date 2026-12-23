@@ -20,6 +20,12 @@ test("new project is empty and does not claim zero unresolved specifications", (
   assert.ok(issues(p).includes("Budżet automatyki"));
   assert.equal(p.area, null);
 });
+test("the example studio belongs only to the sample project", () => {
+  assert.equal(exampleProject().studio, "Przykładowa pracownia");
+  assert.notEqual(newProject().studio, "Przykładowa pracownia");
+  const saved = { ...exampleProject(), studio: "Studio testowe" };
+  assert.equal(normalizeProject(saved).studio, saved.studio);
+});
 test("example has unique ids and all assignments resolve", () => {
   const p = exampleProject(),
     lookup = new Set(targets(p).map((t) => t.id));

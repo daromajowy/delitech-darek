@@ -409,7 +409,7 @@ export function exampleProject(): Project {
   const p = newProject();
   Object.assign(p, {
     name: "Dom w Konstancinie",
-    studio: "Pracownia Forma · przykład",
+    studio: "Przykładowa pracownia",
     city: "Konstancin-Jeziorna",
     area: 180,
     stage: "Projekt wnętrz",

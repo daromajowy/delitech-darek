@@ -19,25 +19,38 @@ class InquiryResource extends Resource
 {
     protected static ?string $model = Inquiry::class;
 
+    protected static bool $hasTitleCaseModelLabel = false;
+
     protected static ?string $modelLabel = 'zapytanie ze strony';
 
-    protected static ?string $pluralModelLabel = 'Zapytania ze strony';
+    protected static ?string $pluralModelLabel = 'Wnioski i zapytania';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Pracownia';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-inbox';
+
+    protected static ?int $navigationSort = 2;
 
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->whereNotIn('kind', array_keys(Inquiry::PLANNER_KINDS));
     }
 
+    public static function pendingApplications(): Builder
+    {
+        return static::getEloquentQuery()->where('kind', 'planner_access')->whereNull('planner_approved_at');
+    }
+
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getEloquentQuery()->where('kind', 'planner_access')->whereNull('planner_approved_at')->count();
+        $count = static::pendingApplications()->count();
 
         return $count ? (string) $count : null;
     }
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->stackedOnMobile()->columns([
             TextColumn::make('reference')->label('Numer')->searchable(),
             TextColumn::make('payload.name')->label('Kontakt'),
             TextColumn::make('payload.email')->label('E-mail'),
