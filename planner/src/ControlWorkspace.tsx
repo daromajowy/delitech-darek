@@ -132,7 +132,7 @@ export function ControlWorkspace({ focus, project, pointId, roomId, floorId, sel
             {point.sensor === "Inny sensor / panel" && <Field label="Producent i model" wide><input value={point.model ?? ""} maxLength={250} onChange={e => update(p => { p.model = e.target.value; })}/></Field>}
             {(!sensor || isScreen(point)) && <Field label={isScreen(point) ? "Liczba funkcji" : "Liczba klawiszy / pól"}><select value={point.bindings.length} onChange={e => { const n = Number(e.target.value); if (n < point.bindings.length && !confirm("Zmniejszenie liczby funkcji usunie ostatnie przypisania, także z podstron. Kontynuować?")) return; update(p => { p.bindings = Array.from({ length: n }, (_, i) => p.bindings[i] ?? { id: uid(), target: "", action: "Włącz / wyłącz" }); if (p.panelPages) ensureTouchPages(p); }); }}>{Array.from({ length: Math.max(point.bindings.length, touch ? 32 : 24) }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></Field>}
             <Field label="Status"><Select value={point.status} options={["Propozycja", "Do uzgodnienia", "Zatwierdzony"]} onChange={v => update(p => { p.status = v; })}/></Field>
-            {!point.frame && <Field label={touch ? "Zdjęcie w PDF" : "Zdjęcie sensora"}><select value={point.photoId ?? ""} onChange={e => update(p => { p.photoId = e.target.value || undefined; })}><option value="">Referencyjne</option>{project.attachments.filter(a => a.mime.startsWith("image/")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}
+            {!point.frame && <Field label={isScreen(point) ? "Zdjęcie w PDF" : "Zdjęcie sensora"}><select value={point.photoId ?? ""} onChange={e => update(p => { p.photoId = e.target.value || undefined; })}><option value="">Referencyjne</option>{project.attachments.filter(a => a.mime.startsWith("image/")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}
           </div></details>
           <details className="flow-details choose-finish" key={point.id + point.sensor}><summary>Wykończenie · {point.finish}<Icon name="ChevronDown" size={16}/></summary><PanelFinishPicker point={point} change={finish => update(p => { p.finish = finish; })}/></details>
           <SensorKeys project={project} point={point} active={key?.id} choose={setKeyId} pageId={page?.id} changePage={id => { setPageId(id); setKeyId(''); }}/>
@@ -141,8 +141,8 @@ export function ControlWorkspace({ focus, project, pointId, roomId, floorId, sel
             <button type="button" className="outline full" onClick={() => tryScene(key.target)}>
               <Icon name="Network" size={16}/>Sprawdź scenę · {project.scenes.find(s => s.id === key.target)?.name}
             </button>}
-          <details className="flow-details touch-functions" open={!key && !touch} key={`functions-${point.id}-${touch}`}><summary>{touch ? `Wszystkie funkcje (${point.bindings.length}/32)` : 'Lista klawiszy'}<Icon name="ChevronDown" size={16}/></summary>
-            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} data-binding-id={b.id} data-menu-id={point.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${touch ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.reserved ? 'Rezerwa' : b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
+          <details className="flow-details touch-functions" open={!key && !touch} key={`functions-${point.id}-${touch}`}><summary>{touch ? `Wszystkie funkcje (${point.bindings.length}/32)` : isScreen(point) ? 'Lista funkcji' : 'Lista klawiszy'}<Icon name="ChevronDown" size={16}/></summary>
+            <div className="key-list">{point.bindings.map((b, i) => <button key={b.id} data-binding-id={b.id} data-menu-id={point.id} className={b.id === key?.id ? "selected" : ""} aria-label={`${isScreen(point) ? 'Edytuj funkcję' : 'Funkcje klawisza'} ${i + 1}`} onClick={() => { setKeyId(b.id); if (touch) { const containing = touchPages(point).find(p => p.bindingIds.includes(b.id)); if (containing) setPageId(containing.id); } }}><b>{i + 1}</b><span>{b.reserved ? 'Rezerwa' : b.label || allTargets.find(t => t.id === b.target)?.label || "Do ustalenia"}{b.extra?.length ? ' +' + b.extra.length : ''}</span><Icon name="ChevronRight" size={15}/></button>)}</div>
           </details>
           {key && <div className="key-editor" key={`${point.id}-${key.id}`}><h3>{isScreen(point) ? 'Funkcja' : point.sensor===ff ? 'Pole' : 'Klawisz'} {keyLabel(point, point.bindings.indexOf(key))}</h3>
             {!key.target && !key.extra?.length && !key.hold && <label className="check long-press reserve-key">
@@ -151,7 +151,7 @@ export function ControlWorkspace({ focus, project, pointId, roomId, floorId, sel
                 else delete b.reserved;
               })}/><span>Rezerwa · celowo bez funkcji</span></label>}
             {!key.reserved && <>
-            {touch && <Field label="Opis na ekranie"><input value={key.label ?? ""} placeholder="Nazwa obwodu lub sceny" maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
+            {isScreen(point) && <Field label="Opis na ekranie"><input value={key.label ?? ""} placeholder="Nazwa obwodu lub sceny" maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
             <KeyActions project={project} roomId={point.roomId} press={key} label="Krótkie naciśnięcie"
               preview={() => tryScene(keyPressId(point.id,key.id,false))} change={commands => updateKey(b => assignCommands(b,commands))}/>
             {!key.extra?.length && project.scenes.some(s => s.id === key.target) && <p className="small muted">{project.scenes.find(s => s.id === key.target)!.actions.map(a => `${allTargets.find(t => t.id === a.target)?.label ?? 'Do ustalenia'}: ${a.action}`).join(' · ') || 'Scena nie ma jeszcze działań.'}</p>}
@@ -159,7 +159,7 @@ export function ControlWorkspace({ focus, project, pointId, roomId, floorId, sel
               <label className="check long-press"><input type="checkbox" checked={!!key.hold} onChange={e => updateKey(b => { if (e.target.checked) b.hold = { target: b.target, action: actionOptions(project, b.target)[0] }; else delete b.hold; })}/><span>Długie naciśnięcie</span></label>
               {key.hold && <KeyActions project={project} roomId={point.roomId} press={key.hold} label="Długie naciśnięcie"
                 preview={() => tryScene(keyPressId(point.id,key.id,true))} change={commands => updateKey(b => { if (b.hold) assignCommands(b.hold,commands); })}/>}
-              {!touch && <Field label="Nazwa / opis klawisza"><input value={key.label ?? ""} maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
+              {!isScreen(point) && <Field label="Nazwa / opis klawisza"><input value={key.label ?? ""} maxLength={150} onChange={e => updateKey(b => { b.label = e.target.value; })}/></Field>}
               <Field label="Szczegóły działania"><textarea rows={3} value={key.notes ?? ""} maxLength={3000} onChange={e => updateKey(b => { b.notes = e.target.value; })}/></Field>
             </details></>}
           </div>}

@@ -12,6 +12,7 @@ import { useSidebarViewport } from './useSidebarViewport';
 import { useHorizontalWheel } from './useHorizontalWheel';
 import type { MarkActivity } from './guide-progress';
 import { OrbitDiagram } from './OrbitDiagram';
+import { isSmartControl } from './sensor-layout';
 import { SensorKeys } from './SensorPreview';
 import { hasSetpoint, isTemperatureStep, setpoints } from './circuit-catalog';
 import { needsInitialState, orbitCommands, orbitModel, orbitOptions, orbitRoomGroups, type OrbitOption, type OrbitModel } from './orbit-model';
@@ -242,7 +243,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
         <ChoiceList project={project} label="Czujniki" items={devices} selected={selected} choose={choose} inspected={inspected} empty="Brak czujników w projekcie."/>
         {panel && <details className="flow-details orbit-panel-preview" key={panel.id} open={panelOption?.source?.panel?.id === panel.id}>
           <summary>Widok panelu · {panel.name || panel.code}<Icon name="ChevronDown" size={15}/></summary>
-          <SensorKeys key={panel.frame ? panel.id : panelBinding} project={project} point={panel} active={panelBinding} simulate choose={id => {
+          <SensorKeys key={panel.frame || isSmartControl(panel) ? panel.id : panelBinding} states={simulation.values} project={project} point={panel} active={panelBinding} simulate choose={id => {
             const option = keys.find(o => o.pointId === panel.id && o.bindingId === id && !o.hold);
             if (option) choose(option);
             else setPanelNotice(keys.some(o => o.pointId === panel.id && o.bindingId === id && o.hold)

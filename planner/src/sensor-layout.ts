@@ -18,7 +18,8 @@ export const slots = (sensor: string) => sensor === f40 ? [1, 2, 3, 4] : sensor 
 export const isJung = (s: string): s is JungModule['sensor'] => s === f40 || s === f50 || s === f50Display;
 export const series = (sensor: string) => sensor === f50Display ? f50 : sensor;
 export const moduleName = (sensor: JungModule['sensor']) => sensor === f50Display ? 'F50 LCD' : sensor.slice(5);
-export const isScreen = (p: Pick<Point,'sensor'>) => p.sensor === 'JUNG LS TOUCH' || p.sensor === 'JUNG Smart Control 5″';
+export const isSmartControl = (p: Pick<Point,'sensor'>) => p.sensor === 'JUNG Smart Control 5″';
+export const isScreen = (p: Pick<Point,'sensor'>) => p.sensor === 'JUNG LS TOUCH' || isSmartControl(p);
 
 // JUNG LS 429x / 529x. A gang on F50 is a pair of physical buttons.
 // Ekinex EK-ED2-TP-NF, application manual Fig. 1A. Each rocker has A and B ends.

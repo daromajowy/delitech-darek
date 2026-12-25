@@ -3,7 +3,9 @@ import { Icon } from './components';
 import { pointPhoto } from './documents';
 import type { Point, Project } from './model';
 import { isLsTouch, touchBindingIcon } from './touch-pages';
-import { f50Display, ff, keyPosition, keyLabel, moduleName } from './sensor-layout';
+import { f50Display, ff, isSmartControl, keyPosition, keyLabel, moduleName } from './sensor-layout';
+import { SmartControl } from './SmartControl';
+import type { SimState } from './behavior';
 import { TouchPanel } from './TouchPanel';
 import { frameLayout, panelArtwork, panelKeyZones } from './panel-artwork';
 import { finishInk, panelFinish } from './panel-finishes';
@@ -24,10 +26,11 @@ export function SensorPhoto({ project, point }: { project: Project; point: Point
   return artwork || src ? <img src={artwork || src} data-finish={point.finish} alt={`${point.sensor} · ${panelFinish(point.sensor, point.finish).label} · ${artwork ? 'pogląd wykończenia' : `zdjęcie ${point.photoId ? 'wybrane' : 'referencyjne'}`}`}/> : <div className="sensor-placeholder"><Icon name="PanelTop" size={48}/></div>;
 }
 
-export function SensorKeys({ project, point, active, choose, simulate = false, pageId, changePage }: {
-  project: Project; point: Point; active?: string; choose: (id: string) => void; simulate?: boolean;
+export function SensorKeys({ project, point, active, choose, simulate = false, states, pageId, changePage }: {
+  project: Project; point: Point; active?: string; choose: (id: string) => void; simulate?: boolean; states?: SimState;
   pageId?: string; changePage?: (id: string) => void;
 }) {
+  if (isSmartControl(point)) return <SmartControl key={point.id} {...{ project, point, active, choose, simulate, states }}/>;
   if (isLsTouch(point)) return <TouchPanel key={point.id} {...{ project, point, active, choose, simulate, pageId, changePage }}/>;
   const layout = !point.photoId ? frameLayout(point) : undefined;
   const height = layout?.height ?? 320;
