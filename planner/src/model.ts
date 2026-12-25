@@ -1,3 +1,4 @@
+import { daliSpec, groupOf, isDali } from './dali';
 import { visibleCircuit, homeLayer, type Layer, inAutomation, canCommand, clearPins, type Scope, type Details } from './installation';
 import { homePorts, canWrite, detachHomeReferences, type ReadingRule, type HomeDevice } from './home-devices';
 import { detachCommands, type KeyPress } from './key-commands';
@@ -16,6 +17,7 @@ export { finishes } from './panel-finishes';
 export type Category = "Oświetlenie" | "Osłony" | "Klimat" | "Muzyka i kino" | "Ochrona i dostęp" | "Energia i ładowanie" | "Ogród i woda" | "Zewnętrzne" | "Pozostałe";
 export type Priority = "Konieczne" | "Opcjonalne";
 export interface Circuit {
+  dali?: import('./dali').Dali;
   wallSet?: import('./wall-set').WallSet;
   scope?: Scope;
   details?: Details;
@@ -495,6 +497,22 @@ export function duplicateRoom(p: Project, roomId: string): Project {
     clearPins(c);
     delete c.planNumber;
   });
+  // A copied room keeps its internal groups but needs new physical line and address assignments.
+  const lines = new Set(copy.rooms.flatMap(r=>r.circuits).filter(isDali).map(c=>daliSpec(c).line));
+  const remap = new Map<number,number>();
+  for (const c of room.circuits) if (isDali(c)) {
+    const d = c.dali ??= daliSpec(c);
+    if (!remap.has(d.line)) {
+      let line=1;
+      while (lines.has(line)) line++;
+      if (line>999) return p;
+      lines.add(line);
+      remap.set(d.line,line);
+    }
+    d.line=remap.get(d.line)!;
+    delete d.addresses;
+    if (d.members) d.members=d.members.map(m=>({...m,target:ids.get(m.target) ?? m.target}));
+  }
   for (const c of room.circuits) if (c.cabinetId && ids.has(c.cabinetId)) c.cabinetId=ids.get(c.cabinetId);
   for (const c of room.circuits) for (const s of c.wallSet?.slots ?? []) {
     if (s.target) s.target=ids.get(s.target) ?? s.target;
@@ -539,6 +557,7 @@ export function removeTargets(p: Project, ids: string[]): Project {
       if (invalid.has(b.target)) {
         b.target = "";
         if (b.action === tiltOnly) b.action = "Do ustalenia";
+        delete b.look;
         delete b.slatAngle;
         delete b.delaySeconds;
         delete b.offAfterSeconds;
@@ -558,7 +577,7 @@ export function targets(p: Project, visible?:readonly Layer[], current?:string) 
   ];
 }
 export function summary(p: Project) {
-  const circuits = p.rooms.flatMap((r) => r.circuits).filter(inAutomation);
+  const circuits = p.rooms.flatMap((r) => r.circuits).filter(c=>inAutomation(c)&&!groupOf(c));
   return {
     rooms: p.rooms.length,
     circuits: circuits.length,

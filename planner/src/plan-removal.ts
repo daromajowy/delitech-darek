@@ -1,3 +1,4 @@
+import { forgetFixture } from './dali';
 import { removePinDetails } from './architecture';
 import { switchUses } from './wall-set';
 import type { CircuitSource } from './circuit-plan';
@@ -36,6 +37,7 @@ export function removePlanItem(p: Project, target: PlanItem) {
   switch (target.kind) {
     case 'circuit': {
       if (target.pin !== undefined && 'extraPlacements' in item && item.extraPlacements?.length) {
+        forgetFixture(p,item,target.pin);
         removePinDetails(p,target.id,target.pin);
         if (target.pin) item.extraPlacements.splice(target.pin-1,1);
         else item.placement=item.extraPlacements.shift();

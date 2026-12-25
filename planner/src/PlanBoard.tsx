@@ -353,6 +353,10 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
   const activeFocus = reviewFocus?.documentId === docId && reviewFocus.page === pageNumber ? reviewFocus : undefined;
   const preview = new Map(previewScene?.actions.map(action => [action.target,
     actionProblem(project, action, false, true) ? 'Do ustalenia' : actionDescription(action)]));
+  const groupEffects = new Map<string,string>();
+  for (const r of project.rooms) for (const c of r.circuits) if (preview.has(c.id)) {
+    for (const m of c.dali?.members ?? []) groupEffects.set(m.target + ':' + m.pin,preview.get(c.id)!);
+  }
   const litRooms = new Set(activeFocus?.roomIds ?? markedRooms.filter(r =>
     previewScene?.roomIds?.includes(r.id) || previewScene?.roomId === r.id || r.circuits.some(c => preview.has(c.id))
   ).map(r => r.id));
@@ -672,7 +676,7 @@ export function PlanBoard({ project, panelRequest, drawRequest, panRequest, circ
             {codes && circuitRooms.map(r => r.circuits.filter(c=>(!dropControl || c.wallSet) && layersOf(c).some(show) && samePlan(c.placement,plan)).flatMap(c=>pins(c).map((position,pin)=>{
               const light=c.kind==='Oświetlenie' ? lightAngle(r,outlines.find(o=>o.room===r)?.lines??[],position,pageSheet)??null : undefined;
               return <CircuitPin key={c.id+'-'+pin} source={{roomId:r.id,kind:c.kind,control:c.control,circuitId:c.id,scope:c.scope,pin}}
-                light={light} wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={preview.get(c.id)} position={position} room={r} tools={circuits}/>;
+                light={light} wallSet={c.wallSet} sockets={boxSymbols(c)} name={c.name} code={pinCode(codes.get(c.id)!,pin)} effect={groupEffects.get(c.id + ':' + pin) ?? preview.get(c.id)} position={position} room={r} tools={circuits}/>;
             })))}
             {project.homeDevices?.flatMap(d => integrationPins(d).map(item => show(d.kind==='monitoring'?'Ochrona':'Sieć') && item.placement && (!floor || item.placement.floorId === floor.id) && samePlan(item.placement, plan)
               ? <IntegrationPin key={item.id} item={item} device={d} project={project} tools={pinTools}/> : null))}

@@ -1,3 +1,4 @@
+import { daliSpec, isFixture, membership, fixtureCount, typeLabel } from './dali';
 import { wallRows } from './wall-set';
 import { areaName, cabinetNames, cabinetRows, cameraFields, circuitInfo, inAutomation, installations, layersOf,
   lightingRows, parties, pinCode, pins, projectInfo, responsibilityRows, scopeNames, scopeOf } from './installation';
@@ -225,7 +226,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
       r.name,
       r.floor,
       r.area ?? "—",
-      r.circuits.filter(inAutomation).length,
+      r.circuits.filter(c=>inAutomation(c)&&!c.dali?.members).length,
       p.points.filter((pt) => pt.roomId === r.id).length,
     ]),
   );
@@ -321,7 +322,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
     if (pt.detector) {
       if (pt.detector.rules.length) table(['Zdarzenie i warunek', 'Obwód / scena', 'Reakcja'], pt.detector.rules.flatMap(rule =>
         (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
-          [detectorRuleLabel(rule), targetLabel(action.target), action.action])), true);
+          [detectorRuleLabel(rule), targetLabel(action.target), actionDescription(action)])), true);
       for (const port of rules) text(pdfCondition(measurementText(p, port)), 8);
       if (pt.notes) text(pt.notes, 8);
       continue;
@@ -341,7 +342,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
         return commands.map((cmd, i) => [
           name,
           (gesture ? 'Długie' : 'Krótkie') + (commands.length > 1 ? ' · ' + (i + 1) + '/' + commands.length : ''),
-          targetLabel(cmd.target) + '\n' + cmd.action + (!gesture && !i && binding.notes ? '\n' + binding.notes : ''),
+          targetLabel(cmd.target) + '\n' + actionDescription(cmd) + (!gesture && !i && binding.notes ? '\n' + binding.notes : ''),
         ]);
       });
     }), true);
@@ -359,7 +360,7 @@ export async function buildPdf(p: Project): Promise<Blob> {
         codes.has(c.id) ? `${codes.get(c.id)} · ${c.name}` : c.name,
         `${scopeNames[scopeOf(c)]} · ${c.kind}\n${c.control}`,
         c.priority,
-        [c.spec, circuitInfo(c,cabinets), c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
+        [c.spec, circuitInfo(c,cabinets,r), !c.dali?.members && c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
       ]),
     );
     if (r.notes) text(r.notes, 8);
@@ -609,9 +610,9 @@ export async function buildXlsx(p: Project): Promise<Blob> {
         c.kind,
         c.control,
         c.priority,
-        [c.spec || 'Do ustalenia', c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
+        [c.spec || 'Do ustalenia', !c.dali?.members && c.offPlan && 'Poza rzutem'].filter(Boolean).join(' · '),
         ...(codes.size ? [codes.get(c.id) ?? '', p.attachments.find(a => a.id === c.placement?.documentId)?.name ?? '', c.placement?.page ?? ''] : []),
-        scopeNames[scopeOf(c)],c.details?.area||areaName(c),circuitInfo(c,cabinets),
+        scopeNames[scopeOf(c)],c.details?.area||areaName(c),circuitInfo(c,cabinets,r),
       ]),
     ),
   );
@@ -620,6 +621,15 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   const fittings=wallRows(p,codes);
   if (fittings.length) sheet('Osprzęt poza KNX',['Pomieszczenie','Punkt','Ramka','Pole','Mechanizm','Opis / sterowanie'],fittings);
   if (work.length) sheet('Odpowiedzialność',['Część',...parties],work);
+  const daliRows=p.rooms.flatMap(r=>r.circuits.filter(isFixture).flatMap(c=>{
+    const d=daliSpec(c);
+    return Array.from({length:Math.min(500,fixtureCount(c))},(_,pin)=>[
+      labels.get(r.id) ?? r.name, c.name, pin+1, codes.has(c.id) && pin<pins(c).length ? pinCode(codes.get(c.id)!,pin) : '',
+      typeLabel(d.type),d.line,d.addresses?.[pin] ?? 'Do ustalenia',
+      membership(r,c.id,pin).map(g=>'G'+g.dali!.group+' · '+g.name).join(', '),d.diagnostics?'Tak':'',
+    ]);
+  }));
+  if (daliRows.length) sheet('DALI',['Pomieszczenie','Obwód','Oprawa','Kod','Wariant','Linia','Adres','Grupy','Diagnostyka'],daliRows);
   if (lighting.length) sheet('Oświetlenie',['Pomieszczenie','Zakres','Obwody sterowane','Oprawy'],lighting);
   if (cabinets.size) sheet('Szafy',['Szafa','Połączenie / zakres'],cabinetRows(p,cabinets));
   if (codes.size) sheet('Znaczniki obwodów',['Kod','Nazwa','Zakres','Pomieszczenie','Warstwa','Plik','Strona','X','Y'],
@@ -649,7 +659,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
           labels.get(pt.roomId) ?? '', pt.code + ' · ' + pt.name,
           sensorLabel(pt), pt.finish, pt.height, pt.status,
           keyLabel(pt,i) + ' · ' + label + (commands.length > 1 ? ' · ' + (j + 1) + '/' + commands.length : ''),
-          b.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', b.reserved ? '' : cmd.action,
+          b.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', b.reserved ? '' : actionDescription(cmd),
           gesture || j ? b.notes || '' : [pt.notes, b.notes || "", pt.placement ? `Rzut: ${p.attachments.find(a => a.id === pt.placement!.documentId)?.name}, str. ${pt.placement.page}, x=${pt.placement.x.toFixed(4)}, y=${pt.placement.y.toFixed(4)}` : "Bez pozycji na rzucie"].join("\n"),
         ]);
       })),
@@ -660,7 +670,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
     p.points.filter(pt => pt.detector).flatMap(pt => {
       const detector = pt.detector!;
       const reactions = detector.rules.flatMap(rule => (rule.actions.length ? rule.actions : [{ target: '', action: 'Do ustalenia' }]).map(action =>
-        [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', action.action]));
+        [detectorRuleLabel(rule), lookup.get(action.target) ?? 'Do ustalenia', actionDescription(action)]));
       for (const port of pointReadings(p, pt)) reactions.push([port.field.name, '', measurementText(p, port)]);
       return (reactions.length ? reactions : [['Do ustalenia', '', '']]).map(row => [
         labels.get(pt.roomId) ?? '', `${pt.code} · ${pt.name}`, pt.sensor, pt.model ?? '',
@@ -671,7 +681,7 @@ export async function buildXlsx(p: Project): Promise<Blob> {
   if (p.points.some(isLsTouch)) sheet('Podstrony LS TOUCH', ['Punkt', 'Podstrona', 'Pole na ekranie', 'Numer funkcji', 'Opis', 'Obwód / scena', 'Działanie'],
     p.points.filter(isLsTouch).flatMap(pt => touchPages(pt).flatMap((page, pageIndex) => page.bindingIds.flatMap((id, slot) => {
       const binding = pt.bindings.find(b => b.id === id)!;
-      return commandsOf(binding).map(cmd => [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), binding.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', binding.reserved ? '' : cmd.action]);
+      return commandsOf(binding).map(cmd => [`${pt.code} · ${pt.name}`, `${pageIndex + 1}. ${page.name || 'Bez nazwy'}`, slot + 1, pt.bindings.indexOf(binding) + 1, touchBindingLabel(p, binding), binding.reserved ? 'Rezerwa' : lookup.get(cmd.target) ?? 'Do ustalenia', binding.reserved ? '' : actionDescription(cmd)]);
     }))));
   sheet(
     "Sceny",

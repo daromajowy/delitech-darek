@@ -1,3 +1,4 @@
+import { ScreenColor } from './DaliControls';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Icon, Modal, Tool } from './components';
 import type { SimState } from './behavior';
@@ -45,6 +46,7 @@ function FunctionRow({ row, selected, select, simulate, list, trial, setTrial }:
         onChange={event => setTrial(event.currentTarget.valueAsNumber)}
         onPointerUp={event => { if (level === undefined) setTrial(event.currentTarget.valueAsNumber); }}/>
     </label>}
+    {!list && row.dali && row.dali.type!=='DT6' && <ScreenColor name={name} d={row.dali} initial={row.look??{}}/>}
   </div>;
 }
 
@@ -52,6 +54,7 @@ export function SmartControl({ project, point, active, choose, simulate, states 
   const [group, setGroup] = useState('');
   const [list, setList] = useState(false);
   const [trials, setTrials] = useState<Record<string, number>>({});
+  const [reset, setReset]=useState(0);
   const [expanded, setExpanded] = useState(false);
   useLayoutEffect(() => { setTrials({}); }, [states, point.bindings]);
   const body = useRef<HTMLDivElement>(null);
@@ -98,7 +101,7 @@ export function SmartControl({ project, point, active, choose, simulate, states 
           {rows.map(row => {
             const visible = list || (filter ? filter === row.group : empty || !row.free || (!simulate && row === next));
             return <div className="sc5-entry" key={row.id} hidden={!visible} data-binding-id={row.id} data-menu-id={point.id}>
-              <FunctionRow row={row} trial={trials[row.id]} setTrial={value => setTrials(prev => ({ ...prev, [row.id]: value }))}
+              <FunctionRow key={row.dali ? JSON.stringify([row.dali.type,row.look,reset,row.status]) : row.id} row={row} trial={trials[row.id]} setTrial={value => setTrials(prev => ({ ...prev, [row.id]: value }))}
                 list={list} simulate={simulate} selected={active === row.id} select={() => {
                   if (list) show('');
                   if (!simulate) setExpanded(false);
@@ -111,7 +114,7 @@ export function SmartControl({ project, point, active, choose, simulate, states 
           <button type="button" aria-pressed={!list} onClick={() => show('')}><Icon name="LayoutGrid" size={15}/>Panel</button>
           <button type="button" aria-pressed={list} onClick={() => show('', true)}><Icon name="ListTree" size={15}/>Przypisania</button>
           <button type="button" aria-label="Przywróć wartości podglądu" title="Przywróć wartości podglądu"
-            onClick={() => setTrials({})}><Icon name="RotateCcw" size={15}/>Przywróć</button>
+            onClick={() => {setTrials({}); setReset(n=>n+1);}}><Icon name="RotateCcw" size={15}/>Przywróć</button>
         </div>
       </div>
     </div>

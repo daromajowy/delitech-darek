@@ -1,3 +1,4 @@
+import { forgetFixture } from './dali';
 import { usePlanLayers } from './LayerContext';
 import { visibleCircuit } from './installation';
 import { isSocketBox } from './box-modules';
@@ -67,6 +68,7 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
       const data = c.details ??= {};
       data[key]=value;
       if (key==='sockets' && Number(data.switched)>Number(value||1)) data.switched=value||'1';
+      if (key==='method' && c.kind==='Oświetlenie' && value==='DALI') c.control='DALI';
       if (key==='method' && c.control==='DALI' && value!=='DALI') c.control='Ściemnianie';
     });
   };
@@ -88,7 +90,7 @@ export function CircuitDetails({item,project,update,tools,canPlace}: {
       <small>{route?'Punkty trasy':'Oprawy na rzucie'} · {count}</small>
       <button type="button" className="outline" disabled={count>=500 || tools.placing} onClick={()=>tools.startPlacing(count)}>
         <Icon name="Plus" size={14}/>{route?'Kolejny punkt':'Dodaj oprawę'}</button>
-      {count>1 && <button className="quiet" type="button" onClick={()=>{tools.cancel();update(c=>{c.extraPlacements?.pop();});}}>Cofnij ostatni</button>}
+      {count>1 && <button className="quiet" type="button" onClick={()=>{tools.cancel();update((c,p)=>{forgetFixture(p,c,count-1); c.extraPlacements?.pop();});}}>Cofnij ostatni</button>}
     </div>}
     {socketTypes.includes(item.control) && inAutomation(item) && <small>Gniazda sterowane w tej grupie działają razem.</small>}
     <details className="flow-details compact">

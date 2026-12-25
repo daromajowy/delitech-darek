@@ -62,6 +62,10 @@ export function changeCircuitControl(room: Room, item: Circuit, control: string,
     || (item.kind === 'Klimat' && [item.control, control].includes(temperatureControl)))
     && item.name === circuitName(room, item);
   const hadSlats = isBlind(item);
+  if (item.control === 'DALI' && control !== 'DALI') {
+    delete item.dali;
+    if (item.details?.method === 'DALI') delete item.details.method;
+  }
   item.control = control;
   if (hadSlats && !isBlind(item)) {
     for (const scene of scenes) for (const action of scene.actions) {
@@ -102,6 +106,7 @@ export function resolveCircuitDrop(rooms: Room[], source: CircuitSource, target:
   if (!owner || (source.circuitId && !owner.circuits.some(c => c.id === source.circuitId))) {
     return { error: 'Wybierz obwód na bieżącej kondygnacji.' };
   }
+  if (owner.circuits.some(c=>c.id===source.circuitId && c.dali?.members)) return {error:'Grupę DALI oznaczają jej oprawy.'};
   const sensor = source.sensor;
   if (sensor) {
     const allowed = sensor.kind === 'multi' ? offersMulti(source.kind) : isRoomSensor(sensor.kind)

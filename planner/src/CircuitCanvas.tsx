@@ -1,3 +1,4 @@
+import { membership } from './dali';
 import type { RefObject } from 'react';
 import { lightSymbol } from './wall-geometry';
 import { circuitItem } from './plan-removal';
@@ -95,8 +96,12 @@ export function CircuitPin({ source, wallSet, sockets=[], name, code, position: 
   source: CircuitSource; wallSet?: WallSet; sockets?:BoxSymbol[]; name: string; code: string; position: Placement; room: Room; tools?: CircuitTools; effect?: string; light?: number | null;
 }) {
   const sensor = source.sensor;
-  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools, data: { circuit: source, planItem: circuitItem(source) } });
-  const label = [code,name,room.name,...wallSet?.slots.map(slotTitle)??[],...sockets.map(s=>s.count+' × '+s.label)].join(' · ');
+  const picking = !!tools?.groupDraft;
+  const groups = source.control === 'DALI' ? membership(room,source.circuitId!,source.pin ?? 0) : [];
+  const selected = picking ? tools?.groupDraft?.some(m => m.target === source.circuitId && m.pin === (source.pin ?? 0)) :
+    groups.some(g => g.id === tools?.item?.id);
+  const drag = useDraggable({ id: 'pin-' + (sensor?.id ?? source.circuitId) + '-' + (source.pin??0), disabled: !tools || picking, data: { circuit: source, planItem: circuitItem(source) } });
+  const label = [code,name,room.name,...groups.map(g=>g.name),...wallSet?.slots.map(slotTitle)??[],...sockets.map(s=>s.count+' × '+s.label)].join(' · ');
   const style = { ...markerColors(room, sensor ? 'point' : 'circuit'), left: `${pos.x * 100}%`, top: `${pos.y * 100}%`,
     opacity: drag.isDragging ? .4 : 1 };
   const icon = sensor ? isRoomSensor(sensor.kind) ? homeCatalog[sensor.kind].icon : detectorKinds[sensor.kind].icon : circuitIcon(source);
@@ -105,14 +110,19 @@ export function CircuitPin({ source, wallSet, sockets=[], name, code, position: 
       stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" style={{transform:'rotate('+(light??0)+'deg)'}}>
       <path d={lightSymbol(light!==null)}/>
     </svg> : <Icon name={icon} size={14}/>}<span className="pin-code">{code}</span>
+    {selected && <span className="dali-check" aria-hidden="true">✓</span>}
     {source.control === 'Floorbox' && <FloorboxInfo/>}</>;
   if (!tools) return <span className="circuit-pin" data-scope={source.scope} data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id}
     data-affected={effect ? true : undefined} style={style} role="img" aria-label={effect ? label + ' · ' + effect : label}>{content}</span>;
   return <button type="button" className="circuit-pin" data-scope={source.scope} ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
     data-circuit-id={source.circuitId} data-pin={source.pin} data-home-id={sensor?.id} title={label + ' · ' + nudgeHint} aria-label={label}
-    aria-pressed={sensor ? tools.sensor?.id === sensor.id : tools.item?.id === source.circuitId} style={style}
-    onClick={event => { event.stopPropagation(); tools.select(source); }}
+    aria-disabled={undefined} data-dali-picked={selected || undefined}
+    aria-pressed={picking ? !!selected : selected || (sensor ? tools.sensor?.id === sensor.id : tools.item?.id === source.circuitId)} style={style}
+    onClick={event => { event.stopPropagation();
+      if (picking) { tools.toggleFixture({target:source.circuitId ?? '',pin:source.pin ?? 0}); return; }
+      tools.select(source); }}
     onKeyDown={event => {
+      if (picking) return;
       const moved = nudgePlacement(pos, event.currentTarget.parentElement!.getBoundingClientRect(), event.key, event.shiftKey);
       if (!moved) return;
       event.stopPropagation();

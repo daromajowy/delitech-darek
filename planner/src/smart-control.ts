@@ -1,3 +1,5 @@
+import { daliSpec, isDali, readLook } from './dali';
+import { actionDescription } from './scene-timing';
 import { isDimmable, type SimState } from './behavior';
 import { presetIcon, hasSetpoint, setpointMax, setpointMin } from './circuit-catalog';
 import { homePorts, ventilationLevels } from './home-devices';
@@ -50,7 +52,7 @@ export function smartRows(project: Project, point: Point, states: SimState = {})
   const labels = sceneChoiceLabels(project);
   for (const s of project.scenes) targets.set(s.id, { name: labels.get(s.id) || s.name, icon: s.icon, group: 'Sceny' });
   for (const port of homePorts(project)) targets.set(port.id, { name: port.label, icon: port.icon, group: 'Pozostałe' });
-  const describe = ({target, action}: KeyCommand) => (targets.get(target)?.name || 'Brak celu') + ' · ' + action;
+  const describe = (cmd: KeyCommand) => (targets.get(cmd.target)?.name || 'Brak celu') + ' · ' + actionDescription(cmd);
   return point.bindings.map((binding, index) => {
     const tap = commandsOf(binding).filter(cmd => cmd.target);
     const hold = commandsOf(binding.hold).filter(cmd => cmd.target);
@@ -60,11 +62,13 @@ export function smartRows(project: Project, point: Point, states: SimState = {})
     const free = !main && !binding.reserved;
     const name = binding.reserved ? 'Rezerwa' : binding.label?.trim() || (free ? 'Dodaj funkcję'
       : (target?.name || 'Brak celu') + (multi ? ' +' + ((tap.length || hold.length) - 1) : ''));
-    const state = tap.length === 1 ? states[main.target] || main.action : '';
+    const d = tap.length===1 && target?.circuit && isDali(target.circuit) ? daliSpec(target.circuit) : undefined;
+    const state = tap.length === 1 ? (d ? states[main.target]?.split(' · ')[0] : states[main.target]) || main.action : '';
     const scale = tap.length === 1 && target?.circuit ? smartScale(target.circuit, state) : undefined;
     const status = free || binding.reserved ? '' : !tap.length ? 'Przytrzymanie' :
       multi ? 'Działania · ' + tap.length : !target ? 'Wybierz ponownie' : state;
     return {
+      dali: d, look:d && states[main.target] ? readLook(states[main.target]) : main?.look,
       id: binding.id, number: index + 1, name, status, scale, free, reserved: !!binding.reserved,
       group: multi ? 'Pozostałe' as const : target?.group,
       icon: free ? 'Plus' : binding.reserved ? 'LockKeyhole' : multi ? 'Layers' : target?.icon || 'CircleHelp',

@@ -1,3 +1,5 @@
+import { DaliAction } from './DaliControls';
+import { isDali } from './dali';
 import { usePlanLayers } from './LayerContext';
 import { canWrite, homePort, homePorts, ventilationLevels } from './home-devices';
 import { actionOptions, actionProblem, canReceiveScene, findCircuit, isDimmable, legacyShadeKeys } from './behavior';
@@ -46,6 +48,13 @@ export function ActionField({ project, value, change, label, scene = false, dete
       const angle = action === tiltOnly ? value.slatAngle ?? 45 : allowsSlats(action) ? value.slatAngle : undefined;
       return change({ ...value, action, slatAngle: angle });
     }
+    if (isDali(c)) {
+      const look = lightsOff(action) ? (value.look?.fade ? {fade:value.look.fade} : undefined) :
+        action === 'Do ustalenia' ? undefined : value.look;
+      return change({...value,action,look,
+        delaySeconds: lightsOn(action) || lightsOff(action) ? value.delaySeconds : undefined,
+        offAfterSeconds: lightsOn(action) ? value.offAfterSeconds : undefined});
+    }
     if (!light) return change({ ...value, action });
     change({ ...value, action,
       delaySeconds: lightsOn(action) || lightsOff(action) ? value.delaySeconds : undefined,
@@ -84,6 +93,7 @@ export function ActionField({ project, value, change, label, scene = false, dete
       </select> : <Select label={`${label}: działanie`} value={value.action} options={current} onChange={setAction}/>}
     </Field>}
     {dimmer && <label className="level-control"><span>Jasność</span><input aria-label={`${label}: jasność`} type="range" min="0" max="100" step="1" value={parseInt(value.action)} onChange={e => setAction(`${e.target.value}%`)}/><output>{value.action}</output></label>}
+    {c && isDali(c) && !detector && value.action !== 'Do ustalenia' && <DaliAction scene={scene} item={c} value={value} label={label} change={change}/>}
     {timing && <div className="scene-times">
       {timeField('delaySeconds', lightsOff(value.action) ? 'Wyłącz po (s)' : 'Włącz po (s)')}
       {lightsOn(value.action) && timeField('offAfterSeconds', 'Czas świecenia (s)')}

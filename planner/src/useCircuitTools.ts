@@ -1,3 +1,4 @@
+import { daliSpec, groupOf, isFixture, lampKey, type Fixture } from './dali';
 import { usePlanLayers } from './LayerContext';
 import { defaultInsert } from './wall-set';
 import { categoryLayer, visibleCircuit } from './installation';
@@ -13,6 +14,7 @@ type Edit = (fn: (project: Project) => void) => void;
 
 export function useCircuitTools(project: Project, rooms: Room[], room: Room | undefined, edit: Edit,
   chooseRoom: (id: string) => void, reveal: () => void, enabled: boolean) {
+  const [groupDraft, setGroupDraft] = useState<Fixture[]>();
   const [selection, setSelection] = useState<Selection>();
   const [drag, setDrag] = useState<CircuitSource>();
   const [hover, setHover] = useState('');
@@ -30,6 +32,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
   const codes = circuitCodes(project);
 
   function cancel() {
+    setGroupDraft(undefined);
     setPlacing(false);
     setDrag(undefined);
     setHover('');
@@ -40,11 +43,11 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     if (!enabled || !current || (current.circuitId && !item) || (current.sensor?.id && !sensor)) setSelection(undefined);
   }, [enabled, room?.id, current?.circuitId, item?.id, current?.sensor?.id, sensor?.id]);
   useEffect(() => {
-    if (!placing) return;
+    if (!placing && !groupDraft) return;
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel(); };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [placing]);
+  }, [placing, groupDraft]);
 
   function select(source?: Selection) {
     cancel();
@@ -128,7 +131,23 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     setNotice(`${created ? 'Dodano' : 'Ustawiono na rzucie'} · ${destination.name}`);
   }
 
+  function toggleFixture(fixture:Fixture) {
+    const lamp = room?.circuits.find(c => c.id === fixture.target);
+    if (!groupDraft || !item || !lamp || !isFixture(lamp) || daliSpec(item).line !== daliSpec(lamp).line) {
+      setNotice('Wybierz oprawę DALI z tego pomieszczenia i tej samej linii.'); return;
+    }
+    const selected = groupDraft.some(m => lampKey(m) === lampKey(fixture));
+    if (!selected && groupDraft.length >= 64) { setNotice('Na jednej linii można wybrać do 64 opraw.'); return; }
+    setGroupDraft(selected ? groupDraft.filter(m => lampKey(m) !== lampKey(fixture)) : [...groupDraft, fixture]);
+    setNotice('');
+  }
+  function startGroup() {
+    cancel();
+    if (item) setGroupDraft(groupOf(item)?.slice() ?? []);
+  }
+
   function startPlacing(pin?:number) {
+    setGroupDraft(undefined);
     setSelection(s=>s && {...s,pin,rename:false});
     setNotice('');
     setPlacing(true);
@@ -137,7 +156,7 @@ export function useCircuitTools(project: Project, rooms: Room[], room: Room | un
     canvas?.scrollIntoView({ block: 'nearest' });
   }
 
-  return { current, item, sensor, codes, select, put, resolve, cancel, notice, setNotice, placing, startPlacing, drag, setDrag, hover, setHover };
+  return { groupDraft, toggleFixture, startGroup, current, item, sensor, codes, select, put, resolve, cancel, notice, setNotice, placing, startPlacing, drag, setDrag, hover, setHover };
 }
 
 export type CircuitTools = ReturnType<typeof useCircuitTools>;

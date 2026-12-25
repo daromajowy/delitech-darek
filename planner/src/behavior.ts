@@ -1,3 +1,4 @@
+import { daliWarnings, groupOf, isDali, lampKey, lightState } from './dali';
 import { canCommand, equipment, socketTypes, inAutomation } from './installation';
 import { roomFloor, roomLabels, samePlan } from './floors';
 import type { Binding, Category, Circuit, Project, Room, Scene } from './model';
@@ -136,6 +137,7 @@ export function actionProblem(p: Project, command: Command, detector = false, sc
   }
   const c = findCircuit(p, command.target);
   if (!c || !canCommand(c)) return 'Brak wskazanego obwodu';
+  if (groupOf(c)?.length===0) return 'Grupa DALI nie ma opraw';
   if (command.action === 'Do ustalenia' || !command.action) return 'Ustal działanie';
   if (c.control === 'Do ustalenia') return 'Ustal rodzaj sterowania obwodem';
   if (command.delaySeconds || command.offAfterSeconds) {
@@ -176,7 +178,7 @@ export function suggestedScene(room: Room, name: string, icon: string): Scene {
   const includeShades = ['Kino', 'Wieczór', 'Noc', 'Poranek', 'Relax'].includes(preset);
   const lightsOff = ['Wyjście', 'Wakacje'].includes(preset);
   const needsLightChoice = ['Wieczór', 'Noc', 'Relax'].includes(preset) && !room.circuits.some(c => canCommand(c) && isDimmable(c));
-  const actions = room.circuits.filter(c => known && canCommand(c) && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && !isRoofWindow(c) && c.control !== 'Okno z napędem' && includeShades))).map(c => {
+  const actions = room.circuits.filter(c => known && !groupOf(c) && canCommand(c) && (c.kind === 'Oświetlenie' || (c.kind === 'Osłony' && !isRoofWindow(c) && c.control !== 'Okno z napędem' && includeShades))).map(c => {
     let action = 'Do ustalenia';
     if (c.control !== 'Do ustalenia') {
       if (c.kind === 'Osłony') action = preset === 'Poranek' ? 'Otwórz' : 'Zamknij';
@@ -226,6 +228,23 @@ export function resolveKeyCommands(p: Project, commands: Command[]) {
     } else leaf.set(cmd.target,cmd);
   };
   commands.forEach(cmd => visit(cmd,new Set()));
+  // A group and a whole circuit (or two groups) can point at the very same lamp.
+  const addressed=new Map<string,Command>();
+  for (const cmd of leaf.values()) {
+    const group=findCircuit(p,cmd.target);
+    for (const m of groupOf(group) ?? []) {
+      const key=lampKey(m);
+      for (const other of [leaf.get(m.target),addressed.get(key)]) {
+        if (!other || actionDescription(cmd)===actionDescription(other)) continue;
+        const warning='DALI · '+(findCircuit(p,m.target)?.name??'Oprawa')+' #'+(m.pin+1)+
+          ' — sprzeczne polecenia dla „'+findCircuit(p,other.target)?.name+'” i „'+group?.name+'”. Rozdziel działania.';
+        if (!conflicts.has(cmd.target) || !conflicts.has(other.target)) warnings.add(warning);
+        conflicts.set(cmd.target,warning);
+        conflicts.set(other.target,warning);
+      }
+      addressed.set(key,cmd);
+    }
+  }
   return { commands: budget < 0 ? [] : [...leaf.values()].filter(c => !conflicts.has(c.target)), warnings: [...warnings], conflicts: [...conflicts.values()] };
 }
 
@@ -254,7 +273,8 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
       return;
     }
     const c = findCircuit(p, cmd.target)!;
-    const prev = result.values[c.id];
+    const previousValue=result.values[c.id];
+    const prev = isDali(c) ? previousValue?.split(' · ')[0] : previousValue;
     let value: string | undefined;
     switch (cmd.action) {
       case 'Wyłącz': value = 'Wyłączone'; break;
@@ -311,15 +331,16 @@ export function simulate(p: Project, command: Command | Command[], previous: Sim
     }
     if (value !== undefined) {
       if (c.kind === 'Oświetlenie') {
-        scheduleLight(result, c.id, value, cmd);
-        if (cmd.delaySeconds) return;
+        value=lightState(c,value,cmd.look,previousValue);
+        scheduleLight(result, c.id, value, cmd, previousValue);
+        if (cmd.delaySeconds || cmd.look?.fade) return;
       }
       result.values[c.id] = value;
       result.changed.push(c.id);
     }
   };
-  if (Array.isArray(command)) {
-    const resolved = resolveKeyCommands(p, command);
+  if (Array.isArray(command) || p.scenes.some(s => s.id===command.target && s.actions.some(a=>groupOf(findCircuit(p,a.target))))) {
+    const resolved = resolveKeyCommands(p, Array.isArray(command) ? command : [command]);
     result.warnings.push(...resolved.warnings);
     resolved.commands.forEach(cmd => apply(cmd, new Set()));
   } else apply(command, new Set());
@@ -335,7 +356,7 @@ export function hasRoomFunction(p:Project,room:Room) {
 
 export interface ReviewItem { label: string; step: number; roomId?: string; pointId?: string; sceneId?: string; circuitId?: string; homeId?: string; openScenes?: boolean }
 export function reviewItems(p: Project): ReviewItem[] {
-  const rows: ReviewItem[] = [];
+  const rows: ReviewItem[] = daliWarnings(p).map(issue=>({...issue,step:1}));
   const labels = roomLabels(p);
   const roomLabel = (room: Room) => labels.get(room.id) || room.name;
   const add = (label: string, step: number, context: Partial<ReviewItem> = {}) => rows.push({ label, step, ...context });
@@ -361,7 +382,7 @@ export function reviewItems(p: Project): ReviewItem[] {
       const plan = roomFloor(p, r)?.plan;
       if (plan && !c.offPlan && !samePlan(c.placement, plan))
         add(`${roomLabel(r)}: ${c.name} — wskaż na rzucie lub wybierz „Poza rzutem”`, 1, link);
-      if (inAutomation(c) && (!c.spec.trim() || c.control === 'Do ustalenia')) add(`${roomLabel(r)}: ${c.name} — parametry / model`, 1, link);
+      if (!groupOf(c) && inAutomation(c) && (!c.spec.trim() || c.control === 'Do ustalenia')) add(`${roomLabel(r)}: ${c.name} — parametry / model`, 1, link);
     });
   });
   p.points.forEach(pt => {

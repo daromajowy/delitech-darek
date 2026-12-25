@@ -1,3 +1,4 @@
+import { reconcileDali } from './dali';
 import { Layers, SunMoon, SlidersHorizontal, Waypoints, FileText, GraduationCap } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -252,6 +253,7 @@ export function App() {
       if (!p) return p;
       const copy = structuredClone(p);
       fn(copy);
+      reconcileDali(copy);
       reconcile(p,copy);
       updateRoomChecks(p,copy);
       updateSceneTrials(p,copy);

@@ -314,6 +314,7 @@ final class ProjectPayload
                 }
             }
         }
+        $dali = DaliPayload::validate($p['rooms']);
         $circuits = $targets;
         foreach ($p['scenes'] as $s) {
             $addId($s['id'] ?? null);
@@ -325,7 +326,8 @@ final class ProjectPayload
         $measurementCommands = HomeDevices::measurementCommands($p, $commands);
         // The first command is stored in the legacy fields. Extra commands belong to
         // a single press, never to a scene action or a detector reaction.
-        $validateExtra = function (array $press, bool $isKey) use ($targets, $commands, $text) {
+        $validateExtra = function (array $press, bool $isKey) use ($targets, $commands, $text, $dali) {
+            DaliPayload::validateLook($press, $dali);
             if (! array_key_exists('extra', $press)) {
                 return;
             }
@@ -336,10 +338,11 @@ final class ProjectPayload
             }
             $seen = [$press['target'] => true];
             foreach ($extra as $cmd) {
-                if (! is_array($cmd) || count($cmd) !== 2) {
+                if (! is_array($cmd) || count($cmd) !== (array_key_exists('look', $cmd) ? 3 : 2)) {
                     self::fail('Nieprawidłowe działanie klawisza.');
                 }
                 $text($cmd, ['target', 'action']);
+                DaliPayload::validateLook($cmd, $dali);
                 $target = $cmd['target'];
                 if (! isset($targets[$target]) || isset($seen[$target])) {
                     self::fail('Powtórzony cel lub element spoza projektu.');

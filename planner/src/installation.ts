@@ -1,3 +1,4 @@
+import { describeDali, fixtureCount, groupOf } from './dali';
 import { boxSummary } from './box-modules';
 import type { Circuit, Placement, Project } from './model';
 
@@ -19,6 +20,7 @@ export const isCabinet = (c: Circuit) => ['Rozdzielnica', 'Szafa RACK'].includes
 export const pins = (c: Circuit): Placement[] => c.placement ? [c.placement, ...c.extraPlacements ?? []] : [];
 export const pinCode = (code: string, index: number) => index ? code + '.' + (index + 1) : code;
 export function clearPins(c: Circuit) {
+  if (c.control==='DALI' && !groupOf(c) && fixtureCount(c)>1) (c.details??={}).fixtures=String(fixtureCount(c));
   delete c.placement;
   delete c.extraPlacements;
 }
@@ -109,7 +111,7 @@ export const canCommand = (c: Circuit) => inAutomation(c) && !passive.includes(c
   && (c.control === 'Przejście' ? c.details?.write === 'Tak' : c.details?.write !== 'Nie');
 export const socketCount = (c: Circuit) => Number(c.details?.sockets || 1);
 export const switchedCount = (c: Circuit) => inAutomation(c) ? Math.min(socketCount(c),Number(c.details?.switched || 1)) : 0;
-export const lightCount = (c: Circuit) => Math.max(1,pins(c).length,Number(c.details?.fixtures || 1));
+export const lightCount = fixtureCount;
 export const lightMethod = (c: Circuit) => c.details?.method || (c.control === 'DALI' ? 'DALI' : '');
 export function fieldsFor(c: Circuit): FieldSpec[] {
   const k = c.control;
@@ -161,11 +163,13 @@ export function shownValue(c: Circuit, key: string) {
 export function describeFields(fields: FieldSpec[], data?: Details) {
   return fields.flatMap(([key,label]) => data?.[key] ? [label + ' · ' + data[key]] : []);
 }
-export function circuitInfo(c: Circuit, cabinets: Map<string,string>) {
+export function circuitInfo(c: Circuit, cabinets: Map<string,string>, room?: import('./model').Room) {
+  if (groupOf(c)) return describeDali(c,room);
   const set=c.wallSet;
   const modules=set?[describeSet(set),...set.slots.map((s,i)=> (i+1)+'. '+slotTitle(s))]:[];
   const content=boxSummary(c);
   if (content) modules.push(content);
+  if (c.control==='DALI') modules.push(describeDali(c));
   return modules.concat([...fieldsFor(c), ...baseFields].flatMap(([key,label]) => {
     if ((key==='area' && !c.details?.area) || (key==='write' && !inAutomation(c))) return [];
     const value = shownValue(c,key);
@@ -186,7 +190,7 @@ export function cabinetRows(p: Project, names = cabinetNames(p)) {
 }
 export function lightingRows(p:Project) {
   return p.rooms.flatMap(r=>[true,false].flatMap(active=>{
-    const lights=r.circuits.filter(c=>c.kind==='Oświetlenie' && inAutomation(c)===active);
+    const lights=r.circuits.filter(c=>c.kind==='Oświetlenie' && !groupOf(c) && inAutomation(c)===active);
     return lights.length ? [[r.floor+' · '+r.name,active?'Automatyka':'Poza KNX',active?lights.length:0,
       lights.reduce((sum,c)=>sum+lightCount(c),0)]] : [];
   }));

@@ -1,3 +1,4 @@
+import { membership } from './dali';
 import { items, type XY } from './architecture';
 import { roomBoundaries, lightAngle, lightSymbol, pointArrows, fromEnd, type ArrowMeasurement } from './wall-geometry';
 import { samePlan } from './floors';
@@ -68,7 +69,7 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
     detector:boolean; lightRoom?:import('./model').Room; outside?:boolean; box?:BoxSymbol[]; set?: import('./wall-set').WallSet}[] = [
     ...project.rooms.flatMap(r => r.circuits.filter(c => layersOf(c).some(l=>visible.includes(l))).flatMap(c=>pins(c).map((placement,i)=>({
-      placement, lightRoom:c.kind==='Oświetlenie'?r:undefined, outside:c.scope==='plan', set:c.wallSet, box:boxSymbols(c), code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
+      placement, lightRoom:c.kind==='Oświetlenie'?r:undefined, outside:c.scope==='plan', set:c.wallSet, box:boxSymbols(c), code: pinCode(codes.get(c.id)!,i) + (c.control==='DALI' ? membership(r,c.id,i).map(g=>' G'+g.dali!.group).join('') : ''), colors: markerColors(r, 'circuit'), detector: false,
     })))),
     ...(project.homeDevices ?? []).filter(d => visible.includes('KNX') && isRoomSensor(d.kind) && d.placement).map(d => ({
       placement: d.placement, code: d.code, colors: markerColors(roomsById.get(d.locationRoomId ?? ''), 'point'), detector: true,

@@ -1,3 +1,5 @@
+import { DaliEditor } from './DaliEditor';
+import { groupOf, isFixture } from './dali';
 import { FloorboxInfo } from './FloorboxInfo';
 import { SocketBox } from './SocketBox';
 import { isSocketBox } from './box-modules';
@@ -79,21 +81,21 @@ function CircuitPreset({ kind, control, room, tools, plan, icon }: Pick<Props, '
 
 function Tile({ room, kind, item, tools, extra = 0 }: Pick<Props, 'room' | 'tools'> & { kind: Category; item?: Circuit; extra?: number }) {
   const source = { roomId: room.id, kind, circuitId: item?.id };
-  const drag = useDraggable({ id: item ? 'circuit-' + item.id : 'kind-' + kind, data: { circuit: source } });
+  const drag = useDraggable({ disabled: !!groupOf(item) || !!tools.groupDraft, id: item ? 'circuit-' + item.id : 'kind-' + kind, data: { circuit: source } });
   const selected = tools.current?.kind === kind && (item ? tools.item?.id === item.id : !tools.item && !tools.sensor);
   const visible = usePlanLayers();
   const count = room.circuits.filter(c => inAutomation(c) && c.kind === kind && visibleCircuit(c,visible)).length + extra;
-  const code = item && tools.codes.get(item.id);
+  const code = item?.dali?.members ? 'Grupa ' + item.dali.group : item && tools.codes.get(item.id);
   const title = item ? `${item.name} · ${item.control} · ${code || (item.offPlan ? 'Poza rzutem' : 'Bez pozycji')}` : kind;
-  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners}
+  return <button type="button" ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} aria-disabled={undefined}
     className={`circuit-tile ${item ? 'circuit-choice' : 'function-summary'}`} data-dragging={drag.isDragging}
-    data-kind={kind} data-scope={item && scopeOf(item)} data-menu-id={item?.id} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={`${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
+    data-kind={kind} data-scope={item && scopeOf(item)} data-menu-id={item?.id} aria-label={item ? title : `${kind} (${count})`} aria-expanded={selected} title={groupOf(item) ? `${title}. Kliknij, aby edytować grupę.` : `${title}. Kliknij, aby edytować, lub przeciągnij na rzut.`}
     onClick={() => tools.select(selected ? undefined : source)}>
-    <Icon name="GripVertical" size={12}/>
-    <Icon name={item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
+    {!groupOf(item) && <Icon name="GripVertical" size={12}/>}
+    <Icon name={groupOf(item) ? 'Layers' : item ? circuitIcon(item) : categoryIcon[kind]} size={21}/>
     {item?.control === 'Floorbox' && <FloorboxInfo/>}
     <strong>{item ? item.name.trim() || 'Bez nazwy' : categoryLabels[kind]}</strong>
-    {item ? <small data-placed={!!code}><Icon name={code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || (item.offPlan ? 'Poza rzutem' : 'Na rzut')}</small>
+    {item ? <small data-placed={!!code}><Icon name={groupOf(item) ? 'Layers' : code ? 'MapPinCheck' : 'MapPin'} size={12}/>{code || (item.offPlan ? 'Poza rzutem' : 'Na rzut')}</small>
       : <small>{count || <Icon name="Plus" size={12}/>}</small>}
   </button>;
 }
@@ -262,6 +264,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
         </div>
         {(!item.name.trim() || room.circuits.some(c => c.id !== item.id && c.name.trim().toLocaleLowerCase('pl') === item.name.trim().toLocaleLowerCase('pl'))) &&
           <small className="field-warning">Nadaj obwodowi unikalną nazwę w tym pomieszczeniu.</small>}
+        {!groupOf(item) && <>
         <DeviceRoomField project={project} device={item} room={room} edit={edit} moved={(to, reposition) => {
           tools.select({ roomId: to.id, circuitId: item.id, kind: item.kind });
           if (reposition) tools.startPlacing();
@@ -289,6 +292,8 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
             })}
           </div>
         </div>}
+        </>}
+        {(isFixture(item) || groupOf(item)) && <DaliEditor key={item.id} {...{ room,project,item,tools,update }}/> }
         {kind === 'Zewnętrzne' && item.control === 'Furtka' && <p className="small muted">Otwarcie wysyła impuls do elektrozaczepu. Stan furtki wymaga osobnego sygnału.</p>}
         {kind === 'Osłony' && item.control === roofWindow && <p className="small muted">Otwórz, zamknij lub zatrzymaj okno. Do scen dodaj je osobno.</p>}
         {kind === 'Klimat' && item.control === temperatureControl && <p className="small muted">W kroku 03 przypisz klawiszom +1°C i −1°C lub ustaw konkretną temperaturę.</p>}
@@ -298,7 +303,7 @@ export function CircuitPalette({ project, room, edit, tools, openHome, wallOnly=
           <Field label="Model / parametry"><input value={item.spec} placeholder="Do ustalenia" maxLength={3000} onChange={e => update(c => { c.spec = e.target.value; })}/></Field>
           <Field label="Priorytet"><Select value={item.priority} options={['Konieczne', 'Opcjonalne']} onChange={v => update(c => { c.priority = v as Circuit['priority']; })}/></Field>
         </details>
-        {canPlace && <div className="row circuit-location">{placeButton}
+        {canPlace && !groupOf(item) && <div className="row circuit-location">{placeButton}
           {!item.placement && <label className="check"><input type="checkbox" checked={!!item.offPlan}
             onChange={e => { tools.cancel(); update(c => { if (e.target.checked) c.offPlan = true; else delete c.offPlan; }); }}/>
             <span>Poza rzutem</span></label>}

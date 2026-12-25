@@ -149,7 +149,7 @@ export function projectAgreements(p: Project, issues = reviewItems(p)): Agreemen
     const circuitsByKind = new Map<Category, AgreementField[]>();
     for (const circuit of room.circuits.filter(inAutomation)) {
       const list = circuitsByKind.get(circuit.kind) ?? [];
-      list.push({ menuId:circuit.id, label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.scope && scopeNames[scopeOf(circuit)], circuit.priority, circuit.spec, circuitInfo(circuit,cabinets), circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
+      list.push({ menuId:circuit.id, label: join(codes.get(circuit.id), circuit.name), value: join(circuit.control, circuit.scope && scopeNames[scopeOf(circuit)], circuit.priority, circuit.spec, circuitInfo(circuit,cabinets,room), circuit.dali?.members ? '' : circuit.offPlan ? 'Poza rzutem' : plan(circuit.placement)) || pending });
       circuitsByKind.set(circuit.kind, list);
     }
     return {

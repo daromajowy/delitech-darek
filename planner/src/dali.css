@@ -1,0 +1,39 @@
+.dali-panel, .dali-action, .dali-diagnostic {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 9px;
+  min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 9px;
+  background: color-mix(in srgb, currentColor 3%, transparent); font-size: 12px;
+}
+.app .dali-panel, .app .dali-action { grid-column: 1/-1; }
+.dali-panel small, .dali-action small { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.dali-variants, .dali-fields, .dali-addresses, .dali-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.dali-variants { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.app .dali-variants button { flex-flow:column; height:auto; gap:3px; white-space: normal; font-size: 11px; padding: 7px 2px; min-width: 0; }
+.app .dali-panel button[aria-pressed=true], .app .dali-action button[aria-pressed=true] {
+  border-color: var(--accent,#a7c233); box-shadow:inset 0 0 0 1px #98b627; background:#a7c23326;
+}
+.app .dali-panel label:not(.check), .app .dali-action label:not(.check,.dali-level) { display:grid; gap:4px; min-width:0; font-size:11px; }
+.app .dali-panel :is(input:not([type=checkbox]),select), .app .dali-action input[type=number], .app .dali-action > select { width:100%; min-width:0; font-size:12px; }
+.app .dali-panel .check, .app .dali-action .check { display:flex; align-items:center; gap:6px; font-size:12px; }
+.app .dali-panel details > summary { cursor:pointer; padding: 6px 0; }
+.app .dali-panel details[open] > * { margin-bottom: 6px; }
+.app .dali-picks button { padding:5px; height:auto; white-space:normal; overflow-wrap:anywhere; text-align:left; font-size:11px; }
+.dali-picks, .dali-addresses { max-height: 198px; overflow-y:auto; }
+.app .dali-action label input[type=number] { max-width:110px; }
+.app .dali-wheel-row { display:flex; gap:12px; align-items:center; justify-content:center; margin:4px auto; }
+.app .dali-wheel-row input[type=color] { display:block; cursor:pointer; padding:1px; border-radius:4px; border:none; width:52px; height:26px; min-height:24px; }
+.dali-wheel { width:94px; aspect-ratio:1; cursor:crosshair; touch-action:none; position:relative; border-radius:50%;
+  background:radial-gradient(circle closest-side, #fff, #fff0),conic-gradient(from 90deg,red,#ff0,lime,cyan,blue,#f0f,red); }
+.dali-wheel i { pointer-events:none; position:absolute; width:10px; height:10px; border:2px solid white; box-shadow:0 0 0 1px #000b; border-radius:50%; transform:translate(-50%,-50%); }
+.app .dali-level { display:flex; flex-direction:row; align-items:center; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; }
+.app .dali-level span { min-width:54px; }
+.app .dali-level input[type=range],.app .dali-panel input[type=range] { flex:1; min-width:0; width:100%; min-height:24px; padding:0; margin:0; accent-color:var(--accent,#a7c233); cursor:pointer; }
+.app .dali-level input.dali-kelvin { appearance:none; border:none; background:linear-gradient(90deg,#ffac44,#fff2da,#b1d6ff) center / 100% 6px no-repeat; }
+.dali-kelvin::-webkit-slider-thumb { appearance:none; width:14px; height:14px; border-radius:50%; border:1px solid #49515c; background:#fff; }
+.app .sc5-color { padding:0 9px 5px; color:#e7f2ff; font-size:10px; }
+.app .sc5-color .dali-wheel { width:72px; }
+.app .sc5-color .dali-level { font-size:10.5px; color:inherit; }
+.app .sc5-color .dali-hcl { font-size:10px; color:var(--gold); padding:4px; }
+.app .sc5-color input[type=range] { accent-color:var(--gold); }
+.app .sc5-color .dali-wheel-row label { display:grid; gap:3px; color:#fff; font-size:10px; }
+.app .plan-sheet .circuit-pin[data-dali-picked=true] { outline:2px solid #bddc43; box-shadow:0 0 0 4px #141810c4; }
+.dali-check { position:absolute; top:-7px; right:-8px; padding:1px; border-radius:50%; background:#c1e942; color:#182100; font: bold 12px/1.1 sans-serif; }

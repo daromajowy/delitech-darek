@@ -134,7 +134,7 @@ export function OrbitReview({ project, sceneId, setSceneId, editRoom, simulation
     if (!direct) return [];
     const temperature = hasSetpoint(direct) && isTemperatureStep(cmd.action);
     const initialValues = temperature ? setpoints : initialStateOptions(direct);
-    const current = simulation.values[direct.id] ?? '';
+    const current = simulation.values[direct.id]?.split(' · ')[0] ?? '';
     const value = temperature && !current.endsWith('°C') ? '' : current;
     return initialValues.length ? [{ direct, initialValues, temperature, value }] : [];
   }) : [];
