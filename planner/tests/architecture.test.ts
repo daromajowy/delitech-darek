@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { exampleProject, uid, newCircuit, newPoint } from '../src/model';
 import {
   design,
+  installationDocuments,
+  noteFor,
   items,
   mount,
   reverseWall,
@@ -14,12 +16,14 @@ import {
   unit,
   type Sheet,
 } from '../src/architecture';
-import { commitWall, dimensionPoint, foot, isLine, lightAngle, measuredLine, segment, segmentError, snapDevice } from '../src/wall-geometry';
+import { commitWall, dimensionPoint, foot, isLine, lightAngle, measuredLine, roomBoundaries, segment, segmentError, snapDevice } from '../src/wall-geometry';
 import { mountingSides, assignMount, roomSides, saveSide } from '../src/mounting';
-import { fitSheets, measure, replaced } from '../src/architecture-geometry';
+import { fitSheets, measure, pageInUse, replaced } from '../src/architecture-geometry';
 import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
-import { cadPoint, dxf } from '../src/architecture-dxf';
+import { cadPoint, dxf, installationDxf } from '../src/architecture-dxf';
 import { removePlanItem } from '../src/plan-removal';
+import { putIntegrationPin } from '../src/access-points';
+import { addHomeDevice } from '../src/home-devices';
 import { lightCount } from '../src/installation';
 
 const src = [
@@ -169,6 +173,39 @@ test('Koordynacja LED, wykrycie bliskich punktów i eksport z osią X w mm', () 
   assert.ok(cad.includes(pt.code!));
   assert.equal(cad.split('INSERT').length - 1, 4);
 });
+test('Uproszczone karty i DXF zachowują wymiary od B i pomijają dane koordynacji bez modyfikacji projektu', () => {
+  const {p, r, w, c, pt, scale} = sample();
+  nodeAt(p, r.id, 'Nawiewnik', c.placement!);
+  mount(p, pt.id, {wall:w.id, offset:50, height:120, phase:'Nowe'});
+  assert.equal(dimensionPoint(p, c.id, 'edge:0', 'B', 108, 80), true);
+  const before = structuredClone(p);
+  assert.deepEqual(roomBoundaries(p, r).map(s => s.id), ['edge:0', 'edge:1', 'edge:2', 'edge:3']);
+  const view = installationDocuments(p);
+  const rows = items(view);
+  assert.equal(rows.length, 2);
+  assert.match(noteFor(view, rows[0]), /Granica 1 · od B 108 cm · H 80 cm/);
+  assert.equal(noteFor(view, rows[1]), 'H 120 cm');
+  const output = installationDxf(p, scale, [r.id], r.floorId ?? 'floor');
+  assert.equal(output.split('INSERT').length-1, 2);
+  assert.doesNotMatch(output, /KOORD/);
+  assert.deepEqual(p, before);
+});
+
+test('Przed dopasowaniem nowego PDF strona z zaznaczoną kamerą jest zajęta', () => {
+  const {p, s} = sample();
+  const to = {...s, page: 2};
+  assert.equal(pageInUse(p, to), false);
+  const device = addHomeDevice(p, 'monitoring');
+  const pin = putIntegrationPin(p, {deviceId: device.id, kind:'camera'});
+  assert.ok(pin);
+  pin.placement = {documentId: to.documentId, page: to.page, floorId: uid(), x:.2, y:.2};
+  assert.equal(pageInUse(p, to), true);
+  const scale = {...to, a:src[0], b:src[1], cm:480};
+  assert.ok(installationDxf(p, scale, [], pin.placement.floorId).includes(pin.code));
+  assert.throws(() => installationDxf(p, scale, [], uid()), /umieść punkty/);
+  assert.throws(() => replaced(p, s, to, src, src), /używana/);
+});
+
 test('Ramka LS z dwoma gniazdami pozostaje jednym kompletem, mieszana wymaga doboru', () => {
   const { p, c } = sample();
   c.wallSet = { direction: 'vertical', slots: [{ type: 'Gniazdo 230 V' }, { type: 'Gniazdo 230 V' }] };

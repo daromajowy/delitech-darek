@@ -1,9 +1,10 @@
 import { ProjectMenu } from './ProjectMenu';
 import { useDimension } from './WallPicker';
-import { architectureLayer } from './installation';
+import { PlanReplacement } from './PlanReplacement';
+import type { FloorPlan } from './model';
 import { deleteScene, type MenuDestination } from './project-shortcuts';
 import { usePlanLayers } from './LayerContext';
-import { homeLayer, visibleCircuit } from './installation';
+import { dimensionLayer, homeLayer, visibleCircuit } from './installation';
 import { PinOverlay, useIntegrationPins } from './AccessPoints';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { RoomStrip } from './PlanNavigation';
@@ -44,9 +45,8 @@ const MAX_ROOMS = 100;
 
 type Edit = (fn: (p: Project) => void) => void;
 type FlowProps = {
-  openDrawing: (tab: string, room: string, wall?: string, item?: string) => void;
-  closeDrawing: () => void;
-  drawing?: React.ReactNode;
+  persist?: () => Promise<Project>;
+  exportDxf: (roomId:string)=>Promise<void>;
   exportCards: (roomId?: string) => Promise<void>;
   logoControl: React.ReactNode;
   markActivity: MarkActivity;
@@ -115,11 +115,13 @@ export function ProjectFlow(props: FlowProps) {
   const [focus,requestFocus] = useState<MenuDestination>();
   const [panelRequest, requestPanel] = useState<object>();
   const [,dimension] = useDimension();
-  useLayoutEffect(()=>dimension(),[step,project.id,props.drawing!=null]);
+  const [replacement,replace]=useState<FloorPlan>();
+  useLayoutEffect(()=>{ if(step!==0) replace(undefined); },[step]);
+  useLayoutEffect(()=>dimension(),[step,project.id,replacement]);
   useLayoutEffect(()=>{ if (focus && focus.step!==step) requestFocus(undefined); },[step,focus]);
   const [homeId, setHomeId] = useState('');
   const visible=usePlanLayers(), knx=visible.includes('KNX');
-  const homeAvailable=visible.some(l=>l!=='AV' && l!==architectureLayer);
+  const homeAvailable=visible.some(l=>l!=='AV' && l!==dimensionLayer);
   const device=project.homeDevices?.find(d=>d.id===homeId);
   useLayoutEffect(()=>{
     if ((tools==='scenes' && !knx) || (tools==='home' && !homeAvailable)) setTools('functions');
@@ -143,7 +145,7 @@ export function ProjectFlow(props: FlowProps) {
     if (step === 2 && !project.points.some(p => p.roomId === id)) setDetails(true);
   };
   const addRoom = project.rooms.length >= MAX_ROOMS ? undefined : (name?: string) => {
-    props.closeDrawing();
+    replace(undefined);
     const next = { ...emptyRoom(name, floor?.name), floorId: floor?.id };
     edit(p => {
       p.rooms.push(next);
@@ -158,7 +160,7 @@ export function ProjectFlow(props: FlowProps) {
     });
   };
   const selectFloor = (id: string) => {
-    props.closeDrawing();
+    replace(undefined);
     if (!project.floors?.some(f=>f.id===id) && step !== 0) go(0);
     setFloorId(id);
     chooseRoom(project.rooms.find(r => roomFloor(project, r)?.id === id)?.id ?? '');
@@ -241,9 +243,9 @@ export function ProjectFlow(props: FlowProps) {
     }
   };
   const menu=<ProjectMenu project={project} edit={edit} step={step} pending={!!pending} room={room} visible={visible}
-    dimension={step<3 && visible.includes(architectureLayer) ? key=>dimension({key}) : undefined}
-    navigate={navigate} drawing={(...args)=>{requestPanel({});props.openDrawing(...args);}}/>;
-  if (step >= 3 && !props.drawing) return <DndContext>{menu}<ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
+    dimension={step<3 && !editingScene && visible.includes(dimensionLayer) ? key=>dimension({key}) : undefined}
+    navigate={navigate} card={id=>void props.exportCards(id)}/>;
+  if (step >= 3) return <DndContext>{menu}<ReviewStep key={project.id} {...props} jump={jump} editRoom={editRoom}/></DndContext>;
   function workOn(next: Room) {
     chooseRoom(next.id);
     if (!namedRoom(next)) {
@@ -278,8 +280,12 @@ export function ProjectFlow(props: FlowProps) {
       if (step === 0) setPanRequest({roomId:id});
       chooseRoom(id);
     }} inScene={editingScene ? sceneRoomIds(project, editingScene) : []}/>;
-  if (props.drawing && step !== 0) return <DndContext>{menu}
-    <div className="plan-stage drawing-mode">{props.drawing}{roomNavigation}</div>
+  if (step===0 && replacement) return <DndContext>
+    <div className="plan-stage flow-step-0 drawing-mode">
+      <PlanReplacement project={project} page={replacement} edit={edit} upload={upload} busy={busy}
+        close={()=>replace(undefined)}/>
+      {roomNavigation}
+    </div>
   </DndContext>;
   const asideOpen = step === 0 ? properties && !!room : details;
   const panelLabel = (asideOpen ? 'Ukryj ' : 'Pokaż ') + ['dane pokoju','panel funkcji i scen','panel sterowania'][step];
@@ -293,7 +299,7 @@ export function ProjectFlow(props: FlowProps) {
     select={setPointId} edit={edit} upload={upload} busy={busy} roomNavigation={roomNavigation}
     tryScene={id => { setSceneId(id); go(3); }} selectFloor={selectFloor} inspectorToggle={inspectorToggle} showEditor={details} revealEditor={() => setDetails(true)}/></>;
   return <DndContext sensors={sensors} autoScroll={{ threshold: { x: .04, y: .045 },
-    canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}>{menu}<div className={`plan-stage flow-step-${step}${props.drawing ? " drawing-mode" : ""}`}>
+    canScroll: node => !circuits.hover && !node.classList.contains('function-panel') }}>{menu}<div className={`plan-stage flow-step-${step}`}>
     {step === 1 && details && <div className="stage-toolbar">
       <div className="view-switch">
         <button data-guide="functions" aria-pressed={tools === 'functions' || !!leakEditor} onClick={showFunctions}><Icon name="Settings2" size={16}/>Obwody</button>
@@ -302,12 +308,11 @@ export function ProjectFlow(props: FlowProps) {
       </div>
     </div>}
     {review && asideOpen && <div className="stage-toolbar">{review}</div>}
-    {props.drawing}
-    <section className="stage-map" inert={!!props.drawing}>
+    <section className="stage-map">
       <PlanBoard panelRequest={panelRequest} key={step === 1 && zoomRoom ? 'room' : step} focusRoom={step === 1 && zoomRoom && !!room?.planArea} project={project} select={id => jump({ pointId: id, step: 2, label: 'Sterowanie' })} edit={edit} upload={upload} busy={busy} dragging={!!circuits.drag || !!pinTools.drag} pinTools={step === 1 && tools !== 'scenes' ? pinTools : undefined}
         circuits={(step === 1 && tools === 'functions') || (step === 0 && properties && room) ? circuits : undefined}
         sceneCircuitCodes={step === 1 && tools === 'scenes' ? circuits.codes : undefined}
-        openTools={step === 0 && room ? (wall?: string) => props.openDrawing(wall ? 'Ściany' : 'Wymiary', room.id, wall) : undefined}
+        replacePlan={step===0 ? replace : undefined}
         selectFloor={selectFloor} inspectorToggle={inspectorToggle} roomCheck={!asideOpen && review}
         toggleFocus={step === 1 && room?.planArea ? () => setZoomRoom(!zoomRoom) : undefined}
         floorId={floor?.id} roomId={room?.id} drawRequest={drawRequest} panRequest={step === 0 ? panRequest : undefined}
@@ -317,10 +322,8 @@ export function ProjectFlow(props: FlowProps) {
         {room.area != null && <em>{room.area.toLocaleString('pl')} m²</em>}<Icon name="Pencil" size={14}/>
       </button>}
     </section>
-    {step === 0 && room && properties && <aside inert={!!props.drawing} className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
+    {step === 0 && room && properties && <aside className="right-panel flow-context space-room-config" aria-label="Konfiguracja wybranego pomieszczenia">
       <RoomData project={project} room={room} edit={edit} select={setRoomId}/>
-      {!floor?.plan && <button className="outline" type="button" onClick={()=>props.openDrawing('Ściany', room.id)}>
-        <Icon name="Ruler" size={15}/>Szkic ściany i narzędzia</button>}
       <PlanCatalog room={room} tools={circuits} space/>
       {circuits.item && <button className="outline full" type="button" onClick={()=>{showFunctions();go(1);}}>
         <Icon name="Pencil" size={15}/>{circuits.item.name} · ustawienia</button>}
@@ -489,7 +492,7 @@ function SceneEditor({ focus, openHome, project, scene, edit, preferredRoomId, c
   </section>;
 }
 
-function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl, openHandoff, openDrawing, exportCards, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
+function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl, openHandoff, persist, exportDxf, exportCards, jump, sceneId, setSceneId, editRoom, markActivity }: FlowProps & { editRoom: (id: string, scene?: string) => void; jump: (item: ReviewItem) => void }) {
   const [simulation, setSimulation] = useState<DetectorSimulation>({ values: {}, warnings: [], changed: [] });
   const configuration = JSON.stringify([project.rooms, project.points, project.scenes, project.homeDevices]);
   useEffect(() => { setSimulation({ values: {}, warnings: [], changed: [] }); }, [configuration]);
@@ -521,7 +524,7 @@ function ReviewStep({ project, edit, roomId, step, go, upload, busy, logoControl
     cancelLight(next, id);
     return next;
   });
-  if (step === 4) return <ProjectAgreements cards={{roomId, busy, exportCards, openDrawing}} project={project} edit={edit} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
+  if (step === 4) return <ProjectAgreements cards={{roomId, busy, exportCards, exportDxf, persist, jump}} project={project} edit={edit} logoControl={logoControl} openHandoff={openHandoff} jump={jump} openPlan={() => go(0)} showScene={id => { setSceneId(id); go(3); }}/>;
   return <OrbitReview markActivity={markActivity} sceneId={sceneId} setSceneId={setSceneId} editRoom={editRoom} project={project} simulation={simulation} run={run} runDetector={runDetector} runReading={runReading}
     setInitial={setInitial} reset={reset} openHandoff={openHandoff} openAgreements={() => go(4)}
     advance={() => setSimulation(previous => advanceLights(previous, previous.scheduled?.[0]?.seconds ?? 0))}

@@ -130,6 +130,24 @@ export type Architecture = {
 export function blankDesign(): Architecture {
   return { measurements: [], scales: [], walls: [], details: [], fixtures: [], nodes: [], tasks: [] };
 }
+// Only project a simplified copy for documents. Never replace the saved design
+// or remove legacy records when a project is reopened or exported.
+export function installationDocuments(p:Project):Project {
+  const a=p.architecture;
+  if (!a) return p;
+  const details:Detail[]=[];
+  for(const d of a.details) {
+    const next:Detail={key:d.key};
+    if (d.boundary && d.dimension && d.offset!=null)
+      Object.assign(next,{boundary:d.boundary,dimension:d.dimension,offset:d.offset});
+    for(const field of ['height','floor','xCm','yCm','depth','cover','opening','inserts','reference'] as const) {
+      if(d[field]!=null && d[field]!=='') Object.assign(next,{[field]:d[field]});
+    }
+    if(Object.keys(next).length>1) details.push(next);
+  }
+  return {...p,architecture:{...blankDesign(),measurements:a.measurements,scales:a.scales,details}};
+}
+
 export function design(p: Project) {
   return (p.architecture ??= blankDesign());
 }
@@ -468,6 +486,7 @@ export const noteFor = (p: Project, i: Item) => {
   const linked = i.node?.target && p.rooms.flatMap((r) => r.circuits).find((c) => c.id === i.node?.target);
   return [
     w && w.name,
+    i.d.boundary && 'Granica '+(Number(i.d.boundary.slice(5))+1),
     i.d.offset != null && (i.d.dimension === 'B' && length
       ? 'od B ' + cm(length-i.d.offset) + ' cm' : 'od A ' + i.d.offset + ' cm'),
     i.height != null ? 'H ' + i.height + ' cm' : 'H do ustalenia',

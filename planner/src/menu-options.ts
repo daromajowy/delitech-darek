@@ -21,7 +21,7 @@ export type MenuActions = {
   project:Project; visible:readonly Layer[]; pending:boolean; step:number; room?:Room;
   edit:(fn:(p:Project)=>void)=>void;
   navigate:(to:MenuDestination)=>void;
-  drawing:(tab:string,room:string,wall?:string,item?:string)=>void;
+  card:(room:string)=>void;
   dimension?:(key:string)=>void;
 };
 
@@ -93,8 +93,8 @@ function scenesMenu(ctx:MenuActions, room:Room, target:string):MenuItem {
   });
 }
 
-function roomMenu(ctx:MenuActions,room:Room,wall?:string):MenuPage {
-  const {navigate,drawing,visible,pending}=ctx;
+function roomMenu(ctx:MenuActions,room:Room):MenuPage {
+  const {navigate,card,visible,pending}=ctx;
   const roomId=room.id;
   const options=[option('Ustawienia pomieszczenia','Pencil',()=>navigate({step:0,roomId}))];
   if (!pending) {
@@ -103,18 +103,16 @@ function roomMenu(ctx:MenuActions,room:Room,wall?:string):MenuPage {
       option('Sceny','Clapperboard',()=>navigate({step:1,openScenes:true,roomId})),
       option('Sterowanie','PanelsTopLeft',()=>navigate({step:2,roomId})));
   }
-  options.push(option('Wymiary','Ruler',()=>drawing('Wymiary',roomId)),
-    option(wall?'Pokaż rozwinięcie':'Ściany','PanelsTopLeft',()=>drawing('Ściany',roomId,wall)),
-    option('Karta pokoju','FileText',()=>drawing('Karta pokoju',roomId)));
+  options.push(option('Pobierz kartę PDF','FileText',()=>card(roomId)));
   return {title:room.name,detail:room.floor,options};
 }
 
 export function menuFor(ctx:MenuActions,hit:MenuHit):MenuPage | undefined {
-  const {project:p,navigate,drawing,visible,edit,pending}=ctx;
+  const {project:p,navigate,visible,edit,pending}=ctx;
   const {id,pin}=hit;
   const knx=visible.includes('KNX');
   const room=p.rooms.find(r=>r.id===id);
-  if (room) return roomMenu(ctx,room,hit.wall);
+  if (room) return roomMenu(ctx,room);
   const scene=p.scenes.find(s=>s.id===id);
   const options:MenuItem[]=[];
   if (scene && !pending && knx) {
@@ -134,8 +132,7 @@ export function menuFor(ctx:MenuActions,hit:MenuHit):MenuPage | undefined {
   function finish(title:string,row:Item,del:MenuItem[]):MenuPage {
     const owner=row.room;
     if (owner && (!row.layers.length || row.layers.some(l=>visible.includes(l)))) {
-      if (ctx.dimension && row.pos && !row.node) options.push(option(row.d.dimension?'Edytuj wymiar':'Wymiar od ściany','Ruler',()=>ctx.dimension?.(row.key)));
-      if (!isSocketBox(row.c)) options.push(option('Montaż na ścianie','Ruler',()=>drawing('Ściany',owner.id,row.d.wall,row.key)));
+      if (ctx.dimension && row.pos && !row.node) options.push(option(row.d.boundary?'Edytuj wymiar':'Wymiar od granicy','Ruler',()=>ctx.dimension?.(row.key)));
       options.push(list('Pomieszczenie','DoorOpen',()=>roomMenu(ctx,owner)));
     }
     options.push(...del);
@@ -196,12 +193,5 @@ export function menuFor(ctx:MenuActions,hit:MenuHit):MenuPage | undefined {
     const title=pin ? pin.code+' · '+pin.name : homeName(device);
     if (item) return finish(title,item,[del]);
     return {title,options:[...options,del]};
-  }
-  if (item?.node) {
-    options.push(option('Ustawienia punktu','Settings2',()=>drawing('Koordynacja',item.room.id,undefined,id)));
-    return finish(item.name,item,[trash('Usuń punkt',()=>{
-      if (confirm('Usunąć punkt koordynacyjny i jego uzgodnienia?'))
-        edit(draft=>{if(draft.architecture) draft.architecture.nodes=draft.architecture.nodes.filter(n=>n.id!==id);});
-    })]);
   }
 }

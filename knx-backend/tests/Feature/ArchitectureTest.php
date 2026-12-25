@@ -119,6 +119,36 @@ class ArchitectureTest extends TestCase
             ->assertJsonPath('project.architecture.measurements', [])->assertJsonPath('project.architecture.scales', []);
     }
 
+    public function test_review_shows_the_chosen_reference_end_without_legacy_walls_or_coordination_points(): void
+    {
+        $owner = $this->person();
+        $guest = $this->person();
+        $p = $this->putAs($owner, $this->payload())->assertOk()->json('project');
+        $file = (string) Str::uuid();
+        Project::findOrFail($p['id'])->documents()->create(['id' => $file, 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'path' => 'sample.pdf', 'size' => 1000]);
+        $plan = ['documentId' => $file, 'page' => 1];
+        $p['architecture']['scales'][] = $plan + ['a' => ['x' => 0.1, 'y' => 0.1], 'b' => ['x' => 0.9, 'y' => 0.1], 'width' => 1000, 'height' => 600, 'cm' => 800];
+        $p['architecture']['nodes'][] = ['id' => (string) Str::uuid(), 'roomId' => $p['rooms'][0]['id'], 'kind' => 'Nawiewnik', 'name' => 'Ukryty', 'code' => 'K01', 'placement' => $plan + ['x' => 0.7, 'y' => 0.2]];
+        $p['rooms'][0]['planArea'] = $plan + ['x' => 0.5, 'y' => 0.1, 'width' => 0.4, 'height' => 0.5];
+        $p['rooms'][0]['circuits'][0]['placement'] = $plan + ['x' => 0.792, 'y' => 0.1];
+        $p['architecture']['details'][0] = ['key' => $p['rooms'][0]['circuits'][0]['id'], 'boundary' => 'edge:0', 'dimension' => 'B', 'offset' => 292, 'height' => 120];
+        $p = $this->putAs($owner, $p)->assertOk()->json('project');
+        $this->putAs($owner, ['revision' => $p['revision'], 'action' => 'grant', 'email' => $guest->email], 'review-action&project='.$p['id'])->assertOk();
+
+        $url = '/api?api=review&project='.$p['id'];
+        $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonMissing(['code' => 'K01'])
+            ->assertJsonPath('items.0.boundary', 1)->assertJsonPath('items.0.distance', 108)->assertJsonPath('items.0.from', 'B')
+            ->assertJsonPath('items.0.height', 120)->assertJsonMissingPath('items.0.wall')->assertJsonMissingPath('items.0.offset')->assertJsonMissingPath('items.0.phase');
+
+        $p['rooms'][0]['planArea']['vertices'] = [['x' => 0.5, 'y' => 0.1], ['x' => 0.5, 'y' => 0.6], ['x' => 0.9, 'y' => 0.6], ['x' => 0.9, 'y' => 0.1]];
+        $p['architecture']['details'][0]['dimension'] = 'A';
+        $p = $this->putAs($owner, $p)->assertOk()->json('project');
+        $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonPath('items.0.from', 'A')->assertJsonPath('items.0.distance', 292);
+        $p['architecture']['scales'] = [];
+        $this->putAs($owner, $p)->assertOk();
+        $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonMissingPath('items.0.distance');
+    }
+
     public function test_review_is_a_separate_revocable_scope_and_revision_is_locked(): void
     {
         $owner = $this->person();

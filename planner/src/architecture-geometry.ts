@@ -49,22 +49,23 @@ export function fitSheets(from: Sheet, to: Sheet, src: XY[], dst: XY[]) {
   return { map, error, ok: error <= Math.hypot(to.width, to.height) * 0.003 };
 }
 
+export function pageInUse(project: Project, to: FloorPlan): boolean {
+  const occupied = (o?: FloorPlan) => !!o && samePlan(to, o);
+  const a = project.architecture;
+  return !!(project.floors?.some(f => occupied(f.plan)) ||
+    project.rooms.some(r => occupied(r.planArea)) ||
+    items(project).some(i => occupied(i.pos)) ||
+    project.homeDevices?.some(d => [d, ...(d.cameras ?? []), ...(d.accessPoints ?? [])].some(n => occupied(n.placement))) ||
+    knownScale(project, to) || a?.measurements.some(occupied) || a?.walls.some(w => occupied(w.axis)));
+}
+
 export function replaced(p: Project, from: Sheet, to: Sheet, src: XY[], dst: XY[]) {
   const fit = fitSheets(from, to, src, dst);
   if (!fit?.ok || samePlan(from, to)) throw Error('Sprawdź dopasowanie trzech punktów.');
   const copy = structuredClone(p),
     a = design(copy);
   const source = (o?: FloorPlan) => !!o && samePlan(from, o);
-  const occupied = (o?: FloorPlan) => !!o && samePlan(to, o);
-  if (
-    copy.floors?.some((f) => occupied(f.plan)) ||
-    copy.rooms.some((r) => occupied(r.planArea)) ||
-    items(copy).some((i) => occupied(i.pos)) ||
-    knownScale(copy, to) ||
-    a.measurements.some(occupied) ||
-    a.walls.some((w) => occupied(w.axis))
-  )
-    throw Error('Docelowa strona jest już używana.');
+  if (pageInUse(p, to)) throw Error('Docelowa strona jest już używana.');
   const scale = knownScale(copy, from);
   if (scale && (fit.error * unit(scale) * distance(from, src[0], src[1])) / distance(to, dst[0], dst[1]) > 2)
     throw Error('Odchyłka przekracza 2 cm. Popraw punkty kontrolne.');

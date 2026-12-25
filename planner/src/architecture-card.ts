@@ -3,11 +3,9 @@ import { base64 } from './exports';
 import { logoSize } from './studio-logo';
 import { targets, type FloorPlan, type Project } from './model';
 import { roomFloor, samePlan } from './floors';
-import { items, noteFor, type Item } from './architecture';
+import { installationDocuments, items, noteFor, type Item } from './architecture';
 import { renderSheet } from './architecture-pdf';
-import { fromEnd } from './wall-geometry';
 import { measure } from './architecture-geometry';
-import { concerns } from './architecture-sets';
 import { commandsOf } from './key-commands';
 
 export function include(i: Item, role: string, changes: boolean) {
@@ -37,6 +35,7 @@ export function roomCard(p: Project, id: string, role: string, changes: boolean)
 }
 
 export async function roomCards(p: Project, ids: string[], role = 'Elektryk', changes = false) {
+  p=installationDocuments(p);
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
   for (const [file, style] of [
     ['NotoSans-Regular.ttf', 'normal'],
@@ -63,7 +62,6 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
   allItems: Item[], getSheet: (ref: FloorPlan) => ReturnType<typeof renderSheet>) {
   const room = p.rooms.find((r) => r.id === id)!;
   const rows = allItems.filter((i) => i.room.id === id && include(i, role, changes));
-  const keys = new Set(rows.map((i) => i.key));
   const a = p.architecture;
   const ink = '#192e36',
     accent = '#006a73';
@@ -128,9 +126,6 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
     doc.setTextColor('#ffffff').text(label, left + w / 2, top + 0.9, { align: 'center' });
   };
   const pageRef = room.planArea ?? roomFloor(p, room)?.plan ?? rows.find((i) => i.pos)?.pos;
-  const walls = (a?.walls ?? []).filter((wall) =>
-    wall.roomId === id && ((!changes && role === 'Elektryk') || rows.some((item) => item.d.wall === wall.id))
-  );
   const pages: FloorPlan[] = [];
   for (const candidate of [pageRef, ...rows.map((i) => i.pos)])
     if (candidate && !pages.some((o) => samePlan(o, candidate))) pages.push(candidate);
@@ -154,7 +149,7 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
     canvas.height = Math.ceil(src.height * h);
     canvas.getContext('2d')!.drawImage(src, -src.width * x0, -src.height * y0);
     // Leave room for the elevation and its device list on the same A4 sheet.
-    const planHeight = walls.length ? 86 : 96;
+    const planHeight = 96;
     const ratio = Math.min(175 / canvas.width, planHeight / canvas.height),
       width = canvas.width * ratio,
       height = canvas.height * ratio;
@@ -179,42 +174,6 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
     line((p.attachments.find((f) => f.id === ref.documentId)?.name ?? 'Rzut') + ' · str. ' + ref.page, 8);
     for (const m of measures) line([m.label, measure(p, m)].filter(Boolean).join(' · '), 8);
   }
-  for (const w of walls) {
-    const entries = rows.filter((i) => i.d.wall === w.id);
-    const scale = Math.min(166 / w.length, 67 / w.height),
-      width = scale * w.length,
-      height = scale * w.height;
-    ensure(height + 24);
-    line(w.name + '  /  ' + w.length + ' × ' + w.height + ' cm', 10, true);
-    y += 3;
-    if (w.background) {
-      const image = await renderSheet(p.id, w.background);
-      doc.addImage(image.canvas.toDataURL('image/jpeg', 0.88), 'JPEG', 20, y, width, height);
-    }
-    doc.setDrawColor('#77858b').rect(20, y, width, height);
-    for (const i of entries)
-      if (i.d.offset != null && i.height != null && i.height <= w.height) {
-        const x = 20 + i.d.offset * scale,
-          top = y + height - i.height * scale;
-        doc.setDrawColor('#829798').setLineWidth(0.16);
-        doc.line(x, top, x, y + height);
-        const start=i.d.dimension==='B' ? 20+width : 20;
-        const distance=fromEnd(w.length,i.d.offset,i.d.dimension??'A');
-        doc.line(start, top, x, top);
-        font(7);
-        const labelSpace = doc.getTextWidth(distance + ' cm') + Math.max(9, doc.getTextWidth(i.code) + 3) + 3;
-        if (distance * scale > labelSpace) {
-          doc.text(distance + ' cm', (start + x) / 2, top - 1.6, { align: 'center' });
-        }
-        if (i.height * scale > 14) {
-          font(7);
-          doc.text('H ' + i.height, x + 1.5, top + (y + height - top) / 2);
-        }
-        marker(x, top, i.code);
-      }
-    y += height + 6;
-    line('A po lewej   ·   B po prawej', 8);
-  }
   const labels = new Map(targets(p).map((t) => [t.id, t.label]));
   for (const i of rows) {
     ensure(22);
@@ -235,7 +194,7 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
         doc.text(v, xx + 4.5, yt + 5.6, { align: 'center' });
       });
     }
-    line(i.code + '   ' + i.name + '   /   ' + (i.d.phase ?? 'Nowe'), 10, true, 15 + dx);
+    line(i.code + '   ' + i.name, 10, true, 15 + dx);
     line(i.scope + ' · ' + noteFor(p, i), 8, false, 15 + dx);
     if (slots) line(slots.map((s, k) => k + 1 + '. ' + s.type).join('   /   '), 8, false, 15 + dx);
     if (i.pt?.frame)
@@ -259,23 +218,7 @@ async function drawRoom(doc: jsPDF, p: Project, id: string, role: string, change
         8,
       );
     }
-    for (const part of i.d.parts ?? [])
-      line(part.qty + ' × ' + part.name + ' · ' + (part.sku || 'Kod do ustalenia'), 8);
     y += 2;
-  }
-  const questions = [
-    ...concerns(p, id)
-      .filter((t) => keys.has(t.key))
-      .map((t) => t.text),
-    ...(a?.tasks
-      .filter((t) => keys.has(t.key) && !t.done)
-      .map((t) => [rows.find((i) => i.key === t.key)?.code, t.text, t.who, t.due].filter(Boolean).join(' · ')) ??
-      []),
-  ];
-  if (questions.length) {
-    ensure(18);
-    line('Do uzgodnienia', 11, true);
-    questions.forEach((q) => line(q));
   }
   if (!rows.length) line('Brak punktów w wybranym zakresie.');
 }

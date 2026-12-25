@@ -112,7 +112,7 @@
   padding: 4px 11px;
 }
 .architect :is(.arch-nav, .arch-panel, .review-map) button[aria-pressed='true'],
-.architect button:not(:disabled):hover,
+.architect button:not(:disabled,.primary):hover,
 .arch-files label:hover {
   background: var(--soft);
   border-color: var(--lime);

@@ -1,12 +1,11 @@
 import { items, type XY } from './architecture';
-import { isLine, lightAngle, lightSymbol, measuredLine, fromEnd } from './wall-geometry';
-import { roomSides } from './mounting';
+import { roomBoundaries, lightAngle, lightSymbol, measuredLine, fromEnd } from './wall-geometry';
 import { samePlan } from './floors';
 import { measure } from './architecture-geometry';
 import { boxSymbols, type BoxSymbol } from './box-modules';
 import { electricalSymbols } from './electrical-symbols';
 import { moduleLayer } from './wall-set';
-import { architectureLayer, layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
+import { dimensionLayer, layers, layersOf, isRoute, pins, pinCode, type Layer } from './installation';
 import { type PDFFont, type PDFPage, PDFDocument, PDFArray, PDFDict, PDFName, StandardFonts, degrees, rgb } from "pdf-lib";
 import { documentBlob } from "./documents";
 import { openPdf } from "./pdf";
@@ -61,18 +60,12 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const placedCameras = cameras(project).filter(camera => visible.includes('Ochrona') && camera.placement);
   const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>layersOf(c).some(l=>visible.includes(l)));
   const architecture=project.architecture;
-  const showArchitecture=visible.includes(architectureLayer);
-  const showExtras=layers.every(l=>l===architectureLayer || visible.includes(l));
-  const coordination=showExtras&&!architecture?.hidden?.includes('Koordynacja') ?
-    architecture?.nodes.filter(n=>showArchitecture || !['Nawiewnik','Wywiewnik','Rewizja','Profil LED'].includes(n.kind))??[]:[];
-  const walls=showArchitecture?architecture?.walls??[]:[];
-  const measured=showArchitecture&&!architecture?.hidden?.includes('Wymiary') ?
-    items(project).filter(i=>i.d.dimension && i.pos && i.layers.some(l=>visible.includes(l))):[];
-  const sides=new Map(project.rooms.map(r=>[r.id,roomSides(project,r).filter(isLine)]));
-  const dimensions=showExtras&&!architecture?.hidden?.includes('Wymiary')?architecture?.measurements??[]:[];
+  const showDimensions=visible.includes(dimensionLayer);
+  const measured=showDimensions ? items(project).filter(i=>i.d.boundary && i.pos && i.layers.some(l=>visible.includes(l))) : [];
+  const sides=new Map(project.rooms.map(r=>[r.id,roomBoundaries(project,r)]));
+  const dimensions=showDimensions ? architecture?.measurements??[] : [];
   const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
     detector:boolean; lightRoom?:import('./model').Room; outside?:boolean; box?:BoxSymbol[]; set?: import('./wall-set').WallSet}[] = [
-    ...coordination.map(item=>({placement:item.placement,code:item.code,colors:markerColors(roomsById.get(item.roomId),'point'),detector:false,outside:true})),
     ...project.rooms.flatMap(r => r.circuits.filter(c => layersOf(c).some(l=>visible.includes(l))).flatMap(c=>pins(c).map((placement,i)=>({
       placement, lightRoom:c.kind==='Oświetlenie'?r:undefined, outside:c.scope==='plan', set:c.wallSet, box:boxSymbols(c), code: pinCode(codes.get(c.id)!,i), colors: markerColors(r, 'circuit'), detector: false,
     })))),
@@ -136,9 +129,6 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
           return {x,y};
         };
         const current={documentId:id,page:n+1};
-        for (const {axis} of walls) if (axis && samePlan(axis,current)) {
-          copy.drawLine({start:coord(axis.a),end:coord(axis.b),color:pdfColor('#008d95'),thickness:1.75,opacity:.8});
-        }
         const lanes=new Map<string,number>();
         for (const row of measured) if (samePlan(row.pos,current)) {
           const ref=measuredLine(project,row);
@@ -148,8 +138,6 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
           drawDimension(copy,font,coord,ref,lane,row.height);
           lanes.set(key,lane+1);
         }
-        for(const node of coordination)if(node.end&&node.placement.documentId===id&&node.placement.page===n+1)
-          copy.drawLine({start:coord(node.placement),end:coord(node.end),color:pdfColor('#20727e'),thickness:1.6});
         for(const m of dimensions)if(m.documentId===id&&m.page===n+1){
           const start=coord(m.a),end=coord(m.b),color=pdfColor('#106573');
           copy.drawLine({start,end,color,thickness:.9});

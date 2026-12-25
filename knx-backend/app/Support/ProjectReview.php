@@ -66,6 +66,11 @@ final class ProjectReview
                 $reviews[] = ['reviewer' => $row->reviewer_id, 'email' => $row->email, 'comments' => $comments, 'accepted' => $row->accepted_revision, 'at' => $row->accepted_at];
             }
 
+            // Keep historical fields for comment versioning only.
+            foreach ($points as $key => $point) {
+                unset($points[$key]['wall'], $points[$key]['phase'], $points[$key]['offset']);
+            }
+
             return ['owner' => $owner, 'name' => $project->name, 'revision' => $project->revision, 'items' => array_values($points), 'reviews' => $reviews];
         });
     }
@@ -75,6 +80,48 @@ final class ProjectReview
         return hash('sha256', json_encode($item, JSON_THROW_ON_ERROR));
     }
 
+    /** @return array{boundary: int, from: string, distance: float}|null */
+    private static function dimension(array $detail, ?array $area, ?array $position, ?array $scale): ?array
+    {
+        if (! isset($detail['boundary'], $detail['dimension'], $detail['offset']) || ! $area || ! $position || ! $scale
+            || $position['documentId'] !== $area['documentId'] || $position['page'] !== $area['page']) {
+            return null;
+        }
+        $edge = (int) substr($detail['boundary'], 5);
+        $vertices = $area['vertices'] ?? [
+            ['x' => $area['x'], 'y' => $area['y']],
+            ['x' => $area['x'] + $area['width'], 'y' => $area['y']],
+            ['x' => $area['x'] + $area['width'], 'y' => $area['y'] + $area['height']],
+            ['x' => $area['x'], 'y' => $area['y'] + $area['height']],
+        ];
+        $size = count($vertices);
+        if (! isset($vertices[$edge])) {
+            return null;
+        }
+        // Match clockwiseVertices on the plan, preserving the first corner.
+        $signed = 0;
+        foreach ($vertices as $index => $vertex) {
+            $next = $vertices[($index + 1) % $size];
+            $signed += $vertex['x'] * $next['y'] - $next['x'] * $vertex['y'];
+        }
+        if ($signed < 0) {
+            $vertices = [$vertices[0], ...array_reverse(array_slice($vertices, 1))];
+        }
+        $pixels = static fn (array $a, array $b): float => hypot(($a['x'] - $b['x']) * $scale['width'], ($a['y'] - $b['y']) * $scale['height']);
+        $base = $pixels($scale['a'], $scale['b']);
+        if ($base <= 0) {
+            return null;
+        }
+        $length = round($pixels($vertices[$edge], $vertices[($edge + 1) % $size]) * $scale['cm'] / $base, 1);
+        $offset = (float) $detail['offset'];
+        if ($length <= 0 || $offset < 0 || $offset > $length) {
+            return null;
+        }
+
+        return ['boundary' => $edge + 1, 'from' => $detail['dimension'],
+            'distance' => $detail['dimension'] === 'B' ? round($length - $offset, 1) : $offset];
+    }
+
     /** Explicit projection only. Never return the raw payload, notes, attachments or contact fields. */
     private static function points(array $p): array
     {
@@ -82,8 +129,12 @@ final class ProjectReview
         $details = array_column($a['details'] ?? [], null, 'key');
         $walls = array_column($a['walls'] ?? [], 'name', 'id');
         $rooms = array_column($p['rooms'], null, 'id');
+        $scales = [];
+        foreach ($a['scales'] ?? [] as $scale) {
+            $scales[$scale['documentId']][$scale['page']] = $scale;
+        }
         $out = [];
-        $add = function (string $key, string $roomId, array $row, ?array $pos, string $code, mixed $height = null) use (&$out, $rooms, $details, $walls) {
+        $add = function (string $key, string $roomId, array $row, ?array $pos, string $code, mixed $height = null) use (&$out, $rooms, $details, $walls, $scales): void {
             $d = $details[$key] ?? [];
             if (! isset($rooms[$roomId])) {
                 return;
@@ -93,6 +144,10 @@ final class ProjectReview
                 'code' => $code, 'height' => $height ?? $d['height'] ?? null, 'wall' => $walls[$d['wall'] ?? ''] ?? null,
                 'offset' => $d['offset'] ?? null, 'phase' => $d['phase'] ?? 'Nowe', 'x' => $pos['x'] ?? null, 'y' => $pos['y'] ?? null,
                 'sheet' => $pos ? substr(hash('sha256', $pos['documentId'].'/'.$pos['page']), 0, 16) : null];
+            if (isset($d['boundary']) && $pos) {
+                $scale = $scales[$pos['documentId']][$pos['page']] ?? null;
+                $out[$key] += self::dimension($d, $room['planArea'] ?? null, $pos, $scale) ?? [];
+            }
         };
         foreach ($rooms as $room) {
             foreach ($room['circuits'] as $c) {
@@ -103,7 +158,7 @@ final class ProjectReview
                 }
             }
         }
-        foreach ([...$p['points'], ...($a['nodes'] ?? [])] as $pt) {
+        foreach ($p['points'] as $pt) {
             $add($pt['id'], $pt['roomId'], $pt, $pt['placement'] ?? null, $pt['code'] ?? '', $pt['height'] ?? null);
         }
 

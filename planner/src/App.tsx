@@ -34,7 +34,9 @@ import { LayerContext } from './LayerContext';
 import { PlanLayers } from './InstallationFields';
 import { layers, type Layer } from './installation';
 import './plan-actions.css';
-import { ArchitecturePanel } from './ArchitecturePanel';
+import { RoomDocuments, dxfSource } from './RoomDocuments';
+import { roomFloor } from './floors';
+import './architecture.css';
 import { Reviews } from './ProjectReviews';
 import { reconcile } from './architecture';
 
@@ -85,13 +87,6 @@ export function App() {
     [sceneId, setSceneId] = useState("");
   const training = useTraining(ready && !authExpired, trainingStep);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [drawingTool, showDrawingTool] = useState<{ tab: string; wall?: string; item?: string }>();
-  const closeDrawing = () => showDrawingTool(undefined);
-  const openDrawing = (tab: string, room: string, wall?: string, item?: string) => {
-    if (room) setRoomId(room);
-    showDrawingTool({tab, wall, item});
-  };
-  const [userId, setUserId] = useState<number>();
   const [showHandoff, setShowHandoff] = useState(false);
   const [newProjectDraft, setNewProjectDraft] = useState<Project | null>(null),
     [showProjectDetails, setShowProjectDetails] = useState(false),
@@ -116,7 +111,6 @@ export function App() {
   };
   const [visibleLayers, setVisibleLayers] = useState<Layer[]>(()=>[...layers]);
   const adopt = (p: Project) => {
-    showDrawingTool(undefined);
     setVisibleLayers([...layers]);
     p = normalizeProject(p);
     setActivity({});
@@ -170,7 +164,6 @@ export function App() {
     session().then(async info => {
       if (!mounted) return;
       setIsAdmin(info.user?.role === 'admin');
-      setUserId(info.user?.id);
       if (reviewId) return;
       setTrainingStep(info.trainingStep);
       const params = new URLSearchParams(location.search);
@@ -380,6 +373,23 @@ export function App() {
       report(e);
     } finally { setBusy(false); }
   }
+  async function exportDxf(id: string) {
+    if (busy) return;
+    try {
+      const latest=await persist();
+      const {scale,floor}=dxfSource(latest,id);
+      if (!scale || !floor) throw Error('W Przestrzeni ustaw skalę rzutu wybranej kondygnacji.');
+      setBusy(true);
+      const {installationDxf}=await import('./architecture-dxf');
+      const roomIds=latest.rooms.filter(r=>roomFloor(latest,r)?.id===floor.id).map(r=>r.id);
+      const contents=installationDxf(latest,scale,roomIds,floor.id);
+      const title=floor.name.replace(/[^\p{L}\d _-]/gu,'_');
+      download(new Blob([contents],{type:'application/dxf'}),title+'-punkty-r'+latest.revision+'.dxf');
+      setExported(count=>count+1);
+      markActivity('file');
+      setNotice('Przygotowano punkty kondygnacji w DXF.');
+    } catch (e) { report(e); } finally { setBusy(false); }
+  }
   async function exportFile(format: "pdf" | "xlsx" | "plans", visible?: import('./installation').Layer[]) {
     try {
       const p = await persist();
@@ -494,7 +504,6 @@ export function App() {
     markActivity('documentation');
   };
   const go = (n: number) => {
-    closeDrawing();
     if (n > 0 && pending) { returnToRooms(); return; }
     setStep(n);
     setNotice("");
@@ -685,10 +694,7 @@ export function App() {
             <LayerContext.Provider value={visibleLayers}>
             <PlanAppearanceProvider key={project.id}>
               <WallPickerProvider>
-                <ProjectFlow openDrawing={openDrawing} closeDrawing={closeDrawing}
-                  drawing={drawingTool && <ArchitecturePanel key={[drawingTool.tab,drawingTool.wall,drawingTool.item].join('/')} initialItem={drawingTool.item} p={project} edit={edit} initial={drawingTool.tab}
-                    initialWall={drawingTool.wall} layers={visibleLayers} user={userId} upload={upload} roomId={roomId}
-                    selectRoom={setRoomId} close={closeDrawing} step={step} busy={busy} persist={persist} error={error}/>}
+                <ProjectFlow key={project.id} exportDxf={exportDxf} persist={isDemo ? undefined : persist}
                   exportCards={exportCards} logoControl={logoControl} markActivity={markActivity} checkFloor={checkFloor} helpNavigation={helpNavigation} project={project} step={step} roomId={roomId} setRoomId={setRoomId}
                   pointId={pointId} setPointId={setPointId} sceneId={sceneId} setSceneId={setSceneId}
                   edit={edit} upload={upload} busy={busy} go={go} openDetails={() => setShowProjectDetails(true)} openHandoff={openHandoff}/>
@@ -702,7 +708,7 @@ export function App() {
       {historyOpen && project && <ProjectHistory project={project} close={() => setHistoryOpen(false)} download={downloadJson}
         restored={p => { adopt(p); setHistoryOpen(false); setStep(0); setNotice('Przywrócono projekt jako wersję ' + p.revision + '.'); }}/>}
       {showHandoff && project && <Modal title="Dokumentacja i przekazanie" onClose={() => setShowHandoff(false)}>
-        <button className="outline arch-shortcut" onClick={()=>{setShowHandoff(false);openDrawing('Karta pokoju',roomId)}}><Icon name="Ruler" size={16}/> Karty pomieszczeń i DXF</button>
+        {!!project.rooms.length && <RoomDocuments project={project} roomId={roomId} busy={busy} exportCards={exportCards} exportDxf={exportDxf}/>}
         <Handoff project={project} logoControl={logoControl} support={isAdmin && access?.support !== false} exportFile={exportFile} downloadJson={downloadJson} upload={upload} removeFile={removeFile}
           busy={busy} consent={consent} setConsent={setConsent} setPendingSubmit={setPendingSubmit}/>
       </Modal>}

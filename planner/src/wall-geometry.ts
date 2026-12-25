@@ -2,13 +2,19 @@ import { cm, design, distance, interpolate, items, knownScale, mount, type Item,
 import { roomSides, type Side } from './mounting';
 import { samePlan } from './floors';
 import { pointInPolygon, roomVertices } from './room-geometry';
-import type { Project, Room } from './model';
+import type { Placement, Project, Room } from './model';
 
 export type End = 'A' | 'B';
 type Size = {width:number; height:number};
 export type Line = Side & {a:XY;b:XY};
 export const isLine = (s: Side): s is Line => !!s.a && !!s.b;
 export const fromEnd = (length:number, offset:number, from:End) => from === 'B' ? cm(length-offset) : offset;
+
+// The planner only uses the outline, even if an earlier trial saved walls on top of it.
+export function roomBoundaries(p:Project,room:Room,pos?:Placement) {
+  return roomSides(p,room,pos,true).filter(isLine).filter(side=>!side.wall)
+    .map(side=>({...side,name:side.name.replace(/^Ściana /,'Granica ')}));
+}
 
 // All projections use actual page proportions, never angles in normalised coordinates.
 export function foot(line: Line, point: XY, size: Size) {

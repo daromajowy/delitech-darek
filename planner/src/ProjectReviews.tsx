@@ -6,10 +6,10 @@ type Row = {
   room: string;
   name: string;
   code: string;
-  wall?: string;
   height?: number;
-  offset?: number;
-  phase: string;
+  boundary?: number;
+  from?: 'A' | 'B';
+  distance?: number;
   x?: number;
   y?: number;
   sheet?: string;
@@ -31,10 +31,9 @@ const label = (i: Row) =>
     i.room,
     i.code,
     i.name,
-    i.wall,
-    i.offset != null && 'od osi ' + i.offset + ' cm',
+    i.boundary && 'Granica ' + i.boundary,
+    i.distance != null && i.from && 'od ' + i.from + ' ' + i.distance.toLocaleString('pl-PL') + ' cm',
     i.height != null && 'H ' + i.height + ' cm',
-    i.phase,
   ]
     .filter(Boolean)
     .join(' · ');

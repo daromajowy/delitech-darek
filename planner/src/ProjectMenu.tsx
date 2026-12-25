@@ -23,7 +23,7 @@ function locate(node:Element, x:number, y:number, ctx:MenuActions) {
   }
   const d=owner?.dataset;
   const id=d?.menuId || d?.circuitId || d?.pointId || d?.homeId || d?.cameraId || d?.apId || d?.sceneId || d?.roomId || d?.dropRoom;
-  if (id) return menuFor(ctx,{id,pin:d?.pin!==undefined ? Number(d.pin) : undefined,binding:d?.bindingId,wall:d?.wallId});
+  if (id) return menuFor(ctx,{id,pin:d?.pin!==undefined ? Number(d.pin) : undefined,binding:d?.bindingId});
   if (ctx.room && (board || node.closest('.arch-board,.room-caption,.room-points,.space-room-config,.functions-heading')))
     return menuFor(ctx,{id:ctx.room.id});
 }

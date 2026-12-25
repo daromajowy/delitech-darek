@@ -93,7 +93,7 @@
   .app .stage-map .plan-room-tools .scale-name, .app .stage-map .plan-room-tools .tools-more { display:none }
   .app .plan-room-tools .scale-short { display:inline }
   .app .stage-map .plan-room-tools button { font-size:11px; gap:3px; padding-inline:5px }
-  .app .plan-room-tools button[aria-label="Narzędzia rysunkowe"] { min-width:30px }
+  .app .plan-room-tools button[aria-label="Podmień PDF"] { min-width:30px }
 }
 
 .app .room-measurements span { overflow-wrap:anywhere; flex:1; font-size:12px; }
@@ -135,3 +135,16 @@
 }
 .app .arch-board.is-wall:has(.wall-sight svg) .arch-pin { opacity:.62 }
 .app .arch-board.is-wall:has(.wall-sight svg) :is(.arch-h,.arch-base) { visibility:hidden }
+
+.app .room-documents > small { display:block; line-height:1.45; margin:8px 0 7px; }
+.app .room-documents .arch-reviews { text-align:left; }
+.app .plan-revision .arch-panel strong[role=status] { color:var(--accent); font-weight:500; }
+.app .plan-revision .arch-panel p { margin:0; color:var(--muted); line-height:1.5; }
+.app .plan-revision .arch-panel p[role=alert] { color:var(--ink); border-left:2px solid #e6ad35; padding-left:8px; }
+.app .plan-revision input[hidden] { display:none }
+.app .plan-revision .arch-pin {pointer-events:none}
+@media (max-width:680px) {
+  .app .room-documents .card-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .app .room-documents .card-actions :is(h3,select) { grid-column:1/-1; }
+  .app .room-documents .card-actions button { padding:5px; white-space:normal; overflow-wrap:anywhere; }
+}

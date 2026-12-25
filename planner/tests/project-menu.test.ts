@@ -18,7 +18,7 @@ function sample(){
   p.points.push(key);
   scene.roomIds=[lounge.id];
   p.scenes.push(scene);
-  const ctx:MenuActions={project:p,visible:layers,step:1,room,pending:false,edit:fn=>fn(p),navigate:()=>{},drawing:()=>{}};
+  const ctx:MenuActions={project:p,visible:layers,step:1,room,pending:false,edit:fn=>fn(p),navigate:()=>{},card:()=>{}};
   return {p,room,lounge,lamp,key,scene,ctx};
 }
 

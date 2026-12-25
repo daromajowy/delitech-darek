@@ -31,7 +31,7 @@ export function PlanMeasure({ project, edit, room, page, mode, points, reset, cl
   function save() {
     if (!a || !b || !length || length <= 0 || length > 100000 || distance(page, a, b) === 0) return;
     if (calibration) {
-      if (scale && !confirm('Przeliczyć wymiary z PDF na tej stronie? Wymiary ręczne pozostaną bez zmian. Sprawdź długości zapisanych ścian.')) return;
+      if (scale && !confirm('Przeliczyć wymiary z PDF na tej stronie? Wymiary ręczne pozostaną bez zmian.')) return;
       edit(p => setPageScale(p, { ...page, a, b, cm: length }));
     } else if (room) {
       const id = uid();

@@ -42,7 +42,7 @@ function Arrows({line,from,offset,sheet,zoom,row,lane=0,preview=false,height=row
 
 export function Dimensions({project,rows,sheet,zoom,skip}:{project:Project;rows:Item[];skip?:string}&Drawing) {
   const lanes=new Map<string,number>();
-  return <>{rows.filter(row=>row.key!==skip && row.d.dimension).map(row=>{
+  return <>{rows.filter(row=>row.key!==skip && row.d.boundary && row.d.dimension).map(row=>{
     const ref=measuredLine(project,row);
     if (!ref) return null;
     const group=row.room.id+'/'+ref.line.id;
@@ -56,7 +56,7 @@ export function DimensionStrip({edit,row,sheet,zoom,svg,side,sides}:Drawing & {
   edit:Edit;row:Item;svg:SVGSVGElement|null;side?:Line;sides:Line[];
 }) {
   const [,select]=useDimension();
-  const [from,choose]=useState<End>(row.d.dimension??'A');
+  const [from,choose]=useState<End>(row.d.boundary && row.d.dimension || 'A');
   const [input,change]=useState(()=>side ? String(fromEnd(side.length,foot(side,row.pos!,sheet).offset,from)):'');
   const [height,setH]=useState(String(row.height??''));
   const close=()=>select();
@@ -73,8 +73,8 @@ export function DimensionStrip({edit,row,sheet,zoom,svg,side,sides}:Drawing & {
   }}>
     <strong><Icon name="Ruler" size={14}/>{row.code} · {row.name}</strong>
     {side ? <>
-      <select aria-label="Ściana lub granica" value={side.id} onChange={e=>select({key:row.key,side:e.target.value})}>
-        {sides.map(s=><option key={s.id} value={s.id}>{s.wall?s.name:'Granica '+(Number(s.id.slice(5))+1)} · {s.length} cm</option>)}
+      <select aria-label="Granica pomieszczenia" value={side.id} onChange={e=>select({key:row.key,side:e.target.value})}>
+        {sides.map(s=><option key={s.id} value={s.id}>{s.name} · {s.length} cm</option>)}
       </select>
       <div className="cad-end">{(['A','B'] as const).map(end=><button type="button" key={end} aria-pressed={from===end}
         onClick={()=>{if(from!==end && input!=='')change(String(cm(side.length-Number(input))));choose(end);}}>Od {end}</button>)}</div>
@@ -85,8 +85,8 @@ export function DimensionStrip({edit,row,sheet,zoom,svg,side,sides}:Drawing & {
       {!valid && <small role="alert">Odległość od 0 do {side.length} cm. Sprawdź też wysokość.</small>}
       {valid && svg && createPortal(<Arrows preview height={height?Number(height):null} line={side} from={from} offset={fromEnd(side.length,Number(input),from)}
         sheet={sheet} zoom={zoom} row={row}/>,svg)}
-    </> : <span>Ustaw skalę PDF w Przestrzeni lub oznacz ścianę o znanej długości.</span>}
-    {row.d.dimension && <button type="button" className="outline" onClick={()=>{
+    </> : <span>W Przestrzeni oznacz obrys pomieszczenia i ustaw skalę tej strony PDF.</span>}
+    {row.d.boundary && <button type="button" className="outline" onClick={()=>{
       edit(p=>mount(p,row.key,{dimension:undefined,boundary:undefined,...(row.d.boundary?{offset:undefined,origin:undefined}:{})}));close();
     }}>Usuń wymiar</button>}
     <button className="tool" aria-label="Zamknij wymiar" type="button" onClick={close}><Icon name="X" size={16}/></button>

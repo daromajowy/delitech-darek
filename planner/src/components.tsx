@@ -215,7 +215,7 @@ export function Files({
       <label className={`upload ${busy ? "disabled" : ""}`}>
         <Icon name="Upload" />
         <span>
-          {busy ? "Zapisywanie…" : "Dodaj rzut lub widok ściany"}
+          {busy ? "Zapisywanie…" : "Dodaj rzut lub załącznik"}
           <small>PDF, JPG, PNG · do 12 MB</small>
         </span>
         <input

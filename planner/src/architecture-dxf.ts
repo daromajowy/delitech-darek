@@ -1,6 +1,7 @@
 import type { Project } from './model';
+import { accessPoints, cameras } from './access-points';
 import { samePlan } from './floors';
-import { distance, items, unit, type Item, type Scale, type XY } from './architecture';
+import { installationDocuments, distance, items, unit, type Item, type Scale, type XY } from './architecture';
 
 export function cadPoint(s: Scale, v: XY) {
   const dx = (s.b.x - s.a.x) * s.width,
@@ -10,7 +11,9 @@ export function cadPoint(s: Scale, v: XY) {
   const factor = (10 * unit(s)) / distance(s, s.a, s.b);
   return [factor * (dx * x + dy * y), factor * (dy * x - dx * y)].map((n) => Math.round(n * 1000) / 1000);
 }
-function symbol(i: Item) {
+type CadItem = Pick<Item, 'key' | 'code' | 'pos' | 'd' | 'layers' | 'c' | 'pt' | 'node'>;
+
+function symbol(i: CadItem) {
   return i.c?.kind === 'Oświetlenie'
     ? 'OPRAWA'
     : i.pt
@@ -21,10 +24,33 @@ function symbol(i: Item) {
           ? 'KOORD'
           : 'PUNKT';
 }
-const layerName = (i: Item) =>
+const layerName = (i: CadItem) =>
   i.node ? 'KOORD' : i.layers[0] === 'Sieć' ? 'SIEC' : i.layers[0]?.toUpperCase() || 'INNE';
+function planRows(p: Project, s: Scale, roomIds: string[]) {
+  return items(p).filter(i => roomIds.includes(i.room.id) && i.pos && samePlan(i.pos, s));
+}
+
+export function installationDxf(p: Project, s: Scale, roomIds: string[], floorId: string) {
+  const rows: CadItem[] = planRows(installationDocuments(p), s, roomIds);
+  const included = new Set(rows.map(i => i.key));
+  // A camera or access point may be on this floor but outside all room outlines.
+  for (const [pins, layer] of [[cameras(p), 'Ochrona'], [accessPoints(p), 'Sieć']] as const) {
+    for (const pin of pins) {
+      const pos = pin.placement;
+      if (pos?.floorId === floorId && samePlan(pos, s) && !included.has(pin.id)) {
+        rows.push({key: pin.id, code: pin.code, pos, d:{key: pin.id}, layers:[layer]});
+      }
+    }
+  }
+  if (!rows.length) throw Error('Aby pobrać DXF, umieść punkty na rzucie tej kondygnacji.');
+  return writeDxf(s, rows);
+}
+
 export function dxf(p: Project, s: Scale, roomIds: string[]) {
-  const rows = items(p).filter((i) => roomIds.includes(i.room.id) && i.pos && samePlan(i.pos, s));
+  return writeDxf(s, planRows(p, s, roomIds));
+}
+
+function writeDxf(s: Scale, rows: CadItem[]) {
   const out: (string | number)[] = [];
   const put = (...args: (string | number)[]) => {
     out.push(...args);
@@ -65,9 +91,10 @@ export function dxf(p: Project, s: Scale, roomIds: string[]) {
     0,
     'ENDTAB',
   );
-  const layers = ['0', 'KNX', 'ELEKTRYKA', 'AV', 'SIEC', 'OCHRONA', 'KOORD', 'INNE', 'OPIS'];
+  const layers = ['0', 'KNX', 'ELEKTRYKA', 'AV', 'SIEC', 'OCHRONA', 'INNE', 'OPIS'];
+  if (rows.some(i => i.node)) layers.push('KOORD');
   put(0, 'TABLE', 2, 'LAYER', 5, '20', 100, 'AcDbSymbolTable', 70, layers.length);
-  layers.forEach((name, k) => put(0, 'LAYER', 2, name, 70, 0, 62, [7, 3, 1, 4, 5, 6, 2, 8, 7][k], 6, 'CONTINUOUS'));
+  layers.forEach((name, k) => put(0, 'LAYER', 2, name, 70, 0, 62, [7, 3, 1, 4, 5, 6, 8, 7, 2][k], 6, 'CONTINUOUS'));
   put(0, 'ENDTAB');
   end();
   section('BLOCKS');

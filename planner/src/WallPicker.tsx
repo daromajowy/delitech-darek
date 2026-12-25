@@ -1,44 +1,17 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { cm } from './architecture';
 import { clickPosition } from './plan-position';
 import type { Room } from './model';
 import type { Side } from './mounting';
 import './wall-picker.css';
 
-type Target = { roomId: string; selected: string; sides: Side[]; pick: (id: string, offset?: number) => void };
 type Dimension = {key:string; side?:string};
 const DimensionContext = createContext<[Dimension | undefined, (next?:Dimension)=>void]>([undefined,()=>{}]);
 export const useDimension = () => useContext(DimensionContext);
-const Editor = createContext<Target | undefined>(undefined);
-const Register = createContext<((editor?: Target) => void) | null>(null);
-
-// The board reads the current destination. Only the visible editor can receive
-// a selection, and picking an edge never edits a device until the user applies it.
 export function WallPickerProvider({children}: {children: ReactNode}) {
-  const [editor, register] = useState<Target>();
   const [dimension, setDimension] = useState<Dimension>();
-  // Registration of a mounting form must not invalidate its enclosing project flow.
   const selection=useMemo<ReturnType<typeof useDimension>>(()=>[dimension,setDimension],[dimension]);
-  return <Register.Provider value={register}><DimensionContext.Provider value={selection}>
-    <Editor.Provider value={editor}>{children}</Editor.Provider>
-  </DimensionContext.Provider></Register.Provider>;
-}
-export const useWallEditor = () => useContext(Editor);
-
-export function useWallTarget(target: Target) {
-  const register = useContext(Register);
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const panel = ref.current?.closest('details');
-    if (!register || !panel || panel.closest('[hidden]') || !target.sides.some(s => s.a && s.b)) return;
-    register({...target, pick(id, offset) {
-      panel.open = true;
-      target.pick(id,offset);
-      requestAnimationFrame(() => panel.scrollIntoView({block: 'nearest', inline: 'nearest'}));
-    }});
-    return () => register();
-  }, [register, target]);
-  return ref;
+  return <DimensionContext.Provider value={selection}>{children}</DimensionContext.Provider>;
 }
 
 export type Edge = {room: Room; side: Side};

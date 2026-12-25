@@ -30,8 +30,6 @@ export function useRoomGuides(page: PDFPageProxy | undefined, canvas: RefObject<
     if (design) {
       if (!design.hidden?.includes('Wymiary'))
         for (const m of design.measurements) if (samePlan(plan,m)) index.add({a:m.a,b:m.b,source:'Wymiar'});
-      for (const wall of design.walls) if (wall.axis && samePlan(plan,wall.axis) && rooms.some(r=>r.id===wall.roomId))
-        index.add({a:wall.axis.a,b:wall.axis.b,source:'Ściana'});
     }
     const near:FindLines = (...args) => {
       const local=index.near(...args);

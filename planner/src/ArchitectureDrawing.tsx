@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { fromEnd, isLine, snapDevice } from './wall-geometry';
-import { architectureLayer } from './installation';
-import { usePlanLayers } from './LayerContext';
 import { roomSides } from './mounting';
 import { type FloorPlan, type Project, type Room } from './model';
 import { WallGuides } from './WallGuides';
@@ -85,7 +83,7 @@ export function Segment({ a, b, text, area }: { a: XY; b: XY; text?: string; are
     </>
   );
 }
-export function Overlay({ p, page, zoom, showCeiling=true }: { p: Project; page: FloorPlan; zoom: number; showCeiling?:boolean }) {
+export function Overlay({ p, page, zoom }: { p: Project; page: FloorPlan; zoom: number }) {
   const a = p.architecture;
   if (!a) return null;
   return (
@@ -94,29 +92,15 @@ export function Overlay({ p, page, zoom, showCeiling=true }: { p: Project; page:
       aria-hidden="true"
       style={{ '--marker-scale': String(1 / zoom) } as React.CSSProperties}
     >
-      {!a.hidden?.includes('Wymiary') &&
-        a.measurements
+      {a.measurements
           .filter((m) => samePlan(m, page))
           .map((m) => <Segment key={m.id} a={m.a} b={m.b} text={measure(p, m)} />)}
-      {!a.hidden?.includes('Koordynacja') &&
-        a.nodes
-          .filter((n) => samePlan(n.placement, page) && (showCeiling || !['Nawiewnik','Wywiewnik','Rewizja','Profil LED'].includes(n.kind)))
-          .map((n) => (
-            <div key={n.id}>
-              {n.end && (
-                <Segment a={n.placement} b={n.end} area={['Zabudowa', 'Otwarcie frontu'].includes(n.kind)} />
-              )}
-              <span className="arch-tag" style={pos(n.placement)}>
-                {n.code}
-              </span>
-            </div>
-          ))}
     </div>
   );
 }
 type Props = {
   p: Project;
-  room: Room;
+  room?: Room;
   sheet?: Sheet;
   image?: HTMLCanvasElement;
   error?: boolean;
@@ -161,7 +145,6 @@ export function Drawing({
   map = (v) => v,
 }: Props) {
   const [cursor, hover] = useState<XY>();
-  const showWalls=usePlanLayers().includes(architectureLayer);
   const pointer = usePlanPointer(!!measuring || !!snapPoints || !!(wall && click));
   const [box, resize] = useState({ w: 640, h: 500 }),
     ref = useRef<HTMLDivElement>(null);
@@ -170,7 +153,7 @@ export function Drawing({
     o.observe(ref.current!);
     return () => o.disconnect();
   }, []);
-  const key = [room.id, wall?.id, sheet?.documentId, sheet?.page].join('/');
+  const key = [room?.id, wall?.id, sheet?.documentId, sheet?.page].join('/');
   const {board,zoom,change} = useDrawingZoom(ref,key,!!click);
   useEffect(() => { hover(undefined); }, [key,measuring]);
   const ratio = wall ? wall.length / wall.height : sheet ? sheet.width / sheet.height : 1;
@@ -189,7 +172,7 @@ export function Drawing({
       x: Math.min(1, Math.max(0, (at.x - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (at.y - rect.top) / rect.height)),
     };
-    if (snapPoints && showWalls && !e.altKey && samePlan(room.planArea,sheet)) {
+    if (snapPoints && room && !e.altKey && samePlan(room.planArea,sheet)) {
       const lines=roomSides(p,room).filter(isLine);
       return snapDevice([{room,lines}],raw,rect,room.id,pointer.current.last?.pointerType==='touch')?.pos??raw;
     }
@@ -199,7 +182,7 @@ export function Drawing({
   const a = p.architecture;
   // Move only the label. The anchor stays at the exact mounting location.
   const occupied: XY[] = [];
-  if (showWalls && !wall && !plain && w > 0 && h > 0)
+  if (room && !wall && !plain && w > 0 && h > 0)
     for (const t of a?.walls ?? []) {
       if (t.roomId === room.id && t.axis && samePlan(t.axis, sheet)) {
         const mid = interpolate(t.axis.a, t.axis.b, 0.5);
@@ -278,7 +261,7 @@ export function Drawing({
                 <span className="arch-h">{wall.height} cm</span>
               </>
             ) : (
-              !plain && (
+              room && !plain && (
                 <>
                   {room.planArea && samePlan(room.planArea, sheet) && (
                     <svg className="arch-line" viewBox="0 0 1000 1000" preserveAspectRatio="none">
@@ -298,7 +281,7 @@ export function Drawing({
                     .map((m) => (
                       <Segment key={m.id} a={m.a} b={m.b} text={measure(p, m)} />
                     ))}
-                  {showWalls && a?.walls
+                  {a?.walls
                     .filter((t) => t.roomId === room.id && t.axis && samePlan(t.axis, sheet))
                     .map((t) => (
                       <div key={t.id} className="arch-wall-label">
