@@ -149,6 +149,53 @@ class ArchitectureTest extends TestCase
         $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonMissingPath('items.0.distance');
     }
 
+    public function test_two_perpendicular_distances_follow_the_placement_and_ambiguous_pairs_return_422(): void
+    {
+        $owner = $this->person();
+        $guest = $this->person();
+        $p = $this->putAs($owner, $this->payload())->assertOk()->json('project');
+        $file = (string) Str::uuid();
+        Project::findOrFail($p['id'])->documents()->create(['id' => $file, 'name' => 'plan.pdf', 'mime' => 'application/pdf', 'path' => 'sample.pdf', 'size' => 1000]);
+        $plan = ['documentId' => $file, 'page' => 1];
+        $p['architecture']['scales'][] = $plan + ['a' => ['x' => 0.1, 'y' => 0.1], 'b' => ['x' => 0.9, 'y' => 0.1], 'width' => 1000, 'height' => 600, 'cm' => 800];
+        $p['rooms'][0]['planArea'] = $plan + ['x' => 0.5, 'y' => 0.1, 'width' => 0.4, 'height' => 0.5];
+        $p['rooms'][0]['circuits'][0]['placement'] = $plan + ['x' => 0.62, 'y' => 0.25];
+        $p['architecture']['details'][0] = ['key' => $p['rooms'][0]['circuits'][0]['id'], 'edgePair' => [0, 3], 'height' => 260];
+        $p = $this->putAs($owner, $p)->assertOk()->json('project');
+        $this->actingAs($owner)->getJson('/api?api=project&id='.$p['id'])->assertOk()
+            ->assertJsonPath('project.architecture.details.0.edgePair', [0, 3])
+            ->assertJsonPath('project.rooms.0.circuits.0.placement.x', 0.62);
+
+        $this->putAs($owner, ['revision' => $p['revision'], 'action' => 'grant', 'email' => $guest->email], 'review-action&project='.$p['id'])->assertOk();
+        $url = '/api?api=review&project='.$p['id'];
+        $this->actingAs($guest)->getJson($url)->assertOk()
+            ->assertJsonPath('items.0.offsets', [['boundary' => 1, 'distance' => 90], ['boundary' => 4, 'distance' => 120]])
+            ->assertJsonMissingPath('items.0.vertices')->assertJsonMissingPath('items.0.offset');
+        $p['rooms'][0]['planArea']['vertices'] = [['x' => 0.5, 'y' => 0.1], ['x' => 0.5, 'y' => 0.6], ['x' => 0.9, 'y' => 0.6], ['x' => 0.9, 'y' => 0.1]];
+        $p['rooms'][0]['circuits'][0]['placement']['y'] = 0.3;
+        $p = $this->putAs($owner, $p)->assertOk()->json('project');
+        $this->actingAs($guest)->getJson($url)->assertOk()->assertJsonPath('items.0.offsets.0.distance', 120);
+
+        foreach ([[0, 0], [1, 3], [0, 5], ['0', 2], [1], [1, 2, 3], null] as $pair) {
+            $bad = $p;
+            $bad['architecture']['details'][0]['edgePair'] = $pair;
+            $this->putAs($owner, $bad)->assertStatus(422);
+        }
+        $bad = $p;
+        $bad['architecture']['details'][0] += ['boundary' => 'edge:0', 'dimension' => 'A', 'offset' => 120];
+        $this->putAs($owner, $bad)->assertStatus(422);
+        $bad = $p;
+        $bad['architecture']['scales'] = [];
+        $this->putAs($owner, $bad)->assertStatus(422);
+        $bad = $p;
+        $bad['rooms'][0]['circuits'][0]['placement']['x'] = 0.96;
+        $this->putAs($owner, $bad)->assertStatus(422);
+        $token = Str::random();
+        $this->actingAs($owner)->withSession(['_token' => $token])->postJson('/api?api=remove-file', ['project' => $p['id'], 'revision' => $p['revision'], 'id' => $file], ['X-CSRF-Token' => $token])
+            ->assertOk()->assertJsonMissingPath('project.architecture.details.0.edgePair')
+            ->assertJsonPath('project.architecture.details.0.height', 260);
+    }
+
     public function test_review_is_a_separate_revocable_scope_and_revision_is_locked(): void
     {
         $owner = $this->person();

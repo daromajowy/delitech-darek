@@ -55,25 +55,31 @@ final class ArchitecturePayload
         };
         $rooms = array_column($p['rooms'], null, 'id');
         $keys = [];
+        $positions = [];
         $lights = [];
         foreach ($rooms as $r) {
             foreach ($r['circuits'] as $c) {
                 $keys[$c['id']] = $r['id'];
+                $positions[$c['id']] = $c['placement'] ?? null;
                 if ($c['kind'] === 'Oświetlenie') {
                     $lights[$c['id']] = true;
                 }
                 foreach ($c['extraPlacements'] ?? [] as $index => $pos) {
                     $keys[$c['id'].'.'.($index + 2)] = $r['id'];
+                    $positions[$c['id'].'.'.($index + 2)] = $pos;
                 }
             }
         }
         foreach ($p['points'] as $pt) {
             $keys[$pt['id']] = $pt['roomId'];
+            $positions[$pt['id']] = $pt['placement'] ?? null;
         }
         foreach ($p['homeDevices'] ?? [] as $device) {
             $keys[$device['id']] = $device['locationRoomId'] ?? '';
+            $positions[$device['id']] = $device['placement'] ?? null;
             foreach ([...$device['accessPoints'] ?? [], ...$device['cameras'] ?? []] as $pin) {
                 $keys[$pin['id']] = '';
+                $positions[$pin['id']] = $pin['placement'] ?? null;
             }
         }
         $ids = $keys;
@@ -94,7 +100,7 @@ final class ArchitecturePayload
                     self::check(is_string($v['roomId'] ?? null) && isset($rooms[$v['roomId']]));
                 }
                 foreach ($v as $field => $value) {
-                    if (in_array($field, ['a', 'b', 'axis', 'placement', 'previous', 'background', 'end', 'parts'], true)) {
+                    if (in_array($field, ['a', 'b', 'axis', 'placement', 'previous', 'background', 'end', 'parts', 'edgePair'], true)) {
                         self::check(is_array($value));
 
                         continue;
@@ -127,7 +133,7 @@ final class ArchitecturePayload
                         $axis($v);
                         $key = $v['documentId'].'/'.$v['page'];
                         self::check($v['cm'] > 0 && ! isset($pages[$key]));
-                        $pages[$key] = true;
+                        $pages[$key] = $v;
                         break;
                     case 'measurements':
                         self::fields($v, 'id roomId documentId page a b label', 'manual checked');
@@ -155,7 +161,7 @@ final class ArchitecturePayload
                         self::check(isset($keys[$v['key']]));
                         break;
                     case 'details':
-                        self::fields($v, 'key', 'wall offset dimension boundary height origin reference phase previous family finish parts floor depth cover opening inserts fixtureId angle note check xCm yCm');
+                        self::fields($v, 'key', 'wall offset dimension boundary edgePair height origin reference phase previous family finish parts floor depth cover opening inserts fixtureId angle note check xCm yCm');
                         self::check(isset($keys[$v['key']]) && ! isset($details[$v['key']]));
                         $details[$v['key']] = true;
                         if (isset($v['wall'])) {
@@ -168,6 +174,24 @@ final class ArchitecturePayload
                         }
                         if (isset($v['boundary'])) {
                             self::check(isset($v['dimension']) && preg_match('/^edge:(0|[1-9][0-9]{0,2})$/D', $v['boundary']) === 1);
+                        }
+                        if (isset($v['edgePair'])) {
+                            $pair = $v['edgePair'];
+                            self::check(array_is_list($pair) && count($pair) === 2 && $pair[0] !== $pair[1]);
+                            foreach ($pair as $edge) {
+                                self::check(is_int($edge) && $edge >= 0 && $edge < 100);
+                            }
+                            self::check(! array_intersect(['wall', 'boundary', 'offset', 'dimension'], array_keys($v)));
+                            $pos = $positions[$v['key']] ?? null;
+                            self::coord($pos);
+                            $plan($pos);
+                            $scale = $pages[$pos['documentId'].'/'.$pos['page']] ?? null;
+                            self::check(isset($scale));
+                            $roomId = $keys[$v['key']];
+                            if ($roomId !== '') {
+                                $area = $rooms[$roomId]['planArea'] ?? null;
+                                self::check(is_array($area) && self::offsets($pair, $area, $pos, $scale) !== null);
+                            }
                         }
                         if (isset($v['fixtureId'])) {
                             self::check(isset($fixtures[$v['fixtureId']]));
@@ -191,6 +215,82 @@ final class ArchitecturePayload
         }
     }
 
+    /** @return list<array{x: float|int, y: float|int}> */
+    public static function outline(array $area): array
+    {
+        self::coord($area);
+        self::check(self::number($area['width'] ?? null, 0, 1) && self::number($area['height'] ?? null, 0, 1));
+        $vertices = $area['vertices'] ?? [
+            ['x' => $area['x'], 'y' => $area['y']],
+            ['x' => $area['x'] + $area['width'], 'y' => $area['y']],
+            ['x' => $area['x'] + $area['width'], 'y' => $area['y'] + $area['height']],
+            ['x' => $area['x'], 'y' => $area['y'] + $area['height']],
+        ];
+        self::check(is_array($vertices) && array_is_list($vertices) && count($vertices) >= 3 && count($vertices) <= 100);
+        foreach ($vertices as $vertex) {
+            self::coord($vertex);
+        }
+        $size = count($vertices);
+        // Match clockwiseVertices on the plan, preserving the first corner.
+        $signed = 0;
+        foreach ($vertices as $index => $vertex) {
+            $next = $vertices[($index + 1) % $size];
+            $signed += $vertex['x'] * $next['y'] - $next['x'] * $vertex['y'];
+        }
+        if ($signed < 0) {
+            $vertices = [$vertices[0], ...array_reverse(array_slice($vertices, 1))];
+        }
+
+        return $vertices;
+    }
+
+    /** @return list<array{boundary:int, distance:float}>|null */
+    public static function offsets(array $pair, array $area, array $pos, array $scale): ?array
+    {
+        if (($area['documentId'] ?? null) !== $pos['documentId'] || ($area['page'] ?? null) !== $pos['page']) {
+            return null;
+        }
+        $vertices = self::outline($area);
+        $width = $scale['width'];
+        $height = $scale['height'];
+        $base = hypot(($scale['b']['x'] - $scale['a']['x']) * $width, ($scale['b']['y'] - $scale['a']['y']) * $height);
+        if ($base <= 0) {
+            return null;
+        }
+        $unit = $scale['cm'] / $base;
+        $first = null;
+        $marks = [];
+        foreach ($pair as $edge) {
+            if (! isset($vertices[$edge])) {
+                return null;
+            }
+            $a = $vertices[$edge];
+            $b = $vertices[($edge + 1) % count($vertices)];
+            $dx = ($b['x'] - $a['x']) * $width * $unit;
+            $dy = ($b['y'] - $a['y']) * $height * $unit;
+            $length = hypot($dx, $dy);
+            if ($length <= 0) {
+                return null;
+            }
+            $nx = -$dy / $length;
+            $ny = $dx / $length;
+            if ($first && abs($first[0] * $ny - $first[1] * $nx) < 1e-7) {
+                return null;
+            }
+            $first = [$nx, $ny];
+            $x = ($pos['x'] - $a['x']) * $width * $unit;
+            $y = ($pos['y'] - $a['y']) * $height * $unit;
+            $gap = $x * $nx + $y * $ny;
+            $along = $x * $ny - $y * $nx;
+            if ($gap < -1e-7 || $along < -1e-7 || $along > $length + 1e-7) {
+                return null;
+            }
+            $marks[] = ['boundary' => $edge + 1, 'distance' => max(0.0, round($gap, 1))];
+        }
+
+        return $marks;
+    }
+
     public static function detach(array &$p, string $id): void
     {
         if (! isset($p['architecture'])) {
@@ -198,6 +298,14 @@ final class ArchitecturePayload
         }
         $a = &$p['architecture'];
         $gone = [];
+        $placed = [];
+        foreach ([...$p['points'], ...($p['homeDevices'] ?? [])] as $entry) {
+            foreach ([$entry, ...($entry['accessPoints'] ?? []), ...($entry['cameras'] ?? [])] as $point) {
+                if (isset($point['placement']) && $point['placement']['documentId'] !== $id) {
+                    $placed[$point['id']] = true;
+                }
+            }
+        }
         $empty = [];
         foreach ($a['nodes'] as $n) {
             if ($n['placement']['documentId'] === $id) {
@@ -208,6 +316,11 @@ final class ArchitecturePayload
             foreach ($r['circuits'] as $c) {
                 if (! isset($c['placement'])) {
                     $empty[$c['id']] = true;
+                } elseif ($c['placement']['documentId'] !== $id) {
+                    $placed[$c['id']] = true;
+                    foreach ($c['extraPlacements'] ?? [] as $index => $pos) {
+                        $placed[$c['id'].'.'.($index + 2)] = true;
+                    }
                 }
             }
         }
@@ -220,6 +333,9 @@ final class ArchitecturePayload
                 }
                 if (($v['photoId'] ?? null) === $id) {
                     unset($v['photoId']);
+                }
+                if (isset($v['edgePair']) && ! isset($placed[$v['key']])) {
+                    unset($v['edgePair'], $v['origin']);
                 }
                 $parts = explode('.', $v['key'] ?? '');
                 if (isset($gone[$v['id'] ?? $v['key'] ?? '']) || isset($gone[$v['key'] ?? '']) || ($v['documentId'] ?? null) === $id || (count($parts) > 1 && isset($empty[$parts[0]]))) {

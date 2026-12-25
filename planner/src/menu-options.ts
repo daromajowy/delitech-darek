@@ -132,7 +132,7 @@ export function menuFor(ctx:MenuActions,hit:MenuHit):MenuPage | undefined {
   function finish(title:string,row:Item,del:MenuItem[]):MenuPage {
     const owner=row.room;
     if (owner && (!row.layers.length || row.layers.some(l=>visible.includes(l)))) {
-      if (ctx.dimension && row.pos && !row.node) options.push(option(row.d.boundary?'Edytuj wymiar':'Wymiar od granicy','Ruler',()=>ctx.dimension?.(row.key)));
+      if (ctx.dimension && row.pos && !row.node) options.push(option(row.d.boundary || row.d.edgePair?'Edytuj odległość od ściany':'Odległość od ściany','Ruler',()=>ctx.dimension?.(row.key)));
       options.push(list('Pomieszczenie','DoorOpen',()=>roomMenu(ctx,owner)));
     }
     options.push(...del);

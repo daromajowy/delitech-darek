@@ -7,6 +7,7 @@ type Row = {
   name: string;
   code: string;
   height?: number;
+  offsets?: { boundary:number; distance:number }[];
   boundary?: number;
   from?: 'A' | 'B';
   distance?: number;
@@ -31,6 +32,7 @@ const label = (i: Row) =>
     i.room,
     i.code,
     i.name,
+    i.offsets?.map(m=>'Od granicy '+m.boundary+' · '+m.distance.toLocaleString('pl-PL')+' cm').join(' · '),
     i.boundary && 'Granica ' + i.boundary,
     i.distance != null && i.from && 'od ' + i.from + ' ' + i.distance.toLocaleString('pl-PL') + ' cm',
     i.height != null && 'H ' + i.height + ' cm',

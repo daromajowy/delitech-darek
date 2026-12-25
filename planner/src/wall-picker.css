@@ -62,3 +62,37 @@
   .app .point-measure input[type=number] {width:74px}
 }
 .app .cad-value .cad-height {font:italic 10px system-ui;paint-order:stroke;stroke:var(--surface);stroke-width:2px}
+
+.app .point-measure .pair-field {
+  display:flex; align-items:center; gap:4px; padding:2px 4px 2px 2px;
+  --axis:var(--lime); border:1px solid var(--line); border-radius:7px;
+}
+.app .point-measure .pair-field[data-slot="1"] {--axis:#79d3f0}
+.app .point-measure .pair-field[data-active=true] {border-color:var(--axis)}
+.app .point-measure .pair-field button {
+  min-height:25px; width:25px; padding:0; border-radius:50%;
+  font-variant-numeric:tabular-nums; background:var(--axis); color:#172008;
+}
+.app .point-measure .pair-field select {
+  width:98px; min-width:0; height:32px; padding:0 6px; line-height:normal;
+}
+.app .point-measure .pair-field input[type=number] {width:74px}
+.app .point-measure[data-pair=true] .cad-mode button {padding:5px 7px}
+.app .point-measure[data-pair=true] strong {max-width:145px}
+.app .point-measure small[role=alert] {color:var(--ink);border-left:2px solid #e6ad35; padding:4px 7px}
+.app .cad-distance[data-perpendicular="1"][data-preview=true] {color:#79d3f0}
+:root[data-planner-theme=light] .app .cad-distance[data-perpendicular="1"][data-preview=true] {color:#006693}
+@media(max-width:1490px) {
+  .app .plan-room-tools .distance-name {white-space:normal;line-height:1.1;max-width:66px;text-align:center}
+}
+@media(max-width:680px) {
+  .app .point-measure[data-pair=true] {max-height:37vh;overflow-y:auto}
+  .app .point-measure[data-pair=true] strong {flex:1; min-width:60px}
+  .app .point-measure .pair-field {flex:1 1 100%; gap:7px}
+  .app .point-measure .pair-field select {flex:1 1 auto}
+  .app .point-measure .pair-field input[type=number] {width:90px}
+  .app .point-measure .cad-mode button {white-space:normal}
+  .app .point-measure[data-pair=true] .outline {font-size:11px;padding:4px}
+  .app .point-measure[data-pair=true] .pair-field + label input {width:60px}
+  .app .point-measure[data-pair=true] .tool {padding:2px; min-width:24px}
+}

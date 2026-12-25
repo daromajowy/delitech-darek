@@ -9,6 +9,7 @@ import {
   type Project,
   type Room,
 } from './model';
+import { pairedMarks, type EdgePair } from './boundary-pair';
 import { clockwiseVertices } from './room-geometry';
 import { boxSummary } from './box-modules';
 import { circuitCodes } from './circuit-plan';
@@ -37,6 +38,7 @@ export type Detail = {
   offset?: number;
   dimension?: 'A' | 'B';
   boundary?: string;
+  edgePair?: EdgePair;
   height?: number;
   origin?: string;
   reference?: string;
@@ -138,6 +140,7 @@ export function installationDocuments(p:Project):Project {
   const details:Detail[]=[];
   for(const d of a.details) {
     const next:Detail={key:d.key};
+    if (d.edgePair) next.edgePair=[...d.edgePair];
     if (d.boundary && d.dimension && d.offset!=null)
       Object.assign(next,{boundary:d.boundary,dimension:d.dimension,offset:d.offset});
     for(const field of ['height','floor','xCm','yCm','depth','cover','opening','inserts','reference'] as const) {
@@ -291,6 +294,13 @@ export function mount(p: Project, key: string, change: Partial<Detail>) {
   const row = items(p).find((r) => r.key === key);
   if (!row) return;
   const d = Object.assign(detail(p, key), change);
+  if (change.wall || change.boundary) delete d.edgePair;
+  if (change.edgePair) {
+    delete d.wall;
+    delete d.boundary;
+    delete d.offset;
+    delete d.dimension;
+  }
   if ('wall' in change && !change.boundary) {
     delete d.boundary;
     if (!d.wall) delete d.dimension;
@@ -374,6 +384,7 @@ function boundaryAxis(p:Project, item:Item) {
 }
 
 function detachDimension(d:Detail) {
+  delete d.edgePair;
   delete d.wall;
   delete d.boundary;
   delete d.dimension;
@@ -413,7 +424,8 @@ export function reconcile(before: Project, p: Project) {
       delete d.dimension;
       d.check = true;
     }
-    if (d.boundary && prev && prev.room.id!==item.room.id) detachDimension(d);
+    if ((d.edgePair || d.boundary) && prev && prev.room.id!==item.room.id) detachDimension(d);
+    if (d.edgePair && !pairedMarks(item,knownScale(p,item.pos))) detachDimension(d);
     if (!d.wall && !d.boundary) delete d.dimension;
     // Keep an on-plan dimension in sync with a drag. A site measurement is never silently overwritten.
     if (d.dimension && (item.pos || prev?.pos)) {
@@ -486,6 +498,7 @@ export const noteFor = (p: Project, i: Item) => {
   const linked = i.node?.target && p.rooms.flatMap((r) => r.circuits).find((c) => c.id === i.node?.target);
   return [
     w && w.name,
+    pairedMarks(i,knownScale(p,i.pos))?.map(m=>'Od granicy '+(m.edge+1)+' · '+m.cm.toLocaleString('pl-PL')+' cm').join(' · '),
     i.d.boundary && 'Granica '+(Number(i.d.boundary.slice(5))+1),
     i.d.offset != null && (i.d.dimension === 'B' && length
       ? 'od B ' + cm(length-i.d.offset) + ' cm' : 'od A ' + i.d.offset + ' cm'),

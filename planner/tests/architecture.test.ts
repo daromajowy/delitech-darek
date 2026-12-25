@@ -16,7 +16,8 @@ import {
   unit,
   type Sheet,
 } from '../src/architecture';
-import { commitWall, dimensionPoint, foot, isLine, lightAngle, measuredLine, roomBoundaries, segment, segmentError, snapDevice } from '../src/wall-geometry';
+import { nearestPair, pairedMarks, pairRoom, pairedPosition } from '../src/boundary-pair';
+import { commitWall, dimensionPair, pointArrows, dimensionPoint, foot, isLine, lightAngle, measuredLine, roomBoundaries, segment, segmentError, snapDevice } from '../src/wall-geometry';
 import { mountingSides, assignMount, roomSides, saveSide } from '../src/mounting';
 import { fitSheets, measure, pageInUse, replaced } from '../src/architecture-geometry';
 import { captureKit, insertKit, shopping, concerns, lsSocketParts } from '../src/architecture-sets';
@@ -405,4 +406,92 @@ test('Przyciąganie liczy piksele ekranu, uwzględnia proporcje PDF i orientacj�
   a.scales=[];
   assert.equal(snapDevice([{room:r,lines:roomSides(p,r).filter(isLine)}],near,s)?.pos.y,.25);
   assert.equal(dimensionPoint(p,p.points[0].id,'edge:0','A',12),false);
+});
+
+test('Dwie granice ustawiają lampę we wnętrzu, a karta i strzałki korzystają z zapisanej pozycji',()=>{
+  const {p, r, c, scale, a, s}=sample();
+  const original=structuredClone(a.walls);
+  dimensionPoint(p,c.id,'edge:0','A',140);
+  assert.equal(dimensionPair(p,c.id,[0,3],[80,120],260),true);
+  assert.deepEqual(a.walls,original);
+  const reopened=JSON.parse(JSON.stringify(p));
+  const [lamp]=items(reopened);
+  assert.deepEqual(lamp.d.edgePair,[0,3]);
+  assert.equal(lamp.d.boundary,undefined);
+  assert.equal(lamp.d.dimension,undefined);
+  assert.equal(lamp.d.offset,undefined);
+  assert.equal(lamp.height,260);
+  assert.ok(Math.abs(lamp.pos!.x-.25)<1e-8 && Math.abs(lamp.pos!.y-.45)<1e-8);
+  assert.equal(lightAngle(r,roomBoundaries(p,r),lamp.pos!,s),undefined);
+  assert.deepEqual(pairedMarks(lamp,scale)?.map(m=>m.cm),[80,120]);
+  assert.deepEqual(pointArrows(reopened,lamp).map(m=>m.offset),[80,120]);
+  const view=installationDocuments(reopened);
+  assert.match(noteFor(view,items(view)[0]),/80 cm.*120 cm.*H 260 cm/);
+  const moved=replaced(p,s,{...s,width:1000,height:1000,page:2},src,dst);
+  reconcile(p,moved);
+  assert.deepEqual(pointArrows(moved,items(moved)[0]).map(m=>m.offset),[80,120]);
+  assert.equal(dimensionPoint(p,c.id,'edge:1','B',45),true);
+  assert.equal(items(p)[0].d.edgePair,undefined);
+  assert.equal(pointArrows(p,items(p)[0]).length,1);
+});
+
+test('Zmiana skali i przesunięcie przeliczają obie odległości tylko dla właściwego znacznika',()=>{
+  const {p,c,scale}=sample();
+  const first=structuredClone(c.placement);
+  c.extraPlacements=[{...c.placement!}];
+  const key=c.id+'.2';
+  assert.equal(dimensionPair(p,key,[3,0],[121.5,50],230),true);
+  assert.deepEqual(c.placement,first);
+  const before=structuredClone(p);
+  c.extraPlacements[0].y=.4;
+  reconcile(before,p);
+  const pin=()=>items(p).find(i=>i.key===key)!;
+  assert.deepEqual(pointArrows(p,pin()).map(m=>m.offset),[121.5,60]);
+  const previous=structuredClone(p);
+  setPageScale(p,{...scale,cm:960});
+  reconcile(previous,p);
+  assert.deepEqual(pointArrows(p,pin()).map(m=>m.offset),[243,120]);
+  const placed=structuredClone(p);
+  c.extraPlacements[0].x=.9;
+  reconcile(placed,p);
+  assert.equal(pin().d.edgePair,undefined);
+  assert.equal(pin().height,230);
+});
+
+test('Przeciwległe, powtórzone, błędne lub nieosiągalne granice nie zmieniają projektu',()=>{
+  const {p,c,r,scale,pt}=sample();
+  const room=pairRoom(r.planArea,scale)!;
+  assert.deepEqual(nearestPair(room,{x:.44,y:.26}),[0,3]);
+  const before=structuredClone(p);
+  for(const [a,b,x,y] of [[0,2,20,20],[1,1,20,30],[2,8,2,5],[0,3,240,100],[0,1,0,-1],[0,1,NaN,120]]) {
+    assert.equal(dimensionPair(p,c.id,[a,b],[x,y]),false);
+  }
+  assert.equal(dimensionPair(p,pt.id,[0,3],[70,100],501),false);
+  assert.deepEqual(p,before);
+  assert.equal(dimensionPair(p,pt.id,[0,3],[0,100],110),true);
+  assert.deepEqual(pointArrows(p,items(p).find(i=>i.key===pt.id)!).map(d=>d.offset),[0,100]);
+  p.architecture!.scales=[];
+  assert.equal(dimensionPair(p,c.id,[0,3],[10,100]),false);
+});
+
+test('Odległość jest prostopadła do skośnego boku z uwzględnieniem proporcji arkusza i kolejności wierzchołków',()=>{
+  const {r,scale}=sample();
+  const vertices=[{x:.1,y:.1},{x:.1,y:.9},{x:.8,y:.9},{x:.7,y:.4}];
+  const room=pairRoom({...r.planArea!,vertices},scale)!;
+  const result=pairedPosition(room,[0,3],[97,120]);
+  assert.ok('point' in result);
+  assert.ok(Math.abs(result.point.x-.25)<.00001);
+  assert.ok(Math.abs(result.point.y-(.1+(30+97*Math.hypot(1,.25))/400))<.00001);
+  assert.deepEqual(result.marks.map(m=>m.cm),[97,120]);
+});
+
+test('W pokoju w kształcie litery L nie wymiarujemy od przedłużenia zbyt krótkiego boku ani przez wnękę',()=>{
+  const {r,scale}=sample();
+  const vertices=[{x:.1,y:.1},{x:.9,y:.1},{x:.9,y:.4},{x:.4,y:.4},{x:.4,y:.9},{x:.1,y:.9}];
+  const room=pairRoom({...r.planArea!,vertices},scale)!;
+  assert.ok('error' in pairedPosition(room,[0,1],[190,540]));
+  assert.ok('error' in pairedPosition(room,[0,5],[190,340]));
+  assert.ok('point' in pairedPosition(room,[0,5],[190,130]));
+  const recess=[{x:.1,y:.1},{x:.9,y:.1},{x:.9,y:.9},{x:.7,y:.9},{x:.7,y:.3},{x:.3,y:.3},{x:.3,y:.9},{x:.1,y:.9}];
+  assert.ok('error' in pairedPosition(pairRoom({...r.planArea!,vertices:recess},scale)!,[0,7],[200,560]));
 });

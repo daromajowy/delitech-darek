@@ -88,24 +88,10 @@ final class ProjectReview
             return null;
         }
         $edge = (int) substr($detail['boundary'], 5);
-        $vertices = $area['vertices'] ?? [
-            ['x' => $area['x'], 'y' => $area['y']],
-            ['x' => $area['x'] + $area['width'], 'y' => $area['y']],
-            ['x' => $area['x'] + $area['width'], 'y' => $area['y'] + $area['height']],
-            ['x' => $area['x'], 'y' => $area['y'] + $area['height']],
-        ];
+        $vertices = ArchitecturePayload::outline($area);
         $size = count($vertices);
         if (! isset($vertices[$edge])) {
             return null;
-        }
-        // Match clockwiseVertices on the plan, preserving the first corner.
-        $signed = 0;
-        foreach ($vertices as $index => $vertex) {
-            $next = $vertices[($index + 1) % $size];
-            $signed += $vertex['x'] * $next['y'] - $next['x'] * $vertex['y'];
-        }
-        if ($signed < 0) {
-            $vertices = [$vertices[0], ...array_reverse(array_slice($vertices, 1))];
         }
         $pixels = static fn (array $a, array $b): float => hypot(($a['x'] - $b['x']) * $scale['width'], ($a['y'] - $b['y']) * $scale['height']);
         $base = $pixels($scale['a'], $scale['b']);
@@ -147,6 +133,11 @@ final class ProjectReview
             if (isset($d['boundary']) && $pos) {
                 $scale = $scales[$pos['documentId']][$pos['page']] ?? null;
                 $out[$key] += self::dimension($d, $room['planArea'] ?? null, $pos, $scale) ?? [];
+            } elseif (isset($d['edgePair'], $room['planArea']) && $pos) {
+                $scale = $scales[$pos['documentId']][$pos['page']] ?? null;
+                if ($scale) {
+                    $out[$key]['offsets'] = ArchitecturePayload::offsets($d['edgePair'], $room['planArea'], $pos, $scale);
+                }
             }
         };
         foreach ($rooms as $room) {

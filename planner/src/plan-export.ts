@@ -1,5 +1,5 @@
 import { items, type XY } from './architecture';
-import { roomBoundaries, lightAngle, lightSymbol, measuredLine, fromEnd } from './wall-geometry';
+import { roomBoundaries, lightAngle, lightSymbol, pointArrows, fromEnd, type ArrowMeasurement } from './wall-geometry';
 import { samePlan } from './floors';
 import { measure } from './architecture-geometry';
 import { boxSymbols, type BoxSymbol } from './box-modules';
@@ -22,7 +22,7 @@ function pdfColor(hex: string) {
 }
 
 function drawDimension(page:PDFPage, font:PDFFont, coord:(v:XY)=>XY,
-  measurement:NonNullable<ReturnType<typeof measuredLine>>, lane:number, height?:number) {
+  measurement:ArrowMeasurement, lane:number, height?:number) {
   const {line,from,offset}=measurement;
   const a=coord(line.a), b=coord(line.b);
   const x=b.x-a.x, y=b.y-a.y, len=Math.hypot(x,y);
@@ -35,14 +35,15 @@ function drawDimension(page:PDFPage, font:PDFFont, coord:(v:XY)=>XY,
   const color=pdfColor('#115967');
   const label=String(distance).replace('.',',')+' cm'+(height==null?'':'  h='+height);
   const textWidth=font.widthOfTextAtSize(label,7);
-  const mid=Math.abs(span)>textWidth+16?span/2:span+dir*(textWidth/2+9);
-  const h=27+lane*15;
+  const clearance=measurement.perpendicular?.showHeight?25:9;
+  const mid=Math.abs(span)>textWidth+16?span/2:span+dir*(textWidth/2+clearance);
+  const h=measurement.perpendicular ? measurement.perpendicular.shift*(16+lane*12) : 27+lane*15;
   function stroke(u:number,v:number,toU:number,toV:number){
     page.drawLine({start:pos(u,v),end:pos(toU,toV),thickness:.65,color});
   }
   stroke(Math.min(0,span,mid),h,Math.max(0,span,mid),h);
   for (const [u,sign] of [[0,dir],[span,-dir]]) {
-    stroke(u,0,u,h+3);
+    stroke(u,0,u,h+Math.sign(h)*3);
     stroke(u,h,u+sign*4,h+1.6);
     stroke(u,h,u+sign*4,h-1.6);
   }
@@ -61,7 +62,7 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
   const circuits=project.rooms.flatMap(r=>r.circuits).filter(c=>layersOf(c).some(l=>visible.includes(l)));
   const architecture=project.architecture;
   const showDimensions=visible.includes(dimensionLayer);
-  const measured=showDimensions ? items(project).filter(i=>i.d.boundary && i.pos && i.layers.some(l=>visible.includes(l))) : [];
+  const measured=showDimensions ? items(project).filter(i=>(i.d.boundary || i.d.edgePair) && i.pos && i.layers.some(l=>visible.includes(l))) : [];
   const sides=new Map(project.rooms.map(r=>[r.id,roomBoundaries(project,r)]));
   const dimensions=showDimensions ? architecture?.measurements??[] : [];
   const markers: {placement?: import('./model').Placement; code?: string; colors: ReturnType<typeof markerColors>;
@@ -131,12 +132,12 @@ export async function appendPlans(brief: Blob | null, project: Project, visible:
         const current={documentId:id,page:n+1};
         const lanes=new Map<string,number>();
         for (const row of measured) if (samePlan(row.pos,current)) {
-          const ref=measuredLine(project,row);
-          if (!ref) continue;
-          const key=row.room.id+'/'+ref.line.id;
-          const lane=lanes.get(key)??0;
-          drawDimension(copy,font,coord,ref,lane,row.height);
-          lanes.set(key,lane+1);
+          for(const ref of pointArrows(project,row)) {
+            const key=row.room.id+'/'+ref.line.id;
+            const lane=ref.perpendicular?0:lanes.get(key)??0;
+            drawDimension(copy,font,coord,ref,lane,ref.perpendicular?.showHeight===false?undefined:row.height);
+            if(!ref.perpendicular) lanes.set(key,lane+1);
+          }
         }
         for(const m of dimensions)if(m.documentId===id&&m.page===n+1){
           const start=coord(m.a),end=coord(m.b),color=pdfColor('#106573');

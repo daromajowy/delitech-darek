@@ -1,4 +1,5 @@
 import { cm, design, distance, interpolate, items, knownScale, mount, type Item, type Sheet, type Wall, type XY } from './architecture';
+import { pairRoom, pairedPosition, pairedMarks, type EdgePair, type Perpendicular } from './boundary-pair';
 import { roomSides, type Side } from './mounting';
 import { samePlan } from './floors';
 import { pointInPolygon, roomVertices } from './room-geometry';
@@ -147,4 +148,39 @@ export function dimensionPoint(p:Project,key:string,id:string,from:End,value:num
   mount(p,key,{wall:side.wall?.id,boundary:side.wall?undefined:side.id,offset,dimension:from,
     ...(height===undefined ? {} : {height:height??undefined}),origin:'Ręcznie',check:false});
   return true;
+}
+
+export function dimensionPair(p:Project,key:string,pair:EdgePair,values:number[],height?:number|null) {
+  const row=items(p).find(i=>i.key===key);
+  if (!row?.pos || row.node) return false;
+  const room=pairRoom(row.room.planArea,knownScale(p,row.pos));
+  if (!room || (height!=null && (!Number.isInteger(height) || height<0 || height>(row.pt?500:10000)))) return false;
+  const result=pairedPosition(room,pair,values);
+  if ('error' in result) return false;
+  Object.assign(row.pos,result.point);
+  mount(p,key,{edgePair:[...pair],origin:'Ręcznie',check:false,
+    ...(height===undefined ? {} : {height:height??undefined})});
+  return true;
+}
+
+export type ArrowMeasurement = {
+  line:Line; from:End; offset:number;
+  perpendicular?:{index:number; shift:number; showHeight:boolean};
+};
+
+export function pairArrows(marks:Perpendicular[]):ArrowMeasurement[] {
+  const longest=marks[0].cm>=marks[1].cm?0:1;
+  return marks.map((m,i)=>({
+    line:{id:'edge:'+m.edge,name:'Granica '+(m.edge+1),a:m.origin,b:m.end,length:m.length},
+    offset:m.cm,from:'A',perpendicular:{index:i,shift:m.shift,showHeight:longest===i}
+  }));
+}
+
+export function pointArrows(project:Project,row:Item):ArrowMeasurement[] {
+  if (row.d.edgePair) {
+    const marks=pairedMarks(row,knownScale(project,row.pos));
+    return marks?pairArrows(marks):[];
+  }
+  const along=row.d.boundary && measuredLine(project,row);
+  return along?[along]:[];
 }

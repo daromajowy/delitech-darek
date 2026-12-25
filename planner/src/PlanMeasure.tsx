@@ -14,7 +14,8 @@ export function MeasurementMagnet({active, toggle}: {active:boolean; toggle:()=>
   </button>;
 }
 
-export function PlanMeasure({ project, edit, room, page, mode, points, reset, close, snapping, toggleSnap }: {
+export function PlanMeasure({ project, edit, room, pickDevice, page, mode, points, reset, close, snapping, toggleSnap }: {
+  pickDevice:boolean;
   snapping: boolean; toggleSnap: () => void;
   project: Project; edit: Edit; room?: Room; page: Sheet; mode: MeasureMode; points: XY[];
   reset: () => void; close: () => void;
@@ -49,7 +50,7 @@ export function PlanMeasure({ project, edit, room, page, mode, points, reset, cl
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
     <strong>{calibration ? 'Skala · str. ' + page.page : room?.name}</strong>
     {!b && <MeasurementMagnet active={snapping} toggle={toggleSnap}/>}
-    {!b ? <span role="status">{a ? 'Wskaż koniec odcinka' : calibration ? 'Wskaż początek odcinka o znanej długości' : 'Wskaż początek wymiaru'}</span> : <>
+    {!b ? <span role="status">{a ? 'Wskaż koniec odcinka' : calibration ? 'Wskaż początek odcinka o znanej długości' : pickDevice ? 'Kliknij urządzenie lub wskaż początek odcinka' : 'Wskaż początek odcinka. Aby wybrać urządzenie, włącz warstwę Wymiary.'}</span> : <>
       {!calibration && <input aria-label="Nazwa wymiaru" maxLength={90} placeholder="Nazwa wymiaru" value={name} onChange={e => rename(e.target.value)}/>}
       {measured != null && <span>PDF · {measured} cm</span>}
       <label>{calibration ? 'Długość' : 'Ręcznie'}
