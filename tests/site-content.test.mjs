@@ -35,10 +35,21 @@ test('a shared team profile edit reaches both pages, Vite and published HTML wit
     server = await createServer({root:fixture, logLevel:'error', server:{host:'127.0.0.1',port:0}});
     await server.listen();
     const {default:App} = await server.ssrLoadModule('/src/App.tsx');
+    const {PrivacyModal} = await server.ssrLoadModule('/src/components/PrivacyModal.tsx');
+    const email = 'automatyka@delitech.pl';
+    for (const defaultTab of ['privacy', 'rodo']) {
+      const modal = renderToString(React.createElement(PrivacyModal, {isOpen: true, defaultTab, onClose() {}}));
+      assert.ok(modal.includes('href="mailto:' + email + '">' + email + '</a>'), defaultTab);
+    }
     const escaped = 'Opis zmieniony bezpośrednio w komponencie: &lt;test&gt; &amp; KNX';
     for (const page of ['about', 'team']) {
       globalThis.__INTELISPACES__ = {...createSiteConfig(page,'/',true),values:{'teampage.1923d56770':'STARY TEKST Z EKSPORTU'}};
       const devHtml = renderToString(React.createElement(App));
+      const profiles = [...devHtml.matchAll(/<address class="team-profile__contact">([\s\S]*?)<\/address>/g)];
+      assert.equal(profiles.length, 3);
+      for (const [, profile] of profiles) {
+        assert.ok(profile.includes('href="mailto:' + email + '"') && profile.includes(email + '</a>'), page);
+      }
       assert.ok(devHtml.includes(escaped), page + ' must show the edited profile');
       assert.ok(!devHtml.includes('STARY TEKST Z EKSPORTU'));
     }

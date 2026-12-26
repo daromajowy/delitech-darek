@@ -1,5 +1,6 @@
 import React from 'react';
 import { Mail, Phone } from 'lucide-react';
+import { contactEmail } from '../site';
 import './TeamProfiles.css';
 import janPhoto from '../assets/images/janek.jpg';
 import dariuszPhoto from '../assets/images/darek.jpg';
@@ -13,7 +14,6 @@ interface TeamMember {
   bio: readonly string[];
   focus: readonly string[];
   photo?: { src: string; width: number; height: number };
-  email: string;
   phone?: string;
 }
 
@@ -32,7 +32,6 @@ const teamMembers: readonly TeamMember[] = [
     ],
     focus: ['Doradztwo projektowe', 'Osprzęt i automatyka KNX', 'Puszki i mediaporty'],
     photo: { src: janPhoto, width: 1024, height: 1536 },
-    email: 'janek@intelispaces.pl',
     phone: '+48 505 260 848',
   },
   {
@@ -46,7 +45,6 @@ const teamMembers: readonly TeamMember[] = [
     ],
     focus: ['Koncepcje techniczne', 'Programowanie KNX', 'Koordynacja wdrożeń'],
     photo: { src: dariuszPhoto, width: 1097, height: 1434 },
-    email: 'darek@intelispaces.pl',
     phone: '+48 885 253 934',
   },
   {
@@ -60,7 +58,6 @@ const teamMembers: readonly TeamMember[] = [
     ],
     focus: ['Instalacje elektryczne i KNX', 'Alarmy i monitoring', 'Fotowoltaika'],
     photo: { src: marekPhoto, width: 1122, height: 1402 },
-    email: 'marek@intelispaces.pl',
   },
 ];
 
@@ -87,7 +84,7 @@ export const TeamProfiles: React.FC = () => (
           </ul>
           <address className="team-profile__contact">
             {member.phone && <a href={'tel:' + member.phone.replaceAll(' ', '')}><Phone size={18} aria-hidden="true" />{member.phone}</a>}
-            <a href={'mailto:' + member.email}><Mail size={18} aria-hidden="true" />{member.email}</a>
+            <a href={'mailto:' + contactEmail}><Mail size={18} aria-hidden="true" />{contactEmail}</a>
           </address>
         </div>
       </article>

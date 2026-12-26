@@ -118,7 +118,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
                 <div className="p-2.5 bg-surface rounded-lg border border-ink/10">
                   <span className="font-semibold text-ink block">{"Prawo do sprzeciwu"}</span>{"Prawo do wniesienia sprzeciwu wobec przetwarzania na podstawie art. 6 ust. 1 lit. f RODO."}</div>
               </div>
-              <p className="text-xs pt-2">{"W celu realizacji powyższych praw prosimy o kontakt pod adresem: "}<span className="font-mono text-ink font-semibold">{"rodo@delitech.pl"}</span>.
+              <p className="text-xs pt-2">{"W celu realizacji powyższych praw prosimy o kontakt pod adresem: "}<a className="font-mono text-ink font-semibold underline break-words" href={'mailto:' + contactEmail}>{contactEmail}</a>.
               </p>
             </div>
           )}
